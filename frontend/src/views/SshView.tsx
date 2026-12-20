@@ -416,11 +416,15 @@ export function SshView({
                           size="sm"
                           variant="primary"
                           onPress={async () => {
-                            await api(`/api/v1/ssh/keys/${k.id}/authorize`, { method: 'POST' })
-                            toast(t('已写入本机 ~/.ssh/authorized_keys', 'Added to ~/.ssh/authorized_keys'))
+                            const res = await api<{ path?: string }>(`/api/v1/ssh/keys/${k.id}/authorize`, { method: 'POST' })
+                            toast(
+                              res?.path
+                                ? t('已写入授权公钥: {path}', 'Authorized key written to {path}', { path: res.path })
+                                : t('已写入 ~/.ssh/authorized_keys', 'Added to ~/.ssh/authorized_keys'),
+                            )
                           }}
                         >
-                          {t('写入本机授权公钥', 'Authorize Key')}
+                          {t('写入授权公钥', 'Authorize Key')}
                         </Button>
                         <Button
                           size="sm"

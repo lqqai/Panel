@@ -1438,6 +1438,7 @@ Description=Panel Node Agent
 After=network-online.target
 Wants=network-online.target
 [Service]
+Environment=HOME=/root
 EnvironmentFile=/etc/panel-agent/env
 ExecStart=/opt/panel/panel-agent --master %s://%s/ws/agent --node-id %s --data /opt/panel/agent-data%s
 ExecStopPost=/bin/sh -c 'if [ "${SERVICE_RESULT:-}" != "success" ] && [ -f /opt/panel/agent-data/upgrade.pending ] && [ -x /opt/panel/panel-agent.bak ]; then mv -f /opt/panel/panel-agent.bak /opt/panel/panel-agent && rm -f /opt/panel/agent-data/upgrade.pending; fi'
@@ -1705,11 +1706,54 @@ func (s *Server) handleGenSSHKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAuthorizeSSHKey(w http.ResponseWriter, r *http.Request) {
-	if err := s.sshm.AuthorizeKey(r.PathValue("id")); err != nil {
+	pub, err := s.sshm.GetPublicKey(r.PathValue("id"))
+	if err != nil {
+		if errors.Is(err, sshmgr.ErrKeyNotFound) {
+			auth.WriteJSON(w, http.StatusNotFound, 40404, nil, err.Error())
+			return
+		}
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
 	}
-	auth.WriteJSON(w, 200, 0, nil, "ok")
+	nodeID := strings.TrimSpace(r.Header.Get("X-Node-ID"))
+	if nodeID != "" && nodeID != "local" && !s.isAgentMode {
+		payload, _ := json.Marshal(map[string]string{"public_key": pub})
+		resp, ferr := s.hub.ForwardWithOptions(r.Context(), nodeID, http.MethodPost, "/api/v1/ssh/authorize-pubkey", map[string]string{"Content-Type": "application/json"}, payload, 15*time.Second)
+		if ferr != nil {
+			auth.WriteJSON(w, http.StatusBadGateway, 50201, nil, ferr.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		status := resp.Status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write(resp.Body)
+		return
+	}
+	akPath, err := s.sshm.AuthorizePublicKey(pub)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]string{"path": akPath}, "ok")
+}
+
+func (s *Server) handleAuthorizeSSHPublicKey(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PublicKey string `json:"public_key"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	akPath, err := s.sshm.AuthorizePublicKey(req.PublicKey)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]string{"path": akPath}, "ok")
 }
 
 func (s *Server) handleRevealSSHPrivateKey(w http.ResponseWriter, r *http.Request) {

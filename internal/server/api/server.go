@@ -771,6 +771,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("POST /api/v1/ssh/keys", s.handleGenSSHKey)
 	reg("POST /api/v1/ssh/keys/{id}/authorize", s.handleAuthorizeSSHKey)
 	reg("POST /api/v1/ssh/keys/{id}/private", s.handleRevealSSHPrivateKey)
+	reg("POST /api/v1/ssh/authorize-pubkey", s.handleAuthorizeSSHPublicKey)
 	reg("DELETE /api/v1/ssh/keys/{id}", s.handleDeleteSSHKey)
 	reg("GET /api/v1/ssh/hosts", s.handleListSSHHosts)
 	reg("POST /api/v1/ssh/hosts", s.handleSaveSSHHost)

@@ -188,6 +188,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=${INSTALL_DIR}
+Environment=HOME=/root
 Environment=PANEL_DATA_DIR=${DATA_DIR}
 Environment=PANEL_WEB_PORT=${WEB_PORT}
 Environment=PANEL_API_PORT=${API_PORT}

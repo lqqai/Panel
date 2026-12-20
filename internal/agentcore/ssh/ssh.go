@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -211,26 +213,113 @@ func (m *Manager) RevealPrivateKey(id string) (name, privateKey, passphrase stri
 	return name, priv, passphrase, nil
 }
 
-func (m *Manager) AuthorizeKey(id string) error {
-	var pub string
-	if err := m.st.DB.QueryRow(`SELECT public_key FROM ssh_keys WHERE id=?`, id).Scan(&pub); err != nil {
-		return err
+func resolveSSHHomeDir() (string, error) {
+	if h := strings.TrimSpace(os.Getenv("HOME")); h != "" && filepath.IsAbs(h) {
+		return h, nil
 	}
-	home, _ := os.UserHomeDir()
-	sshDir := filepath.Join(home, ".ssh")
-	_ = os.MkdirAll(sshDir, 0o700)
+	if u, err := user.Current(); err == nil {
+		if h := strings.TrimSpace(u.HomeDir); h != "" && filepath.IsAbs(h) {
+			return h, nil
+		}
+	}
+	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+		return "/root", nil
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		h = strings.TrimSpace(h)
+		if h != "" && filepath.IsAbs(h) {
+			return h, nil
+		}
+	}
+	return "", errors.New("cannot determine user home directory for authorized_keys")
+}
+
+func sshKeyCore(line string) string {
+	fields := strings.Fields(line)
+	if len(fields) >= 2 {
+		return fields[0] + " " + fields[1]
+	}
+	return ""
+}
+
+func writeAuthorizedKeyToDir(homeDir, pub string) (string, error) {
+	pub = strings.TrimSpace(pub)
+	if pub == "" || strings.ContainsAny(pub, "\r\n") {
+		return "", errors.New("invalid SSH public key: must be a single non-empty line")
+	}
+	if _, _, _, _, err := ssh.ParseAuthorizedKey([]byte(pub)); err != nil {
+		return "", fmt.Errorf("invalid SSH public key: %w", err)
+	}
+	pubCore := sshKeyCore(pub)
+
+	sshDir := filepath.Join(homeDir, ".ssh")
+	if err := os.MkdirAll(sshDir, 0o700); err != nil {
+		return "", err
+	}
+	_ = os.Chmod(sshDir, 0o700)
+
 	akPath := filepath.Join(sshDir, "authorized_keys")
 	existing, _ := os.ReadFile(akPath)
-	if strings.Contains(string(existing), pub) {
-		return nil
+	for _, rawLine := range strings.Split(string(existing), "\n") {
+		ln := strings.TrimSpace(rawLine)
+		if ln == "" || strings.HasPrefix(ln, "#") {
+			continue
+		}
+		if ln == pub || (pubCore != "" && sshKeyCore(ln) == pubCore) {
+			_ = os.Chmod(akPath, 0o600)
+			return akPath, nil
+		}
 	}
+
 	f, err := os.OpenFile(akPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		return err
+		return "", err
 	}
-	defer f.Close()
-	_, err = fmt.Fprintln(f, pub)
-	return err
+	var werr error
+	if len(existing) > 0 && existing[len(existing)-1] != '\n' {
+		_, werr = f.WriteString("\n")
+	}
+	if werr == nil {
+		_, werr = f.WriteString(pub + "\n")
+	}
+	cerr := f.Close()
+	if werr != nil {
+		return "", werr
+	}
+	if cerr != nil {
+		return "", cerr
+	}
+	_ = os.Chmod(akPath, 0o600)
+	return akPath, nil
+}
+
+// GetPublicKey returns the stored OpenSSH public key line for the given key ID.
+func (m *Manager) GetPublicKey(id string) (string, error) {
+	var pub string
+	if err := m.st.DB.QueryRow(`SELECT public_key FROM ssh_keys WHERE id=?`, strings.TrimSpace(id)).Scan(&pub); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrKeyNotFound
+		}
+		return "", err
+	}
+	return strings.TrimSpace(pub), nil
+}
+
+// AuthorizePublicKey writes an OpenSSH public key line into the current user's ~/.ssh/authorized_keys.
+func (m *Manager) AuthorizePublicKey(pub string) (string, error) {
+	home, err := resolveSSHHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return writeAuthorizedKeyToDir(home, pub)
+}
+
+func (m *Manager) AuthorizeKey(id string) (string, error) {
+	pub, err := m.GetPublicKey(id)
+	if err != nil {
+		return "", err
+	}
+	return m.AuthorizePublicKey(pub)
 }
 
 func (m *Manager) DeleteKey(id string) error {

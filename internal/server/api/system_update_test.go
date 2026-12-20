@@ -36,11 +36,15 @@ func TestInferUpdateProgress(t *testing.T) {
 		{name: "running_verify", status: "running", log: "[Panel] Downloading update...\n[Panel] Verifying SHA-256 checksum...", wantPct: 48, wantSub: "SHA-256"},
 		{name: "running_elf", status: "running", log: "[Panel] verified ELF binary (1024 bytes)", wantPct: 48, wantSub: "SHA-256"},
 		{name: "running_stop_backup", status: "running", log: "[Panel] Stopping panel-server & backing up database...", wantPct: 62, wantSub: "备份数据库"},
+		{name: "running_agent_stop_backup", status: "running", log: "[Panel] Stopping panel-agent & backing up database...", wantPct: 62, wantSub: "备份数据库"},
 		{name: "running_backed_up", status: "running", log: "[Panel] Backed up panel.db -> pre-update.db", wantPct: 62, wantSub: "备份数据库"},
 		{name: "running_restart", status: "running", log: "[Panel] Starting updated panel-server & running health check...", wantPct: 78, wantSub: "重启服务"},
+		{name: "running_agent_restart", status: "running", log: "[Panel] Starting updated panel-agent & running health check...", wantPct: 78, wantSub: "重启服务"},
 		{name: "running_sync", status: "running", log: "[Panel] Syncing panel-agent binaries & helper scripts...", wantPct: 88, wantSub: "Agent"},
+		{name: "running_sync_agent_helper", status: "running", log: "[Panel] Syncing update helper script...", wantPct: 88, wantSub: "Agent"},
 		{name: "running_finish", status: "running", log: "[Panel] Updated successfully -> v1.0.0", wantPct: 96, wantSub: "收尾"},
 		{name: "running_offline_restarted", status: "running", log: "[Panel] panel-server restarted successfully -> v1.0.0", wantPct: 96, wantSub: "收尾"},
+		{name: "running_agent_offline_restarted", status: "running", log: "[Panel] panel-agent restarted successfully -> v1.0.0", wantPct: 96, wantSub: "收尾"},
 	}
 
 	for _, tc := range cases {
@@ -195,4 +199,215 @@ func TestSystemUpdateStatusEndpointAndRBAC(t *testing.T) {
 	if envR.Data.Status != "running" || envR.Data.Progress != 48 || strings.Contains(envR.Data.Log, "10%") {
 		t.Fatalf("unexpected running response: %+v", envR.Data)
 	}
+}
+
+func TestParseSystemdServiceFromCgroup(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{name: "cgroup_v2_server", raw: "0::/system.slice/panel-server.service\n", want: "panel-server"},
+		{name: "cgroup_v2_custom", raw: "0::/system.slice/my-custom-panel.service\n", want: "my-custom-panel"},
+		{name: "cgroup_v1_agent", raw: "12:memory:/system.slice/panel-agent.service\n1:name=systemd:/system.slice/panel-agent.service\n", want: "panel-agent"},
+		{name: "ignore_transient_and_user", raw: "0::/user.slice/user-0.slice/user@0.service\n0::/system.slice/panel-update-123.service\n0::/system.slice/panel-restart-456.service\n0::/system.slice/panel-uninstall-789.service\n", want: ""},
+		{name: "ignore_docker", raw: "0::/system.slice/docker-abcdef123456.scope\n1:name=systemd:/docker/abcdef123456/panel-server.service\n", want: ""},
+		{name: "empty", raw: "", want: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := parseSystemdServiceFromCgroup(tc.raw); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDetectAppContainer(t *testing.T) {
+	cases := []struct {
+		name            string
+		hasSystemdDir   bool
+		hasDockerEnv    bool
+		hasContainerEnv bool
+		pid             int
+		proc1Cgroup     string
+		want            bool
+	}{
+		{name: "docker_env", hasDockerEnv: true, pid: 100, want: true},
+		{name: "podman_env", hasContainerEnv: true, pid: 100, want: true},
+		{name: "pid1_no_systemd", pid: 1, want: true},
+		{name: "container_cgroup", pid: 42, proc1Cgroup: "0::/kubepods/pod-1", want: true},
+		{name: "lxc_with_systemd", hasSystemdDir: true, hasContainerEnv: true, pid: 150, proc1Cgroup: "0::/lxc/101", want: false},
+		{name: "normal_host", hasSystemdDir: true, pid: 1234, proc1Cgroup: "0::/init.scope", want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := detectAppContainer(tc.hasSystemdDir, tc.hasDockerEnv, tc.hasContainerEnv, tc.pid, tc.proc1Cgroup)
+			if got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateLinuxELFArch(t *testing.T) {
+	makeELF := func(eMachineLo, eMachineHi byte) []byte {
+		b := make([]byte, 24)
+		b[0], b[1], b[2], b[3] = 0x7f, 'E', 'L', 'F'
+		b[18], b[19] = eMachineLo, eMachineHi
+		return b
+	}
+	if err := validateLinuxELFArch(makeELF(0x3e, 0x00), "amd64"); err != nil {
+		t.Fatalf("valid amd64 rejected: %v", err)
+	}
+	if err := validateLinuxELFArch(makeELF(0xb7, 0x00), "arm64"); err != nil {
+		t.Fatalf("valid arm64 rejected: %v", err)
+	}
+	if err := validateLinuxELFArch(makeELF(0xb7, 0x00), "amd64"); err == nil {
+		t.Fatalf("arm64 binary should fail amd64 check")
+	}
+	if err := validateLinuxELFArch(makeELF(0x3e, 0x00), "arm64"); err == nil {
+		t.Fatalf("amd64 binary should fail arm64 check")
+	}
+	if err := validateLinuxELFArch([]byte("not an elf binary at all"), "amd64"); err == nil {
+		t.Fatalf("non-ELF should fail")
+	}
+	if err := validateLinuxELFArch([]byte{0x7f, 'E', 'L', 'F'}, "amd64"); err == nil {
+		t.Fatalf("short ELF should fail")
+	}
+}
+
+func TestBuildUpdateRunnerScriptsServerAndAgent(t *testing.T) {
+	hostsys.ForceMock = true
+	defer func() { hostsys.ForceMock = false }()
+
+	makeServer := func(isAgent bool) (*Server, string) {
+		dir := t.TempDir()
+		v, err := vault.LoadOrInit(dir)
+		if err != nil {
+			t.Fatalf("vault init: %v", err)
+		}
+		st, err := store.Open(dir, v)
+		if err != nil {
+			t.Fatalf("store open: %v", err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		var srv *Server
+		if isAgent {
+			srv = NewAgentServer(st, provider.NewMock(dir))
+		} else {
+			srv = NewServer(st, provider.NewMock(dir))
+		}
+		t.Cleanup(srv.Close)
+		return srv, dir
+	}
+
+	updState := systemUpdateState{ID: "upd_abc", Mode: "online", Status: "running", Target: "hugqq/Panel", StartedAt: 100}
+
+	masterSrv, _ := makeServer(false)
+	masterOnline := masterSrv.buildOnlineUpdateRunnerScript(updState, "hugqq/Panel", "--repo 'hugqq/Panel'")
+	for _, want := range []string{
+		"export PANEL_TARGET='server'",
+		"export PANEL_SERVICE_NAME='panel-server'",
+		"export PANEL_API_PORT=",
+		"export PANEL_BIN_PATH='/opt/panel/panel-server'",
+		"grep -q 'PANEL_TARGET' /opt/panel/update.sh",
+	} {
+		if !strings.Contains(masterOnline, want) {
+			t.Fatalf("master online runner missing %q:\n%s", want, masterOnline)
+		}
+	}
+	masterOffline := masterSrv.buildOfflineUpdateRunnerScript(updState, "/opt/panel/panel-server", "/opt/panel/panel-server.bak", "panel-server")
+	for _, want := range []string{
+		"TARGET='server'",
+		"SERVICE_NAME='panel-server'",
+		"fail_and_rollback",
+		"Creating",
+	} {
+		if !strings.Contains(strings.ToLower(masterOffline), strings.ToLower(want)) {
+			t.Fatalf("master offline runner missing %q:\n%s", want, masterOffline)
+		}
+	}
+
+	agentSrv, _ := makeServer(true)
+	agentOnline := agentSrv.buildOnlineUpdateRunnerScript(updState, "hugqq/Panel", "--repo 'hugqq/Panel'")
+	for _, want := range []string{
+		"export PANEL_TARGET='agent'",
+		"export PANEL_SERVICE_NAME='panel-agent'",
+		"export PANEL_BIN_PATH='/opt/panel/panel-agent'",
+		"grep -q 'PANEL_TARGET' /opt/panel/update.sh",
+	} {
+		if !strings.Contains(agentOnline, want) {
+			t.Fatalf("agent online runner missing %q:\n%s", want, agentOnline)
+		}
+	}
+	if strings.Contains(agentOnline, "export PANEL_API_PORT=") {
+		t.Fatalf("agent online runner should not export PANEL_API_PORT")
+	}
+	agentOffline := agentSrv.buildOfflineUpdateRunnerScript(updState, "/opt/panel/panel-agent", "/opt/panel/panel-agent.bak", "panel-agent")
+	for _, want := range []string{
+		"TARGET='agent'",
+		"SERVICE_NAME='panel-agent'",
+		"fail_and_rollback",
+		`"$BIN_PATH" --version`,
+	} {
+		if !strings.Contains(agentOffline, want) {
+			t.Fatalf("agent offline runner missing %q:\n%s", want, agentOffline)
+		}
+	}
+}
+
+func TestSystemVersionModeFields(t *testing.T) {
+	hostsys.ForceMock = true
+	defer func() { hostsys.ForceMock = false }()
+	t.Setenv("PANEL_INIT_PASS", "VerPass123!")
+
+	checkMode := func(isAgent bool, wantMode, wantSvc string) {
+		t.Helper()
+		dir := t.TempDir()
+		v, err := vault.LoadOrInit(dir)
+		if err != nil {
+			t.Fatalf("vault init: %v", err)
+		}
+		st, err := store.Open(dir, v)
+		if err != nil {
+			t.Fatalf("store open: %v", err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		var srv *Server
+		if isAgent {
+			srv = NewAgentServer(st, provider.NewMock(dir))
+		} else {
+			srv = NewServer(st, provider.NewMock(dir))
+		}
+		defer srv.Close()
+		loginRes, err := srv.authSvc.Login("admin", "VerPass123!", "127.0.0.1", "test")
+		if err != nil {
+			t.Fatalf("login: %v", err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/system/version", nil)
+		req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: loginRes.Token})
+		rr := httptest.NewRecorder()
+		srv.Router(true).ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
+		}
+		var env struct {
+			Data struct {
+				Mode        string `json:"mode"`
+				IsAgent     bool   `json:"is_agent"`
+				ServiceName string `json:"service_name"`
+				InContainer bool   `json:"in_container"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &env); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if env.Data.Mode != wantMode || env.Data.IsAgent != isAgent || env.Data.ServiceName != wantSvc || env.Data.InContainer {
+			t.Fatalf("unexpected version data: %+v", env.Data)
+		}
+	}
+
+	checkMode(false, "server", "panel-server")
+	checkMode(true, "agent", "panel-agent")
 }

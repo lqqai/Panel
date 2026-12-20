@@ -343,6 +343,7 @@ func (s *Server) MetricsSnapshot() nodehub.NodeMetricSnapshot {
 func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s := newBaseServer(st, prov)
 	s.seedBuiltinRoles()
+	s.st.OnAlertRecorded = s.onAlertRecordedAnalyze
 	// Clear stale online markers from unclean exits
 	_, _ = st.DB.Exec(`UPDATE nodes SET status='offline' WHERE is_local=0 AND status='online'`)
 	s.mc.Start()
@@ -502,7 +503,6 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.ddnsSvc.Start()
 	s.tm.StartIperf3PublicNodeScheduler()
 	s.appStoreSvc.StartPeriodicRefresh()
-	s.st.OnAlertRecorded = s.onAlertRecordedAnalyze
 	s.initTGBot()
 	s.acmeSvc.StartAutoRenew(func(certID string) {
 		s.onCertReplaced(certID, "auto_renew")

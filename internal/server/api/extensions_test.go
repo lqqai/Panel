@@ -132,12 +132,13 @@ func TestExtendedAPIsAndRBAC(t *testing.T) {
 
 	// 4. Port forward PUT update
 	fwdRR := doReq(http.MethodPost, "/api/v1/forwards", adminCookie, map[string]any{
-		"entry_node_id": "local",
-		"listen_port":   19001,
-		"protocol":      "TCP",
+		"entry_node_id":  "local",
+		"bind_addr":      "127.0.0.1",
+		"listen_port":    19001,
+		"protocol":       "TCP",
 		"target_node_id": "local",
-		"target_addr":   "127.0.0.1:8080",
-		"remark":        "init",
+		"target_addr":    "127.0.0.1:8080",
+		"remark":         "init",
 	}, false)
 	if fwdRR.Code != http.StatusOK {
 		t.Fatalf("create forward: %d %s", fwdRR.Code, fwdRR.Body.String())
@@ -147,6 +148,7 @@ func TestExtendedAPIsAndRBAC(t *testing.T) {
 	}]
 	_ = json.Unmarshal(fwdRR.Body.Bytes(), &fwdCreated)
 	if rr := doReq(http.MethodPut, "/api/v1/forwards/"+fwdCreated.Data.ID, adminCookie, map[string]any{
+		"bind_addr":   "127.0.0.1",
 		"listen_port": 19002,
 		"protocol":    "TCP+UDP",
 		"target_addr": "127.0.0.1:8443",

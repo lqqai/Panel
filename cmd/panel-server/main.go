@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,6 +39,39 @@ func defaultDataDir() string {
 	return filepath.Join(".", "data")
 }
 
+func isValidTCPPort(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" || (len(s) > 1 && s[0] == '0') {
+		return false
+	}
+	n, err := strconv.Atoi(s)
+	return err == nil && n >= 1 && n <= 65535
+}
+
+func resolveAndSyncServerPorts(st *store.Store, envWeb, envAPI string) (string, string) {
+	webPort := strings.TrimSpace(st.GetSetting("web_port"))
+	if !isValidTCPPort(webPort) {
+		webPort = "18888"
+	}
+	apiPort := strings.TrimSpace(st.GetSetting("api_port"))
+	if !isValidTCPPort(apiPort) {
+		apiPort = "19999"
+	}
+	if w := strings.TrimSpace(envWeb); isValidTCPPort(w) {
+		webPort = w
+		if st.GetSetting("web_port") != w {
+			_ = st.SetSetting("web_port", w, false)
+		}
+	}
+	if a := strings.TrimSpace(envAPI); isValidTCPPort(a) {
+		apiPort = a
+		if st.GetSetting("api_port") != a {
+			_ = st.SetSetting("api_port", a, false)
+		}
+	}
+	return webPort, apiPort
+}
+
 func main() {
 	dataDir := defaultDataDir()
 	v, err := vault.LoadOrInit(dataDir)
@@ -59,20 +93,7 @@ func main() {
 	prov := provider.New(dataDir)
 	srv := api.NewServer(st, prov)
 
-	webPort := st.GetSetting("web_port")
-	if webPort == "" {
-		webPort = "18888"
-	}
-	apiPort := st.GetSetting("api_port")
-	if apiPort == "" {
-		apiPort = "19999"
-	}
-	if envWeb := strings.TrimSpace(os.Getenv("PANEL_WEB_PORT")); envWeb != "" {
-		webPort = envWeb
-	}
-	if envAPI := strings.TrimSpace(os.Getenv("PANEL_API_PORT")); envAPI != "" {
-		apiPort = envAPI
-	}
+	webPort, apiPort := resolveAndSyncServerPorts(st, os.Getenv("PANEL_WEB_PORT"), os.Getenv("PANEL_API_PORT"))
 
 	isLocalDev := runtime.GOOS != "linux" || os.Getenv("PANEL_ALLOW_HTTP") == "1" || os.Getenv("PANEL_DEV") == "1"
 	useHTTPS := !isLocalDev || st.GetSetting("panel_https") == "true"
@@ -230,8 +251,22 @@ func runRescueCLI(st *store.Store, args []string) {
 	case "info":
 		fmt.Printf("Panel Version  : %s (%s)\n", version.Version, version.BuildTime)
 		fmt.Printf("Panel DataDir  : %s\n", st.DataDir)
-		fmt.Printf("Web Port       : %s\n", st.GetSetting("web_port"))
-		fmt.Printf("API/Agent Port : %s\n", st.GetSetting("api_port"))
+		webPort := strings.TrimSpace(st.GetSetting("web_port"))
+		if !isValidTCPPort(webPort) {
+			webPort = "18888"
+		}
+		if w := strings.TrimSpace(os.Getenv("PANEL_WEB_PORT")); isValidTCPPort(w) {
+			webPort = w
+		}
+		apiPort := strings.TrimSpace(st.GetSetting("api_port"))
+		if !isValidTCPPort(apiPort) {
+			apiPort = "19999"
+		}
+		if a := strings.TrimSpace(os.Getenv("PANEL_API_PORT")); isValidTCPPort(a) {
+			apiPort = a
+		}
+		fmt.Printf("Web Port       : %s\n", webPort)
+		fmt.Printf("API/Agent Port : %s\n", apiPort)
 		if ent := strings.Trim(strings.TrimSpace(st.GetSetting("entrance_code")), "/"); ent != "" {
 			fmt.Printf("Entrance       : /%s (or /entrance/%s)\n", ent, ent)
 		} else {
@@ -279,6 +314,21 @@ func runRescueCLI(st *store.Store, args []string) {
 			fmt.Printf("[PANEL] (win-mock) update target: repo=%s url=%s file=%s\n", uRepo, uURL, uFile)
 			return
 		}
+		dataDir := st.DataDir
+		webPort := strings.TrimSpace(st.GetSetting("web_port"))
+		if !isValidTCPPort(webPort) {
+			webPort = "18888"
+		}
+		if w := strings.TrimSpace(os.Getenv("PANEL_WEB_PORT")); isValidTCPPort(w) {
+			webPort = w
+		}
+		apiPort := strings.TrimSpace(st.GetSetting("api_port"))
+		if !isValidTCPPort(apiPort) {
+			apiPort = "19999"
+		}
+		if a := strings.TrimSpace(os.Getenv("PANEL_API_PORT")); isValidTCPPort(a) {
+			apiPort = a
+		}
 		_ = st.Close()
 		var scriptArgs []string
 		if uFile != "" {
@@ -288,19 +338,38 @@ func runRescueCLI(st *store.Store, args []string) {
 		} else {
 			scriptArgs = append(scriptArgs, "--repo", uRepo)
 		}
+		q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+		quoted := make([]string, len(scriptArgs))
+		for i, a := range scriptArgs {
+			quoted[i] = q(a)
+		}
+		rawURL := fmt.Sprintf("https://raw.githubusercontent.com/%s/main/scripts/update.sh", uRepo)
+		useLocal := false
+		if b, rerr := os.ReadFile("/opt/panel/update.sh"); rerr == nil && strings.Contains(string(b), "PANEL_TARGET") {
+			useLocal = true
+		}
 		var c *exec.Cmd
-		if _, err := os.Stat("/opt/panel/update.sh"); err == nil {
+		if useLocal {
 			c = exec.Command("bash", append([]string{"/opt/panel/update.sh"}, scriptArgs...)...)
 		} else {
-			q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
-			quoted := make([]string, len(scriptArgs))
-			for i, a := range scriptArgs {
-				quoted[i] = q(a)
-			}
-			rawURL := fmt.Sprintf("https://raw.githubusercontent.com/%s/main/scripts/update.sh", uRepo)
-			rawCmd := fmt.Sprintf("curl -fsSL %s | bash -s -- %s", q(rawURL), strings.Join(quoted, " "))
+			argStr := strings.Join(quoted, " ")
+			rawCmd := fmt.Sprintf(`tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT; if curl -fsSL --connect-timeout 15 --max-time 60 %s -o "$tmp"; then bash "$tmp" %s; elif [ -x /opt/panel/update.sh ]; then bash /opt/panel/update.sh %s; else echo "[Panel] ERROR: failed to fetch update.sh"; exit 1; fi`, q(rawURL), argStr, argStr)
 			c = exec.Command("bash", "-c", rawCmd)
 		}
+		env := append([]string{}, os.Environ()...)
+		if strings.TrimSpace(os.Getenv("PANEL_TARGET")) == "" {
+			env = append(env, "PANEL_TARGET=server")
+		}
+		if strings.TrimSpace(os.Getenv("PANEL_DATA_DIR")) == "" && dataDir != "" {
+			env = append(env, "PANEL_DATA_DIR="+dataDir)
+		}
+		if strings.TrimSpace(os.Getenv("PANEL_WEB_PORT")) == "" && webPort != "" {
+			env = append(env, "PANEL_WEB_PORT="+webPort)
+		}
+		if strings.TrimSpace(os.Getenv("PANEL_API_PORT")) == "" && apiPort != "" {
+			env = append(env, "PANEL_API_PORT="+apiPort)
+		}
+		c.Env = env
 		c.Stdout = os.Stdout
 		c.Stderr = os.Stderr
 		if err := c.Run(); err != nil {

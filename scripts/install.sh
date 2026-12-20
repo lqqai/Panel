@@ -2,6 +2,120 @@
 set -euo pipefail
 
 # Panel One-Click Installer (amd64 / arm64) with SHA-256 verification
+usage() {
+  cat <<'EOF'
+Usage: install.sh [options]
+
+Options:
+  -p, --web-port <port>     Panel Web UI / HTTPS port (default: 18888)
+      --api-port <port>     Panel Agent Hub / API port (default: 19999)
+      --hub-port <port>     Alias for --api-port
+      --data-dir <dir>      Panel data directory (default: /opt/panel/data)
+  -y, --yes, --non-interactive
+                            Skip interactive prompts and use defaults/provided values
+  -h, --help                Show this help message and exit
+
+Environment variables:
+  PANEL_WEB_PORT            Panel Web UI / HTTPS port
+  PANEL_API_PORT            Panel Agent Hub / API port
+  PANEL_DATA_DIR            Panel data directory
+  PANEL_NON_INTERACTIVE=1   Skip interactive prompts
+  PANEL_INIT_PASS           Initial admin password
+  PANEL_LOCAL_INSTALL=1     Install local ./panel-server / panel-agent binaries
+  PANEL_SKIP_CHECKSUM=1     Skip SHA-256 checksum verification
+EOF
+}
+
+validate_port() {
+  local p="${1:-}"
+  [[ "$p" =~ ^[1-9][0-9]{0,4}$ ]] || return 1
+  [ "$p" -ge 1 ] && [ "$p" -le 65535 ]
+}
+
+WEB_PORT="${PANEL_WEB_PORT:-}"
+API_PORT="${PANEL_API_PORT:-}"
+DATA_DIR="${PANEL_DATA_DIR:-}"
+WEB_PORT_SET=0
+API_PORT_SET=0
+DATA_DIR_SET=0
+[ -n "$WEB_PORT" ] && WEB_PORT_SET=1
+[ -n "$API_PORT" ] && API_PORT_SET=1
+[ -n "$DATA_DIR" ] && DATA_DIR_SET=1
+NON_INTERACTIVE="${PANEL_NON_INTERACTIVE:-0}"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p|--web-port)
+      if [ $# -lt 2 ]; then
+        echo "[Panel] ERROR: missing value for $1" >&2
+        exit 1
+      fi
+      WEB_PORT="$2"
+      WEB_PORT_SET=1
+      shift 2
+      ;;
+    --web-port=*)
+      WEB_PORT="${1#*=}"
+      WEB_PORT_SET=1
+      shift
+      ;;
+    --api-port|--hub-port)
+      if [ $# -lt 2 ]; then
+        echo "[Panel] ERROR: missing value for $1" >&2
+        exit 1
+      fi
+      API_PORT="$2"
+      API_PORT_SET=1
+      shift 2
+      ;;
+    --api-port=*|--hub-port=*)
+      API_PORT="${1#*=}"
+      API_PORT_SET=1
+      shift
+      ;;
+    --data-dir)
+      if [ $# -lt 2 ]; then
+        echo "[Panel] ERROR: missing value for $1" >&2
+        exit 1
+      fi
+      DATA_DIR="$2"
+      DATA_DIR_SET=1
+      shift 2
+      ;;
+    --data-dir=*)
+      DATA_DIR="${1#*=}"
+      DATA_DIR_SET=1
+      shift
+      ;;
+    -y|--yes|--non-interactive)
+      NON_INTERACTIVE="1"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "[Panel] ERROR: unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [ "$WEB_PORT_SET" -eq 1 ] && ! validate_port "$WEB_PORT"; then
+  echo "[Panel] ERROR: invalid Web port: ${WEB_PORT} (must be 1-65535)" >&2
+  exit 1
+fi
+if [ "$API_PORT_SET" -eq 1 ] && ! validate_port "$API_PORT"; then
+  echo "[Panel] ERROR: invalid API/Hub port: ${API_PORT} (must be 1-65535)" >&2
+  exit 1
+fi
+if [ "$WEB_PORT_SET" -eq 1 ] && [ "$API_PORT_SET" -eq 1 ] && [ "$WEB_PORT" = "$API_PORT" ]; then
+  echo "[Panel] ERROR: Web port and API/Hub port must be different (both set to ${WEB_PORT})" >&2
+  exit 1
+fi
+
 if [ "${EUID:-$(id -u)}" -ne 0 ]; then
   echo "[Panel] Please run as root (sudo bash install.sh)"
   exit 1
@@ -15,9 +129,144 @@ case "$ARCH" in
 esac
 
 INSTALL_DIR="/opt/panel"
-DATA_DIR="${PANEL_DATA_DIR:-/opt/panel/data}"
-WEB_PORT="${PANEL_WEB_PORT:-18888}"
-API_PORT="${PANEL_API_PORT:-19999}"
+UNIT_FILE="/etc/systemd/system/panel-server.service"
+read_unit_env() {
+  local key="$1"
+  [ -f "$UNIT_FILE" ] || return 0
+  grep -E "^Environment=${key}=" "$UNIT_FILE" 2>/dev/null | head -n1 | sed -E "s/^Environment=${key}=//; s/^[\"']//; s/[\"']\$//" || true
+}
+
+if [ "$DATA_DIR_SET" -eq 0 ]; then
+  UNIT_DATA_DIR="$(read_unit_env PANEL_DATA_DIR)"
+  DATA_DIR="${UNIT_DATA_DIR:-/opt/panel/data}"
+fi
+
+UNIT_WEB_PORT="$(read_unit_env PANEL_WEB_PORT)"
+UNIT_API_PORT="$(read_unit_env PANEL_API_PORT)"
+DEFAULT_WEB_PORT="18888"
+DEFAULT_API_PORT="19999"
+if validate_port "$UNIT_WEB_PORT"; then
+  DEFAULT_WEB_PORT="$UNIT_WEB_PORT"
+fi
+if validate_port "$UNIT_API_PORT"; then
+  DEFAULT_API_PORT="$UNIT_API_PORT"
+fi
+
+port_in_use() {
+  local port="$1"
+  if command -v ss >/dev/null 2>&1; then
+    ss -lntp 2>/dev/null | awk -v p=":${port}$" 'NR>1 && $4 ~ p && $0 !~ /panel-server/ { found=1 } END { exit found ? 0 : 1 }'
+  elif command -v netstat >/dev/null 2>&1; then
+    netstat -lntp 2>/dev/null | awk -v p=":${port}$" '$4 ~ p && $0 !~ /panel-server/ { found=1 } END { exit found ? 0 : 1 }'
+  else
+    return 1
+  fi
+}
+
+CAN_PROMPT=0
+TTY_IN=""
+TTY_OUT=""
+if [ "$NON_INTERACTIVE" != "1" ]; then
+  if [ -t 0 ] && [ -t 1 ]; then
+    CAN_PROMPT=1
+    TTY_IN="/dev/stdin"
+    TTY_OUT="/dev/tty"
+    if ! ( : >/dev/tty ) 2>/dev/null; then
+      TTY_OUT="/dev/stderr"
+    fi
+  elif [ -r /dev/tty ] && [ -w /dev/tty ] && ( : </dev/tty && : >/dev/tty ) 2>/dev/null; then
+    CAN_PROMPT=1
+    TTY_IN="/dev/tty"
+    TTY_OUT="/dev/tty"
+  fi
+fi
+
+prompt_port() {
+  local label="$1"
+  local default_val="$2"
+  local disallow_val="$3"
+  local input=""
+  local confirm=""
+  while true; do
+    printf '[Panel] %s [默认 %s]: ' "$label" "$default_val" >"$TTY_OUT"
+    if ! IFS= read -r input <"$TTY_IN"; then
+      printf '\n' >"$TTY_OUT"
+      echo "$default_val"
+      return 0
+    fi
+    input="$(printf '%s' "$input" | tr -d '[:space:]')"
+    if [ -z "$input" ]; then
+      input="$default_val"
+    fi
+    if ! validate_port "$input"; then
+      printf '[Panel] 无效端口 "%s"，请输入 1-65535 之间的整数。\n' "$input" >"$TTY_OUT"
+      continue
+    fi
+    if [ -n "$disallow_val" ] && [ "$input" = "$disallow_val" ]; then
+      printf '[Panel] 端口不能与另一个服务端口 (%s) 相同，请重新输入。\n' "$disallow_val" >"$TTY_OUT"
+      continue
+    fi
+    if port_in_use "$input"; then
+      printf '[Panel] 警告：端口 %s 当前已被其他进程占用，是否仍要使用？[y/N]: ' "$input" >"$TTY_OUT"
+      if ! IFS= read -r confirm <"$TTY_IN"; then
+        printf '\n' >"$TTY_OUT"
+        continue
+      fi
+      case "$confirm" in
+        y|Y|yes|YES) ;;
+        *) continue ;;
+      esac
+    fi
+    echo "$input"
+    return 0
+  done
+}
+
+if [ "$WEB_PORT_SET" -eq 0 ]; then
+  if [ "$API_PORT_SET" -eq 1 ] && [ "$DEFAULT_WEB_PORT" = "$API_PORT" ]; then
+    if [ "$API_PORT" != "18888" ]; then
+      DEFAULT_WEB_PORT="18888"
+    else
+      DEFAULT_WEB_PORT="18889"
+    fi
+  fi
+  if [ "$CAN_PROMPT" -eq 1 ]; then
+    WEB_PORT="$(prompt_port "请输入面板 Web UI 端口 (1-65535)" "$DEFAULT_WEB_PORT" "$API_PORT")"
+  else
+    WEB_PORT="$DEFAULT_WEB_PORT"
+  fi
+fi
+
+if [ "$API_PORT_SET" -eq 0 ]; then
+  if [ "$DEFAULT_API_PORT" = "$WEB_PORT" ]; then
+    if [ "$WEB_PORT" != "19999" ]; then
+      DEFAULT_API_PORT="19999"
+    else
+      DEFAULT_API_PORT="19998"
+    fi
+  fi
+  if [ "$CAN_PROMPT" -eq 1 ]; then
+    API_PORT="$(prompt_port "请输入 Agent Hub / API 端口 (1-65535)" "$DEFAULT_API_PORT" "$WEB_PORT")"
+  else
+    API_PORT="$DEFAULT_API_PORT"
+  fi
+fi
+
+if ! validate_port "$WEB_PORT"; then
+  echo "[Panel] ERROR: invalid Web port: ${WEB_PORT} (must be 1-65535)" >&2
+  exit 1
+fi
+if ! validate_port "$API_PORT"; then
+  echo "[Panel] ERROR: invalid API/Hub port: ${API_PORT} (must be 1-65535)" >&2
+  exit 1
+fi
+if [ "$WEB_PORT" = "$API_PORT" ]; then
+  echo "[Panel] ERROR: Web port and API/Hub port must be different (both set to ${WEB_PORT})" >&2
+  exit 1
+fi
+
+echo "[Panel] Config: Web Port=${WEB_PORT}, Hub Port=${API_PORT}, Data Dir=${DATA_DIR}"
+
 BASE_URL="${PANEL_RELEASE_URL:-}"
 GH_REPO="${PANEL_GITHUB_REPO:-hugqq/Panel}"
 SKIP_CHECKSUM="${PANEL_SKIP_CHECKSUM:-0}"
@@ -234,10 +483,14 @@ elif [ -z "$ENT_PATH" ]; then
   ENT_PATH="/panel"
 fi
 
+DISPLAY_HOST="$IP"
+if [[ "$DISPLAY_HOST" == *:* ]]; then
+  DISPLAY_HOST="[${DISPLAY_HOST}]"
+fi
 echo "=============================================="
 echo " PANEL installed successfully"
 echo " Version  : $(/usr/local/bin/panel version 2>/dev/null || echo unknown)"
-echo " URL      : ${SCHEME}://${IP}:${WEB_PORT}${ENT_PATH}"
+echo " URL      : ${SCHEME}://${DISPLAY_HOST}:${WEB_PORT}${ENT_PATH}"
 echo " Hub Port : ${API_PORT}"
 [ -f "${DATA_DIR}/init_admin.txt" ] && cat "${DATA_DIR}/init_admin.txt"
 echo " CLI      : panel info | panel update | panel uninstall"

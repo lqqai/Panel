@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -23,6 +26,125 @@ import (
 	"panel/internal/version"
 )
 
+func (s *Server) updateTargetMode() string {
+	if s != nil && s.isAgentMode {
+		return "agent"
+	}
+	return "server"
+}
+
+func (s *Server) updateDefaultBinPath() string {
+	target := s.updateTargetMode()
+	fallback := "/opt/panel/panel-" + target
+	exe, err := os.Executable()
+	if err != nil || strings.TrimSpace(exe) == "" {
+		return fallback
+	}
+	if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil && resolved != "" {
+		exe = resolved
+	}
+	exe = strings.TrimSuffix(exe, " (deleted)")
+	base := filepath.Base(exe)
+	if strings.HasSuffix(base, ".test") || strings.Contains(exe, string(filepath.Separator)+"go-build") {
+		return fallback
+	}
+	if strings.HasPrefix(base, "panel-"+target) {
+		return exe
+	}
+	return fallback
+}
+
+func parseSystemdServiceFromCgroup(raw string) string {
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if strings.Contains(line, "docker") || strings.Contains(line, "containerd") || strings.Contains(line, "kubepods") {
+			continue
+		}
+		idx := strings.LastIndex(line, "/")
+		if idx < 0 || idx+1 >= len(line) {
+			continue
+		}
+		unit := strings.TrimSpace(line[idx+1:])
+		if !strings.HasSuffix(unit, ".service") {
+			continue
+		}
+		if strings.HasPrefix(unit, "user@") ||
+			strings.HasPrefix(unit, "panel-update-") ||
+			strings.HasPrefix(unit, "panel-restart-") ||
+			strings.HasPrefix(unit, "panel-uninstall-") {
+			continue
+		}
+		svc := strings.TrimSuffix(unit, ".service")
+		if svc != "" && reSafeServiceName.MatchString(svc) {
+			return svc
+		}
+	}
+	return ""
+}
+
+func detectSelfServiceName(isAgent bool) string {
+	if runtime.GOOS == "linux" {
+		if b, err := os.ReadFile("/proc/self/cgroup"); err == nil {
+			if svc := parseSystemdServiceFromCgroup(string(b)); svc != "" {
+				return svc
+			}
+		}
+	}
+	if isAgent {
+		return "panel-agent"
+	}
+	return "panel-server"
+}
+
+func detectAppContainer(hasSystemdDir, hasDockerEnv, hasContainerEnv bool, pid int, proc1Cgroup string) bool {
+	if hasSystemdDir {
+		return false
+	}
+	if hasDockerEnv || hasContainerEnv || pid == 1 {
+		return true
+	}
+	cg := strings.ToLower(proc1Cgroup)
+	return strings.Contains(cg, "docker") || strings.Contains(cg, "containerd") || strings.Contains(cg, "kubepods")
+}
+
+func isAppContainer() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	_, errSD := os.Stat("/run/systemd/system")
+	hasSystemdDir := errSD == nil
+	_, errDocker := os.Stat("/.dockerenv")
+	hasDockerEnv := errDocker == nil
+	_, errContainer := os.Stat("/run/.containerenv")
+	hasContainerEnv := errContainer == nil
+	cgBytes, _ := os.ReadFile("/proc/1/cgroup")
+	return detectAppContainer(hasSystemdDir, hasDockerEnv, hasContainerEnv, os.Getpid(), string(cgBytes))
+}
+
+func validateLinuxELFArch(raw []byte, goarch string) error {
+	if len(raw) < 20 {
+		return fmt.Errorf("uploaded file is too short to be a valid Linux ELF binary")
+	}
+	if raw[0] != 0x7f || raw[1] != 'E' || raw[2] != 'L' || raw[3] != 'F' {
+		return fmt.Errorf("uploaded file is not a valid Linux ELF binary")
+	}
+	eMachine := binary.LittleEndian.Uint16(raw[18:20])
+	switch goarch {
+	case "amd64":
+		if eMachine != 0x003e {
+			return fmt.Errorf("ELF architecture mismatch (e_machine=0x%04x, expected 0x003e for amd64)", eMachine)
+		}
+	case "arm64":
+		if eMachine != 0x00b7 {
+			return fmt.Errorf("ELF architecture mismatch (e_machine=0x%04x, expected 0x00b7 for arm64)", eMachine)
+		}
+	}
+	return nil
+}
+
 func (s *Server) handleSystemVersion(w http.ResponseWriter, r *http.Request) {
 	repo := strings.TrimSpace(s.st.GetSetting("update_repo"))
 	if repo == "" {
@@ -30,11 +152,16 @@ func (s *Server) handleSystemVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	dlURL := strings.TrimSpace(s.st.GetSetting("update_url"))
 	tlsEn, tlsSelf, tlsFP := s.tlsInfo()
+	mode := s.updateTargetMode()
 	resp := map[string]any{
 		"version":         version.Version,
 		"build_time":      version.BuildTime,
 		"os":              runtime.GOOS,
 		"arch":            runtime.GOARCH,
+		"mode":            mode,
+		"is_agent":        s.isAgentMode,
+		"service_name":    detectSelfServiceName(s.isAgentMode),
+		"in_container":    isAppContainer(),
 		"update_repo":     repo,
 		"update_url":      dlURL,
 		"tls_enabled":     tlsEn,
@@ -64,16 +191,23 @@ func (s *Server) handleSystemVersion(w http.ResponseWriter, r *http.Request) {
 }
 
 func runDetachedUnit(unitPrefix, shellCmd string) error {
-	if _, err := exec.LookPath("systemd-run"); err == nil {
-		unit := fmt.Sprintf("%s-%d", unitPrefix, time.Now().Unix())
-		if cmdErr := exec.Command("systemd-run", "--unit="+unit, "--collect", "/bin/sh", "-c", shellCmd).Start(); cmdErr == nil {
-			return nil
+	if _, err := os.Stat("/run/systemd/system"); err == nil {
+		if _, lerr := exec.LookPath("systemd-run"); lerr == nil {
+			unit := fmt.Sprintf("%s-%d-%s", unitPrefix, time.Now().Unix(), vault.RandomHex(3))
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if cmdErr := exec.CommandContext(ctx, "systemd-run", "--unit="+unit, "--collect", "/bin/sh", "-c", shellCmd).Run(); cmdErr == nil {
+				return nil
+			}
 		}
 	}
 	return exec.Command("setsid", "/bin/sh", "-c", shellCmd+" >/tmp/panel-lifecycle.log 2>&1 </dev/null &").Start()
 }
 
-var reUpdateRepo = regexp.MustCompile(`^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$`)
+var (
+	reUpdateRepo      = regexp.MustCompile(`^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$`)
+	reSafeServiceName = regexp.MustCompile(`^[a-zA-Z0-9._@-]+$`)
+)
 
 const (
 	updateLogMaxBytes   = 64 * 1024
@@ -182,13 +316,13 @@ func inferUpdateProgress(status, logText string) (int, string) {
 		return 100, "更新失败"
 	case "running":
 		switch {
-		case strings.Contains(logText, "Updated successfully") || strings.Contains(logText, "panel-server restarted"):
+		case strings.Contains(logText, "Updated successfully") || strings.Contains(logText, "restarted successfully"):
 			return 96, "正在完成收尾..."
-		case strings.Contains(logText, "Syncing panel-agent"):
+		case strings.Contains(logText, "Syncing panel-agent") || strings.Contains(logText, "Syncing update helper"):
 			return 88, "正在同步 Agent 与辅助脚本..."
-		case strings.Contains(logText, "Starting updated panel-server") || strings.Contains(logText, "health check") || strings.Contains(logText, "restarting"):
+		case strings.Contains(logText, "Starting updated") || strings.Contains(logText, "health check") || strings.Contains(logText, "restarting"):
 			return 78, "正在重启服务并进行健康检查..."
-		case strings.Contains(logText, "Stopping panel-server") || strings.Contains(logText, "backing up database") || strings.Contains(logText, "Backed up panel.db"):
+		case strings.Contains(logText, "Stopping ") || strings.Contains(logText, "backing up database") || strings.Contains(logText, "Backed up panel.db"):
 			return 62, "正在备份数据库并替换程序..."
 		case strings.Contains(logText, "Verifying SHA-256") || strings.Contains(logText, "verified ELF"):
 			return 48, "正在校验 SHA-256 与二进制格式..."
@@ -212,6 +346,283 @@ func renderUpdateStateJSONTemplate(st systemUpdateState, finalStatus string) str
 
 func shellQuoteSingle(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func (s *Server) buildOnlineUpdateRunnerScript(st systemUpdateState, uRepo, flagArg string) string {
+	target := s.updateTargetMode()
+	svcName := detectSelfServiceName(s.isAgentMode)
+	binPath := s.updateDefaultBinPath()
+	webPort := s.effectiveWebPort()
+	apiPort := s.effectiveAPIPort()
+	allowHTTP := strings.TrimSpace(os.Getenv("PANEL_ALLOW_HTTP"))
+	doneJSON := renderUpdateStateJSONTemplate(st, "done")
+	failedJSON := renderUpdateStateJSONTemplate(st, "failed")
+
+	var envLines strings.Builder
+	fmt.Fprintf(&envLines, "export PANEL_TARGET=%s\n", shellQuoteSingle(target))
+	fmt.Fprintf(&envLines, "export PANEL_SERVICE_NAME=%s\n", shellQuoteSingle(svcName))
+	fmt.Fprintf(&envLines, "export PANEL_DATA_DIR=%s\n", shellQuoteSingle(s.st.DataDir))
+	fmt.Fprintf(&envLines, "export PANEL_WEB_PORT=%s\n", shellQuoteSingle(webPort))
+	if !s.isAgentMode {
+		fmt.Fprintf(&envLines, "export PANEL_API_PORT=%s\n", shellQuoteSingle(apiPort))
+	}
+	if allowHTTP != "" {
+		fmt.Fprintf(&envLines, "export PANEL_ALLOW_HTTP=%s\n", shellQuoteSingle(allowHTTP))
+	}
+	fmt.Fprintf(&envLines, "export PANEL_BIN_PATH=%s\n", shellQuoteSingle(binPath))
+	fmt.Fprintf(&envLines, "export PANEL_PID=%s\n", shellQuoteSingle(strconv.Itoa(os.Getpid())))
+
+	return fmt.Sprintf(`#!/usr/bin/env bash
+set -o pipefail
+LOG_FILE=%s
+STATE_FILE=%s
+DONE_TMPL=%s
+FAIL_TMPL=%s
+exec >>"$LOG_FILE" 2>&1
+umask 077
+%swrite_state() {
+  local tmpl="$1"
+  local fin
+  fin="$(date +%%s)"
+  printf '%%s\n' "${tmpl/__FIN__/$fin}" > "${STATE_FILE}.tmp" && mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
+}
+sleep 1
+TMP_SCRIPT=""
+if [ -x /opt/panel/update.sh ] && grep -q 'PANEL_TARGET' /opt/panel/update.sh 2>/dev/null; then
+  bash /opt/panel/update.sh %s
+  rc=$?
+else
+  TMP_SCRIPT="$(mktemp)"
+  if curl -fsSL --connect-timeout 15 --max-time 60 https://raw.githubusercontent.com/%s/main/scripts/update.sh -o "$TMP_SCRIPT"; then
+    bash "$TMP_SCRIPT" %s
+    rc=$?
+  elif [ "$PANEL_TARGET" = "server" ] && [ -x /opt/panel/update.sh ]; then
+    echo "[Panel] Failed to fetch latest update.sh; falling back to local /opt/panel/update.sh"
+    bash /opt/panel/update.sh %s
+    rc=$?
+  else
+    echo "[Panel] ERROR: Failed to download update.sh from %s"
+    rc=1
+  fi
+  [ -n "$TMP_SCRIPT" ] && rm -f "$TMP_SCRIPT"
+fi
+if [ "$rc" -eq 0 ]; then
+  write_state "$DONE_TMPL"
+else
+  echo "[Panel] Update exited with status ${rc}"
+  write_state "$FAIL_TMPL"
+fi
+exit "$rc"
+`,
+		shellQuoteSingle(s.updateLogPath()),
+		shellQuoteSingle(s.updateStatePath()),
+		shellQuoteSingle(doneJSON),
+		shellQuoteSingle(failedJSON),
+		envLines.String(),
+		flagArg,
+		uRepo,
+		flagArg,
+		flagArg,
+		uRepo,
+	)
+}
+
+func (s *Server) buildOfflineUpdateRunnerScript(st systemUpdateState, binPath, bakPath, svcName string) string {
+	target := s.updateTargetMode()
+	webPort := s.effectiveWebPort()
+	apiPort := s.effectiveAPIPort()
+	allowHTTP := strings.TrimSpace(os.Getenv("PANEL_ALLOW_HTTP"))
+	doneJSON := renderUpdateStateJSONTemplate(st, "done")
+	failedJSON := renderUpdateStateJSONTemplate(st, "failed")
+
+	verCmd := `/usr/local/bin/panel version 2>/dev/null || echo ok`
+	if s.isAgentMode {
+		verCmd = `"$BIN_PATH" --version 2>/dev/null || echo ok`
+	}
+
+	return fmt.Sprintf(`#!/usr/bin/env bash
+set -o pipefail
+LOG_FILE=%s
+STATE_FILE=%s
+DONE_TMPL=%s
+FAIL_TMPL=%s
+TARGET=%s
+SERVICE_NAME=%s
+BIN_PATH=%s
+BAK_PATH=%s
+DATA_DIR=%s
+WEB_PORT=%s
+API_PORT=%s
+ALLOW_HTTP=%s
+OLD_PID=%s
+exec >>"$LOG_FILE" 2>&1
+umask 077
+write_state() {
+  local tmpl="$1"
+  local fin
+  fin="$(date +%%s)"
+  printf '%%s\n' "${tmpl/__FIN__/$fin}" > "${STATE_FILE}.tmp" && mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
+}
+fail_and_rollback() {
+  echo "[Panel] Health check failed after restart! Rolling back to previous binary..."
+  if [ "$INIT_SYS" = "systemd" ]; then
+    systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+  elif [ "$INIT_SYS" = "openrc" ]; then
+    rc-service "$SERVICE_NAME" stop 2>/dev/null || true
+  fi
+  if [ -f "$BAK_PATH" ]; then
+    mv -f "$BAK_PATH" "$BIN_PATH"
+    chmod 0755 "$BIN_PATH"
+  fi
+  if [ "$NEED_CREATE_UNIT" -eq 1 ] && [ "$START_OK" -ne 1 ]; then
+    rm -f "$UNIT_FILE"
+    systemctl daemon-reload 2>/dev/null || true
+  else
+    if [ "$INIT_SYS" = "systemd" ]; then
+      systemctl start "$SERVICE_NAME" 2>/dev/null || true
+    elif [ "$INIT_SYS" = "openrc" ]; then
+      rc-service "$SERVICE_NAME" start 2>/dev/null || true
+    fi
+  fi
+  write_state "$FAIL_TMPL"
+  exit 1
+}
+sleep 1
+INIT_SYS="none"
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+  INIT_SYS="systemd"
+elif command -v rc-service >/dev/null 2>&1; then
+  INIT_SYS="openrc"
+fi
+UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
+NEED_CREATE_UNIT=0
+START_OK=1
+echo "[Panel] Starting updated ${SERVICE_NAME} & running health check..."
+if [ "$INIT_SYS" = "systemd" ]; then
+  state="$(systemctl show -p LoadState --value "${SERVICE_NAME}.service" 2>/dev/null || true)"
+  if [ -z "$state" ] || [ "$state" = "not-found" ]; then
+    if [ -f "$UNIT_FILE" ] || [ -f "/lib/systemd/system/${SERVICE_NAME}.service" ] || [ -f "/usr/lib/systemd/system/${SERVICE_NAME}.service" ]; then
+      systemctl daemon-reload >/dev/null 2>&1 || true
+      state="$(systemctl show -p LoadState --value "${SERVICE_NAME}.service" 2>/dev/null || true)"
+    fi
+  fi
+  if [ -z "$state" ] || [ "$state" = "not-found" ]; then
+    if [ "$TARGET" = "server" ]; then
+      NEED_CREATE_UNIT=1
+      echo "[Panel] Unit ${SERVICE_NAME}.service not found; creating ${UNIT_FILE}..."
+      if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+        kill -TERM "$OLD_PID" 2>/dev/null || true
+        for _ in $(seq 1 10); do
+          kill -0 "$OLD_PID" 2>/dev/null || break
+          sleep 1
+        done
+        kill -0 "$OLD_PID" 2>/dev/null && kill -KILL "$OLD_PID" 2>/dev/null || true
+      fi
+      WORK_DIR="$(dirname "$BIN_PATH")"
+      ALLOW_HTTP_LINE=""
+      if [ -n "$ALLOW_HTTP" ]; then
+        ALLOW_HTTP_LINE="Environment=PANEL_ALLOW_HTTP=${ALLOW_HTTP}"
+      fi
+      cat >"$UNIT_FILE" <<EOF
+[Unit]
+Description=Panel Minimalist Server Ops Master
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${WORK_DIR}
+Environment=HOME=/root
+Environment=PANEL_DATA_DIR=${DATA_DIR}
+Environment=PANEL_WEB_PORT=${WEB_PORT}
+Environment=PANEL_API_PORT=${API_PORT}
+${ALLOW_HTTP_LINE}
+ExecStart=${BIN_PATH}
+Restart=always
+RestartSec=3
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
+EOF
+      chmod 0644 "$UNIT_FILE"
+      systemctl daemon-reload
+      systemctl enable "$SERVICE_NAME" >/dev/null 2>&1 || true
+      if ! systemctl start "$SERVICE_NAME"; then
+        START_OK=0
+      fi
+    else
+      echo "[Panel] ERROR: Unit ${SERVICE_NAME}.service not found."
+      fail_and_rollback
+    fi
+  else
+    if ! systemctl restart "$SERVICE_NAME"; then
+      START_OK=0
+    fi
+  fi
+elif [ "$INIT_SYS" = "openrc" ]; then
+  if [ ! -x "/etc/init.d/${SERVICE_NAME}" ]; then
+    echo "[Panel] ERROR: OpenRC service /etc/init.d/${SERVICE_NAME} not found."
+    START_OK=0
+  elif ! rc-service "$SERVICE_NAME" restart; then
+    START_OK=0
+  fi
+else
+  echo "[Panel] ERROR: No supported service manager (systemd/openrc) detected."
+  START_OK=0
+fi
+if [ "$START_OK" -ne 1 ]; then
+  fail_and_rollback
+fi
+service_is_active() {
+  if [ "$INIT_SYS" = "systemd" ]; then
+    systemctl is-active --quiet "$SERVICE_NAME"
+  elif [ "$INIT_SYS" = "openrc" ]; then
+    rc-service "$SERVICE_NAME" status >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
+HEALTH_OK=0
+if [ "$TARGET" = "server" ] || [[ "$WEB_PORT" =~ ^[1-9][0-9]{0,4}$ ]]; then
+  for _ in $(seq 1 12); do
+    if service_is_active && { curl -fsSk "https://127.0.0.1:${WEB_PORT}/api/v1/health" >/dev/null 2>&1 || curl -fsS "http://127.0.0.1:${WEB_PORT}/api/v1/health" >/dev/null 2>&1; }; then
+      HEALTH_OK=1
+      break
+    fi
+    sleep 1
+  done
+fi
+if [ "$HEALTH_OK" -ne 1 ] && [ "$TARGET" = "agent" ]; then
+  if service_is_active; then
+    sleep 2
+    if service_is_active; then
+      HEALTH_OK=1
+    fi
+  fi
+fi
+if [ "$HEALTH_OK" -eq 1 ]; then
+  echo "[Panel] ${SERVICE_NAME} restarted successfully -> $(%s)"
+  write_state "$DONE_TMPL"
+  exit 0
+fi
+fail_and_rollback
+`,
+		shellQuoteSingle(s.updateLogPath()),
+		shellQuoteSingle(s.updateStatePath()),
+		shellQuoteSingle(doneJSON),
+		shellQuoteSingle(failedJSON),
+		shellQuoteSingle(target),
+		shellQuoteSingle(svcName),
+		shellQuoteSingle(binPath),
+		shellQuoteSingle(bakPath),
+		shellQuoteSingle(s.st.DataDir),
+		shellQuoteSingle(webPort),
+		shellQuoteSingle(apiPort),
+		shellQuoteSingle(allowHTTP),
+		shellQuoteSingle(strconv.Itoa(os.Getpid())),
+		verCmd,
+	)
 }
 
 func (s *Server) handleSystemUpdateStatus(w http.ResponseWriter, r *http.Request) {
@@ -290,6 +701,10 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if !auth.RequireConfirm(w, r) {
 		return
 	}
+	if runtime.GOOS == "linux" && isAppContainer() {
+		auth.WriteJSON(w, 400, 40001, nil, "当前运行在容器（非 systemd）环境中，请通过拉取/重建 Docker 镜像更新（如 docker compose pull && docker compose up -d）")
+		return
+	}
 	_ = s.st.SetSetting("update_url", uURL, false)
 	_ = s.st.SetSetting("update_repo", uRepo, false)
 
@@ -307,7 +722,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		StartedAt: now,
 	}
 	_ = s.writeUpdateState(st)
-	s.writeUpdateLog(fmt.Sprintf("[%s] Starting online update (%s) from %s\n", time.Now().Format(time.RFC3339), updID, target))
+	s.writeUpdateLog(fmt.Sprintf("[%s] Starting online update (%s, target=%s) from %s\n", time.Now().Format(time.RFC3339), updID, s.updateTargetMode(), target))
 
 	if runtime.GOOS != "linux" {
 		s.appendUpdateLog("[win-mock] Downloading update...\n[win-mock] Verifying SHA-256 checksum...\n[win-mock] Updated successfully -> " + version.Version + "\n")
@@ -324,45 +739,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	} else {
 		flagArg = "--repo " + shellQuoteSingle(uRepo)
 	}
-	doneJSON := renderUpdateStateJSONTemplate(st, "done")
-	failedJSON := renderUpdateStateJSONTemplate(st, "failed")
-	runnerScript := fmt.Sprintf(`#!/usr/bin/env bash
-set -o pipefail
-LOG_FILE=%s
-STATE_FILE=%s
-DONE_TMPL=%s
-FAIL_TMPL=%s
-exec >>"$LOG_FILE" 2>&1
-umask 077
-write_state() {
-  local tmpl="$1"
-  local fin
-  fin="$(date +%%s)"
-  printf '%%s\n' "${tmpl/__FIN__/$fin}" > "${STATE_FILE}.tmp" && mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
-}
-sleep 1
-if [ -x /opt/panel/update.sh ]; then
-  bash /opt/panel/update.sh %s
-else
-  curl -fsSL https://raw.githubusercontent.com/%s/main/scripts/update.sh | bash -s -- %s
-fi
-rc=$?
-if [ "$rc" -eq 0 ]; then
-  write_state "$DONE_TMPL"
-else
-  echo "[Panel] Update exited with status ${rc}"
-  write_state "$FAIL_TMPL"
-fi
-exit "$rc"
-`,
-		shellQuoteSingle(s.updateLogPath()),
-		shellQuoteSingle(s.updateStatePath()),
-		shellQuoteSingle(doneJSON),
-		shellQuoteSingle(failedJSON),
-		flagArg,
-		uRepo,
-		flagArg,
-	)
+	runnerScript := s.buildOnlineUpdateRunnerScript(st, uRepo, flagArg)
 	runnerPath := s.updateRunnerPath()
 	if err := writeFileAtomic0600(runnerPath, []byte(runnerScript), 0o700); err != nil {
 		st.Status = "failed"
@@ -385,6 +762,10 @@ exit "$rc"
 
 func (s *Server) handleSystemUpdateUpload(w http.ResponseWriter, r *http.Request) {
 	if !auth.RequireConfirm(w, r) {
+		return
+	}
+	if runtime.GOOS == "linux" && isAppContainer() {
+		auth.WriteJSON(w, 400, 40001, nil, "当前运行在容器（非 systemd）环境中，请通过拉取/重建 Docker 镜像更新（如 docker compose pull && docker compose up -d）")
 		return
 	}
 	if err := r.ParseMultipartForm(128 << 20); err != nil {
@@ -411,7 +792,7 @@ func (s *Server) handleSystemUpdateUpload(w http.ResponseWriter, r *http.Request
 		StartedAt: time.Now().Unix(),
 	}
 	_ = s.writeUpdateState(st)
-	s.writeUpdateLog(fmt.Sprintf("[%s] Starting offline binary update (%s): %s\n", time.Now().Format(time.RFC3339), updID, target))
+	s.writeUpdateLog(fmt.Sprintf("[%s] Starting offline binary update (%s, target=%s): %s\n", time.Now().Format(time.RFC3339), updID, s.updateTargetMode(), target))
 
 	raw, err := io.ReadAll(io.LimitReader(f, 128<<20))
 	if err != nil {
@@ -445,13 +826,15 @@ func (s *Server) handleSystemUpdateUpload(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	if runtime.GOOS == "linux" && (len(raw) < 4 || raw[0] != 0x7f || raw[1] != 'E' || raw[2] != 'L' || raw[3] != 'F') {
-		st.Status = "failed"
-		st.FinishedAt = time.Now().Unix()
-		_ = s.writeUpdateState(st)
-		s.appendUpdateLog("[Panel] Uploaded file is not a valid Linux ELF binary\n")
-		auth.WriteJSON(w, 400, 40001, nil, "uploaded file is not a valid Linux ELF binary")
-		return
+	if runtime.GOOS == "linux" {
+		if verr := validateLinuxELFArch(raw, runtime.GOARCH); verr != nil {
+			st.Status = "failed"
+			st.FinishedAt = time.Now().Unix()
+			_ = s.writeUpdateState(st)
+			s.appendUpdateLog("[Panel] " + verr.Error() + "\n")
+			auth.WriteJSON(w, 400, 40001, nil, verr.Error())
+			return
+		}
 	}
 	s.appendUpdateLog(fmt.Sprintf("[Panel] verified ELF binary (%d bytes)\n", len(raw)))
 
@@ -464,6 +847,11 @@ func (s *Server) handleSystemUpdateUpload(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	binPath := s.updateDefaultBinPath()
+	newPath := binPath + ".new"
+	bakPath := binPath + ".bak"
+	svcName := detectSelfServiceName(s.isAgentMode)
+
 	bakDB := filepath.Join(s.st.DataDir, "backups", fmt.Sprintf("pre-update-%d.db", time.Now().Unix()))
 	_ = os.MkdirAll(filepath.Dir(bakDB), 0o700)
 	if serr := s.st.SafeBackup(bakDB); serr == nil {
@@ -473,7 +861,15 @@ func (s *Server) handleSystemUpdateUpload(w http.ResponseWriter, r *http.Request
 			s.appendUpdateLog("[Panel] Backed up panel.db -> " + filepath.Base(bakDB) + "\n")
 		}
 	}
-	if err := os.WriteFile("/opt/panel/panel-server.new", raw, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(binPath), 0o755); err != nil {
+		st.Status = "failed"
+		st.FinishedAt = time.Now().Unix()
+		_ = s.writeUpdateState(st)
+		s.appendUpdateLog("[Panel] Failed creating target directory: " + err.Error() + "\n")
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	if err := os.WriteFile(newPath, raw, 0o755); err != nil {
 		st.Status = "failed"
 		st.FinishedAt = time.Now().Unix()
 		_ = s.writeUpdateState(st)
@@ -481,10 +877,11 @@ func (s *Server) handleSystemUpdateUpload(w http.ResponseWriter, r *http.Request
 		auth.WriteJSON(w, 500, 50001, nil, err.Error())
 		return
 	}
-	if cur, cerr := os.ReadFile("/opt/panel/panel-server"); cerr == nil {
-		_ = os.WriteFile("/opt/panel/panel-server.bak", cur, 0o755)
+	if cur, cerr := os.ReadFile(binPath); cerr == nil {
+		_ = os.WriteFile(bakPath, cur, 0o755)
 	}
-	if rerr := os.Rename("/opt/panel/panel-server.new", "/opt/panel/panel-server"); rerr != nil {
+	if rerr := os.Rename(newPath, binPath); rerr != nil {
+		_ = os.Remove(newPath)
 		st.Status = "failed"
 		st.FinishedAt = time.Now().Unix()
 		_ = s.writeUpdateState(st)
@@ -492,46 +889,27 @@ func (s *Server) handleSystemUpdateUpload(w http.ResponseWriter, r *http.Request
 		auth.WriteJSON(w, 500, 50001, nil, rerr.Error())
 		return
 	}
-	s.appendUpdateLog("[Panel] Replaced /opt/panel/panel-server; restarting panel-server...\n")
+	s.appendUpdateLog(fmt.Sprintf("[Panel] Replaced %s; restarting %s...\n", binPath, svcName))
 
-	doneJSON := renderUpdateStateJSONTemplate(st, "done")
-	failedJSON := renderUpdateStateJSONTemplate(st, "failed")
-	runnerScript := fmt.Sprintf(`#!/usr/bin/env bash
-set -o pipefail
-LOG_FILE=%s
-STATE_FILE=%s
-DONE_TMPL=%s
-FAIL_TMPL=%s
-exec >>"$LOG_FILE" 2>&1
-umask 077
-write_state() {
-  local tmpl="$1"
-  local fin
-  fin="$(date +%%s)"
-  printf '%%s\n' "${tmpl/__FIN__/$fin}" > "${STATE_FILE}.tmp" && mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
-}
-sleep 1
-echo "[Panel] Starting updated panel-server & running health check..."
-systemctl restart panel-server
-sleep 1
-if systemctl is-active --quiet panel-server; then
-  echo "[Panel] panel-server restarted successfully -> $(/usr/local/bin/panel version 2>/dev/null || echo ok)"
-  write_state "$DONE_TMPL"
-  exit 0
-fi
-echo "[Panel] panel-server failed to restart after offline binary upload"
-write_state "$FAIL_TMPL"
-exit 1
-`,
-		shellQuoteSingle(s.updateLogPath()),
-		shellQuoteSingle(s.updateStatePath()),
-		shellQuoteSingle(doneJSON),
-		shellQuoteSingle(failedJSON),
-	)
+	runnerScript := s.buildOfflineUpdateRunnerScript(st, binPath, bakPath, svcName)
 	runnerPath := s.updateRunnerPath()
-	_ = writeFileAtomic0600(runnerPath, []byte(runnerScript), 0o700)
-	_ = runDetachedUnit("panel-restart", "bash "+shellQuoteSingle(runnerPath))
-	auth.WriteJSON(w, 200, 0, map[string]string{"id": updID, "message": "离线安装包已校验写入，panel-server 正在重启"}, "ok")
+	if err := writeFileAtomic0600(runnerPath, []byte(runnerScript), 0o700); err != nil {
+		st.Status = "failed"
+		st.FinishedAt = time.Now().Unix()
+		_ = s.writeUpdateState(st)
+		s.appendUpdateLog("[Panel] Failed writing restart runner: " + err.Error() + "\n")
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	if err := runDetachedUnit("panel-restart", "bash "+shellQuoteSingle(runnerPath)); err != nil {
+		st.Status = "failed"
+		st.FinishedAt = time.Now().Unix()
+		_ = s.writeUpdateState(st)
+		s.appendUpdateLog("[Panel] Failed launching restart runner: " + err.Error() + "\n")
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]string{"id": updID, "message": fmt.Sprintf("离线安装包已校验写入，%s 正在重启", svcName)}, "ok")
 }
 
 func (s *Server) handleSystemUninstall(w http.ResponseWriter, r *http.Request) {

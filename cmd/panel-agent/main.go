@@ -62,7 +62,7 @@ func runAgentRescueCLI(args []string) bool {
 		return true
 	}
 	switch cmd {
-	case "info", "reset-password", "reset-2fa", "reset-whitelist", "reset-blacklist", "unban", "reset-entrance", "reset-https":
+	case "info", "update", "reset-password", "reset-2fa", "reset-whitelist", "reset-blacklist", "unban", "reset-entrance", "reset-https":
 	default:
 		return false
 	}
@@ -90,6 +90,91 @@ func runAgentRescueCLI(args []string) bool {
 		fmt.Printf("Local Auth Ovr : %s\n", st.GetSetting("local_auth_override"))
 		fmt.Printf("Network Region : %s\n", st.GetSetting("network_region"))
 		fmt.Printf("IP Whitelist   : %s\n", st.GetSetting("ip_whitelist"))
+	case "update":
+		var uURL, uRepo, uFile string
+		for i := 0; i < len(rest); i++ {
+			switch rest[i] {
+			case "-h", "--help":
+				fmt.Println("Usage: panel update [--url <binary_or_gz_url>] [--repo <owner/repo>] [--file <local_path>]")
+				return true
+			case "--url":
+				if i+1 < len(rest) {
+					uURL = rest[i+1]
+					i++
+				}
+			case "--repo":
+				if i+1 < len(rest) {
+					uRepo = rest[i+1]
+					i++
+				}
+			case "--file":
+				if i+1 < len(rest) {
+					uFile = rest[i+1]
+					i++
+				}
+			}
+		}
+		if uURL == "" {
+			uURL = strings.TrimSpace(st.GetSetting("update_url"))
+		}
+		if uRepo == "" {
+			uRepo = strings.TrimSpace(st.GetSetting("update_repo"))
+			if uRepo == "" {
+				uRepo = version.DefaultRepo
+			}
+		}
+		if runtime.GOOS != "linux" {
+			fmt.Printf("[PANEL-AGENT] (win-mock) update target: repo=%s url=%s file=%s\n", uRepo, uURL, uFile)
+			return true
+		}
+		agentDataDir := st.DataDir
+		agentWebPort := strings.TrimSpace(os.Getenv("PANEL_WEB_PORT"))
+		if agentWebPort == "" {
+			agentWebPort = strings.TrimSpace(st.GetSetting("web_port"))
+		}
+		_ = st.Close()
+		var scriptArgs []string
+		if uFile != "" {
+			scriptArgs = append(scriptArgs, "--file", uFile)
+		} else if uURL != "" {
+			scriptArgs = append(scriptArgs, "--url", uURL)
+		} else {
+			scriptArgs = append(scriptArgs, "--repo", uRepo)
+		}
+		q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+		quoted := make([]string, len(scriptArgs))
+		for i, a := range scriptArgs {
+			quoted[i] = q(a)
+		}
+		rawURL := fmt.Sprintf("https://raw.githubusercontent.com/%s/main/scripts/update.sh", uRepo)
+		useLocal := false
+		if b, rerr := os.ReadFile("/opt/panel/update.sh"); rerr == nil && strings.Contains(string(b), "PANEL_TARGET") {
+			useLocal = true
+		}
+		var c *exec.Cmd
+		if useLocal {
+			c = exec.Command("bash", append([]string{"/opt/panel/update.sh"}, scriptArgs...)...)
+		} else {
+			argStr := strings.Join(quoted, " ")
+			rawCmd := fmt.Sprintf(`tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT; if curl -fsSL --connect-timeout 15 --max-time 60 %s -o "$tmp"; then bash "$tmp" %s; else echo "[Panel] ERROR: failed to fetch update.sh"; exit 1; fi`, q(rawURL), argStr)
+			c = exec.Command("bash", "-c", rawCmd)
+		}
+		env := append([]string{}, os.Environ()...)
+		if strings.TrimSpace(os.Getenv("PANEL_TARGET")) == "" {
+			env = append(env, "PANEL_TARGET=agent")
+		}
+		if strings.TrimSpace(os.Getenv("PANEL_DATA_DIR")) == "" && agentDataDir != "" {
+			env = append(env, "PANEL_DATA_DIR="+agentDataDir)
+		}
+		if strings.TrimSpace(os.Getenv("PANEL_WEB_PORT")) == "" && agentWebPort != "" {
+			env = append(env, "PANEL_WEB_PORT="+agentWebPort)
+		}
+		c.Env = env
+		c.Stdout = os.Stdout
+		c.Stderr = os.Stderr
+		if err := c.Run(); err != nil {
+			log.Fatalf("update failed: %v", err)
+		}
 	case "reset-password":
 		newPass := ""
 		if len(rest) > 0 {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -381,6 +382,106 @@ func (s *Server) handleDeletePanelTLSCustom(w http.ResponseWriter, r *http.Reque
 	auth.WriteJSON(w, 200, 0, s.currentPanelTLSStatus(), "ok")
 }
 
+func resolveACMEHomeDir() string {
+	if h := strings.TrimSpace(os.Getenv("HOME")); h != "" && filepath.IsAbs(h) {
+		return filepath.Clean(h)
+	}
+	if u, err := user.Current(); err == nil {
+		if h := strings.TrimSpace(u.HomeDir); h != "" && filepath.IsAbs(h) {
+			return filepath.Clean(h)
+		}
+	}
+	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+		return "/root"
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		if h = strings.TrimSpace(h); h != "" && filepath.IsAbs(h) {
+			return filepath.Clean(h)
+		}
+	}
+	return "/root"
+}
+
+func buildACMEEnv(base []string, homeDir, acmeHome string) []string {
+	out := make([]string, 0, len(base)+3)
+	for _, entry := range base {
+		if strings.HasPrefix(entry, "HOME=") ||
+			strings.HasPrefix(entry, "LE_WORKING_DIR=") ||
+			strings.HasPrefix(entry, "LE_CONFIG_HOME=") {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, "HOME="+homeDir, "LE_WORKING_DIR="+acmeHome, "LE_CONFIG_HOME="+acmeHome)
+}
+
+func newACMECmd(ctx context.Context, homeDir, acmeHome, shellCmd string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", shellCmd)
+	cmd.Env = buildACMEEnv(os.Environ(), homeDir, acmeHome)
+	return cmd
+}
+
+func buildACMEInstallCmd(installerPath, acmeHome, email string) string {
+	args := []string{
+		"sh", shellQuoteSingle(installerPath),
+		"--install-online", "--nocron",
+		"--home", shellQuoteSingle(acmeHome),
+	}
+	if email != "" {
+		args = append(args, "--accountemail", shellQuoteSingle(email))
+	}
+	return fmt.Sprintf(
+		"curl -fsSL https://raw.githubusercontent.com/acmesh-official/acme.sh/master/acme.sh -o %s && %s",
+		shellQuoteSingle(installerPath),
+		strings.Join(args, " "),
+	)
+}
+
+func buildACMEIssueCmd(acmeBin, acmeHome, target, mode, webroot string, isIP, force bool) string {
+	parts := []string{
+		shellQuoteSingle(acmeBin),
+		"--issue",
+		"--home", shellQuoteSingle(acmeHome),
+		"--server", "letsencrypt",
+		"--keylength", "ec-384",
+		"-d", shellQuoteSingle(target),
+	}
+	if isIP {
+		parts = append(parts, "--certificate-profile", "shortlived", "--days", "3")
+	}
+	if force {
+		parts = append(parts, "--force")
+	}
+	if mode == "standalone" {
+		parts = append(parts, "--standalone")
+	} else {
+		parts = append(parts, "-w", shellQuoteSingle(webroot))
+	}
+	return strings.Join(parts, " ")
+}
+
+func buildACMEInstallCertCmd(acmeBin, acmeHome, target, acmeCrt, acmeKey string) string {
+	reloadCmd := "chmod 600 " + shellQuoteSingle(acmeKey)
+	return fmt.Sprintf("%s --install-cert --home %s --ecc -d %s --fullchain-file %s --key-file %s --reloadcmd %s",
+		shellQuoteSingle(acmeBin), shellQuoteSingle(acmeHome), shellQuoteSingle(target),
+		shellQuoteSingle(acmeCrt), shellQuoteSingle(acmeKey), shellQuoteSingle(reloadCmd))
+}
+
+func buildACMERenewCmd(acmeBin, acmeHome string, force bool) string {
+	forceArg := ""
+	if force {
+		forceArg = " --force"
+	}
+	return fmt.Sprintf("%s --cron --home %s%s", shellQuoteSingle(acmeBin), shellQuoteSingle(acmeHome), forceArg)
+}
+
+func buildACMERenewServiceUnit(homeDir, acmeBin, acmeHome, acmeKey string) string {
+	return fmt.Sprintf(
+		"[Unit]\nDescription=Renew Panel ACME TLS Certificate\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nEnvironment=HOME=%s\nEnvironment=LE_WORKING_DIR=%s\nSuccessExitStatus=0 2\nExecStart=%s --cron --home %s\nExecStartPost=-/bin/chmod 600 %s\n",
+		homeDir, acmeHome, acmeBin, acmeHome, shellQuoteSingle(acmeKey),
+	)
+}
+
 func (s *Server) handleIssuePanelTLS(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
 		return
@@ -447,19 +548,15 @@ func (s *Server) handleIssuePanelTLS(w http.ResponseWriter, r *http.Request) {
 		if runtime.GOOS != "linux" {
 			return fmt.Errorf("ACME issuance via acme.sh requires Linux production host")
 		}
-		homeDir, _ := os.UserHomeDir()
-		if homeDir == "" {
-			homeDir = "/root"
-		}
+		homeDir := resolveACMEHomeDir()
 		acmeHome := filepath.Join(homeDir, ".acme.sh")
 		acmeBin := filepath.Join(acmeHome, "acme.sh")
 		if mode == "renew" {
-			appendLog("[tls] Running acme.sh --cron renewal check ...\n")
-			forceArg := ""
-			if req.Force {
-				forceArg = " --force"
+			if _, statErr := os.Stat(acmeBin); statErr != nil {
+				return fmt.Errorf("acme.sh not found at %s (issue a certificate first): %w", acmeBin, statErr)
 			}
-			cmd := exec.CommandContext(ctx, "/bin/sh", "-c", fmt.Sprintf("%s --cron --home %s%s", shellQuoteSingle(acmeBin), shellQuoteSingle(acmeHome), forceArg))
+			appendLog("[tls] Running acme.sh --cron renewal check ...\n")
+			cmd := newACMECmd(ctx, homeDir, acmeHome, buildACMERenewCmd(acmeBin, acmeHome, req.Force))
 			out, err := cmd.CombinedOutput()
 			appendLog(string(out) + "\n")
 			if err != nil {
@@ -481,50 +578,45 @@ func (s *Server) handleIssuePanelTLS(w http.ResponseWriter, r *http.Request) {
 
 		if _, err := os.Stat(acmeBin); err != nil {
 			appendLog("[tls] Installing acme.sh to " + acmeHome + " ...\n")
-			acctArg := ""
-			if email != "" {
-				acctArg = "--accountemail " + shellQuoteSingle(email)
+			tmpDir, terr := os.MkdirTemp("", "panel-acme-install-*")
+			if terr != nil {
+				return fmt.Errorf("create temp dir for acme.sh install: %w", terr)
 			}
-			instCmd := fmt.Sprintf("curl -fsSL https://raw.githubusercontent.com/acmesh-official/acme.sh/master/acme.sh | sh -s -- --install-online --nocron %s", acctArg)
-			out, ierr := exec.CommandContext(ctx, "/bin/sh", "-c", instCmd).CombinedOutput()
+			defer os.RemoveAll(tmpDir)
+			installerPath := filepath.Join(tmpDir, "acme.sh")
+			instCmd := newACMECmd(ctx, homeDir, acmeHome, buildACMEInstallCmd(installerPath, acmeHome, email))
+			instCmd.Dir = tmpDir
+			out, ierr := instCmd.CombinedOutput()
 			appendLog(string(out) + "\n")
 			if ierr != nil {
 				return fmt.Errorf("install acme.sh: %w", ierr)
 			}
+			if _, serr := os.Stat(acmeBin); serr != nil {
+				return fmt.Errorf("acme.sh installed but binary not found at %s: %w", acmeBin, serr)
+			}
 		}
 
-		var issueParts []string
-		issueParts = append(issueParts, shellQuoteSingle(acmeBin), "--issue", "--server", "letsencrypt", "--keylength", "ec-384", "-d", shellQuoteSingle(target))
-		if isIP {
-			issueParts = append(issueParts, "--certificate-profile", "shortlived", "--days", "3")
-		}
-		if mode == "standalone" {
-			issueParts = append(issueParts, "--standalone")
-		} else {
+		if mode != "standalone" {
 			if err := os.MkdirAll(webroot, 0o755); err != nil {
 				return err
 			}
-			issueParts = append(issueParts, "-w", shellQuoteSingle(webroot))
 		}
 		appendLog("[tls] Requesting Let's Encrypt certificate...\n")
-		out, err := exec.CommandContext(ctx, "/bin/sh", "-c", strings.Join(issueParts, " ")).CombinedOutput()
+		out, err := newACMECmd(ctx, homeDir, acmeHome, buildACMEIssueCmd(acmeBin, acmeHome, target, mode, webroot, isIP, req.Force)).CombinedOutput()
 		appendLog(string(out) + "\n")
 		if err != nil {
 			return fmt.Errorf("acme.sh --issue failed: %w", err)
 		}
 
-		reloadCmd := "chmod 600 " + shellQuoteSingle(acmeKey)
-		installCmd := fmt.Sprintf("%s --install-cert --ecc -d %s --fullchain-file %s --key-file %s --reloadcmd %s",
-			shellQuoteSingle(acmeBin), shellQuoteSingle(target), shellQuoteSingle(acmeCrt), shellQuoteSingle(acmeKey), shellQuoteSingle(reloadCmd))
 		appendLog("[tls] Installing cert to " + acmeCrt + " ...\n")
-		iout, ierr := exec.Command("/bin/sh", "-c", installCmd).CombinedOutput()
+		iout, ierr := newACMECmd(ctx, homeDir, acmeHome, buildACMEInstallCertCmd(acmeBin, acmeHome, target, acmeCrt, acmeKey)).CombinedOutput()
 		appendLog(string(iout) + "\n")
 		if ierr != nil {
 			return fmt.Errorf("acme.sh --install-cert failed: %w", ierr)
 		}
 		_ = os.Chmod(acmeKey, 0o600)
 
-		svcContent := fmt.Sprintf("[Unit]\nDescription=Renew Panel ACME TLS Certificate\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nSuccessExitStatus=0 2\nExecStart=%s --cron --home %s\nExecStartPost=-/bin/chmod 600 %s\n", acmeBin, acmeHome, shellQuoteSingle(acmeKey))
+		svcContent := buildACMERenewServiceUnit(homeDir, acmeBin, acmeHome, acmeKey)
 		timerContent := "[Unit]\nDescription=Periodic Panel ACME Certificate Renewal\n\n[Timer]\nOnBootSec=10min\nOnUnitActiveSec=12h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n"
 		_ = os.WriteFile("/etc/systemd/system/panel-acme-renew.service", []byte(svcContent), 0o644)
 		_ = os.WriteFile("/etc/systemd/system/panel-acme-renew.timer", []byte(timerContent), 0o644)

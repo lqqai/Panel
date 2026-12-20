@@ -3,6 +3,7 @@ import { Button, Card, Chip, Input, Label, Spinner } from '@heroui/react'
 import { api, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
+import { DeployView } from './DeployView'
 import {
   HeroSelect,
   HeroSwitch,
@@ -49,7 +50,7 @@ export function RuntimesView({ toast, role = 'admin' }: { toast: (m: string, err
   const isViewer = role === 'viewer'
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [lang, setLang] = useHashTab<'node' | 'python' | 'go'>('node', ['node', 'python', 'go'])
+  const [lang, setLang] = useHashTab<'node' | 'python' | 'go' | 'deploy'>('node', ['node', 'python', 'go', 'deploy'])
 
   const cachedOv = getCached<LangOverview>(`/api/v1/runtimes/${lang}`)
   const cachedCat = getCached<{ versions: (string | CatalogVer)[] }>(`/api/v1/catalog/versions?target=${lang}`)
@@ -68,6 +69,7 @@ export function RuntimesView({ toast, role = 'admin' }: { toast: (m: string, err
   const [installingVer, setInstallingVer] = useState(false)
 
   const load = async (l = lang, refreshCat = false) => {
+    if (l === 'deploy') return
     const cOv = getCached<LangOverview>(`/api/v1/runtimes/${l}`)
     const cCat = getCached<{ versions: (string | CatalogVer)[] }>(`/api/v1/catalog/versions?target=${l}`)
     if (cOv) {
@@ -129,6 +131,7 @@ export function RuntimesView({ toast, role = 'admin' }: { toast: (m: string, err
             { key: 'node', label: 'Node.js' },
             { key: 'python', label: 'Python (uv)' },
             { key: 'go', label: 'Go' },
+            { key: 'deploy', label: t('Git 部署', 'Git Deploy') },
           ]}
         />
 
@@ -174,6 +177,13 @@ export function RuntimesView({ toast, role = 'admin' }: { toast: (m: string, err
           )}
         </div>
       </PageToolbar>
+
+      {lang === 'deploy' ? (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <DeployView toast={toast} isViewer={isViewer} />
+        </div>
+      ) : (
+      <>
 
       {/* Active & Mirror Strip */}
       <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 shadow-xs">
@@ -414,6 +424,8 @@ export function RuntimesView({ toast, role = 'admin' }: { toast: (m: string, err
         </Modal>
       )}
       {confirmDialog}
+      </>
+      )}
     </PageShell>
   )
 }

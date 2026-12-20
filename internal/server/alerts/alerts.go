@@ -16,12 +16,15 @@ import (
 )
 
 type NodeMetric struct {
-	NodeID   string
-	NodeName string
-	CPUPct   float64
-	MemPct   float64
-	DiskPct  float64
-	Load1    float64
+	NodeID            string
+	NodeName          string
+	CPUPct            float64
+	MemPct            float64
+	DiskPct           float64
+	Load1             float64
+	TrafficUsedBytes  int64
+	TrafficLimitBytes int64
+	TrafficUsedPct    float64
 }
 
 type ContainerState struct {
@@ -47,8 +50,9 @@ type Engine struct {
 	firing        map[string]bool
 	lastNodes     map[string]string
 	lastContainer map[string]ContainerState
-	lastCertCheck time.Time
-	stopCh        chan struct{}
+	lastCertCheck  time.Time
+	lastAssetCheck time.Time
+	stopCh         chan struct{}
 	stopOnce      sync.Once
 }
 
@@ -236,6 +240,17 @@ func (e *Engine) evaluate() {
 			label := nm.NodeName
 			if label == "" {
 				label = nm.NodeID
+			}
+			if nm.TrafficUsedPct >= 95 && e.shouldFireWithCooldown("node_traffic_95_"+nm.NodeID, 24*time.Hour) {
+				title := fmt.Sprintf("[Panel Alert] 节点 %s 月流量已超 95%% (%.1f%%)", label, nm.TrafficUsedPct)
+				body := fmt.Sprintf("受控节点 %s 本周期流量使用率 %.1f%%（%d / %d bytes），请留意超额。", label, nm.TrafficUsedPct, nm.TrafficUsedBytes, nm.TrafficLimitBytes)
+				e.notifySvc.Broadcast("alert", title, body)
+				e.st.RecordAlertEvent(nm.NodeID, "traffic", "critical", title, body)
+			} else if nm.TrafficUsedPct >= 80 && e.shouldFireWithCooldown("node_traffic_80_"+nm.NodeID, 24*time.Hour) {
+				title := fmt.Sprintf("[Panel Alert] 节点 %s 月流量已超 80%% (%.1f%%)", label, nm.TrafficUsedPct)
+				body := fmt.Sprintf("受控节点 %s 本周期流量使用率 %.1f%%（%d / %d bytes）。", label, nm.TrafficUsedPct, nm.TrafficUsedBytes, nm.TrafficLimitBytes)
+				e.notifySvc.Broadcast("alert", title, body)
+				e.st.RecordAlertEvent(nm.NodeID, "traffic", "warn", title, body)
 			}
 			e.evalThreshold(
 				"node_"+nm.NodeID+"_cpu", nm.NodeID, label,
@@ -570,5 +585,69 @@ func (e *Engine) evaluateCerts(certDaysLimit, panelCertDaysLimit int) {
 			e.notifySvc.Broadcast("cert", title, body)
 			e.st.RecordAlertEvent("local", "cert", "warn", title, body)
 		}
+	}
+	e.evaluateNodeAssets()
+}
+
+// evaluateNodeAssets warns when nodes are approaching (or past) their renewal expiration date.
+func (e *Engine) evaluateNodeAssets() {
+	now := e.now()
+	e.mu.Lock()
+	shouldRun := e.lastAssetCheck.IsZero() || now.Sub(e.lastAssetCheck) >= 6*time.Hour
+	if shouldRun {
+		e.lastAssetCheck = now
+	}
+	e.mu.Unlock()
+	if !shouldRun {
+		return
+	}
+
+	expireDays := parseBoundedInt(e.st.GetSetting("alert_node_expire_days"), 7, 1, 365)
+	nowUnix := now.Unix()
+	rows, err := e.st.DB.Query(`SELECT id, name, COALESCE(provider,''), COALESCE(expire_at,0), COALESCE(renew_price,0), COALESCE(currency,'CNY') FROM nodes WHERE expire_at > 0`)
+	if err != nil {
+		return
+	}
+	type assetRow struct {
+		id, name, provider, currency string
+		expireAt                     int64
+		price                        float64
+	}
+	var list []assetRow
+	for rows.Next() {
+		var r assetRow
+		if rows.Scan(&r.id, &r.name, &r.provider, &r.expireAt, &r.price, &r.currency) == nil {
+			list = append(list, r)
+		}
+	}
+	_ = rows.Close()
+
+	for _, r := range list {
+		remSec := r.expireAt - nowUnix
+		remDays := int(math.Floor(float64(remSec) / 86400.0))
+		if remDays > expireDays {
+			continue
+		}
+		if !e.shouldFireWithCooldown("node_expire_"+r.id, 24*time.Hour) {
+			continue
+		}
+		lvl := "warn"
+		title := fmt.Sprintf("[Panel 资产] 节点即将到期: %s（剩余 %d 天）", r.name, remDays)
+		if remDays < 0 {
+			lvl = "critical"
+			title = fmt.Sprintf("[Panel 资产] 节点已过期: %s（已超 %d 天）", r.name, -remDays)
+		} else if remDays <= 1 {
+			lvl = "critical"
+		}
+		prov := r.provider
+		if prov == "" {
+			prov = "未填写商家"
+		}
+		expDate := time.Unix(r.expireAt, 0).Format("2006-01-02")
+		body := fmt.Sprintf("节点 %s（%s）到期时间 %s，续费金额 %.2f %s。", r.name, prov, expDate, r.price, r.currency)
+		if e.notifySvc != nil {
+			e.notifySvc.Broadcast("alert", title, body)
+		}
+		e.st.RecordAlertEvent(r.id, "asset", lvl, title, body)
 	}
 }

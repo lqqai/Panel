@@ -197,12 +197,15 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 		out := make([]alerts.NodeMetric, 0, len(stats))
 		for _, n := range stats {
 			out = append(out, alerts.NodeMetric{
-				NodeID:   n.NodeID,
-				NodeName: n.NodeName,
-				CPUPct:   n.CPUPct,
-				MemPct:   n.MemPct,
-				DiskPct:  n.DiskPct,
-				Load1:    n.Load1,
+				NodeID:            n.NodeID,
+				NodeName:          n.NodeName,
+				CPUPct:            n.CPUPct,
+				MemPct:            n.MemPct,
+				DiskPct:           n.DiskPct,
+				Load1:             n.Load1,
+				TrafficUsedBytes:  n.TrafficUsedBytes,
+				TrafficLimitBytes: n.TrafficLimitBytes,
+				TrafficUsedPct:    n.TrafficUsedPct,
 			})
 		}
 		return out
@@ -311,7 +314,7 @@ func (s *Server) StackComposeFile(idOrName string) (string, error) {
 // MetricsSnapshot returns current host resource utilization for agent heartbeat reporting.
 func (s *Server) MetricsSnapshot() nodehub.NodeMetricSnapshot {
 	ov := s.mc.Overview()
-	return nodehub.NodeMetricSnapshot{
+	snap := nodehub.NodeMetricSnapshot{
 		CPUPct:   ov.Latest.CPUPct,
 		MemPct:   ov.Latest.MemPct,
 		DiskPct:  ov.DiskPct,
@@ -319,6 +322,16 @@ func (s *Server) MetricsSnapshot() nodehub.NodeMetricSnapshot {
 		NetRxBps: int64(ov.Latest.NetRxBps),
 		NetTxBps: int64(ov.Latest.NetTxBps),
 	}
+	if s.trf != nil {
+		ts := s.trf.Summary()
+		snap.TrafficUsedBytes = ts.CountedBytes
+		snap.TrafficLimitBytes = ts.LimitBytes
+		snap.TrafficUsedPct = ts.UsedPct
+		snap.TrafficResetDay = ts.Config.ResetDay
+		snap.TrafficCycleStart = ts.CycleStart
+		snap.TrafficCycleEnd = ts.CycleEnd
+	}
+	return snap
 }
 
 // NewServer initializes the full Master control plane server with background schedulers.
@@ -1087,6 +1100,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("DELETE /api/v1/wg/clients/{id}", s.handleWGDeletePeer)
 	reg("GET /api/v1/nodes", s.handleListNodes)
 	reg("GET /api/v1/nodes/overview", s.handleNodesOverview)
+	s.registerFleetRoutes(reg)
 	reg("GET /api/v1/forwards/exposed-ports", s.handleExposedPortsMatrix)
 	reg("POST /api/v1/forwards/sync-subscriptions", s.handleSyncForwardSubscriptions)
 	reg("POST /api/v1/forwards/probe", s.handleProbeForwards)
@@ -1252,6 +1266,7 @@ func isNodeProxyBypass(path string) bool {
 	}
 	prefixes := []string{
 		"/api/v1/nodes",
+		"/api/v1/fleet",
 		"/api/v1/auth",
 		"/api/v1/onboarding",
 		"/api/v1/settings",

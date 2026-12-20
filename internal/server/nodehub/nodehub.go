@@ -28,41 +28,67 @@ var (
 )
 
 type NodeMetricSnapshot struct {
-	NodeID    string    `json:"node_id"`
-	NodeName  string    `json:"node_name,omitempty"`
-	CPUPct    float64   `json:"cpu_pct"`
-	MemPct    float64   `json:"mem_pct"`
-	DiskPct   float64   `json:"disk_pct"`
-	Load1     float64   `json:"load1"`
-	NetRxBps  int64     `json:"net_rx_bps"`
-	NetTxBps  int64     `json:"net_tx_bps"`
-	UpdatedAt time.Time `json:"-"`
+	NodeID            string    `json:"node_id"`
+	NodeName          string    `json:"node_name,omitempty"`
+	CPUPct            float64   `json:"cpu_pct"`
+	MemPct            float64   `json:"mem_pct"`
+	DiskPct           float64   `json:"disk_pct"`
+	Load1             float64   `json:"load1"`
+	NetRxBps          int64     `json:"net_rx_bps"`
+	NetTxBps          int64     `json:"net_tx_bps"`
+	TrafficUsedBytes  int64     `json:"traffic_used_bytes,omitempty"`
+	TrafficLimitBytes int64     `json:"traffic_limit_bytes,omitempty"`
+	TrafficUsedPct    float64   `json:"traffic_used_pct,omitempty"`
+	TrafficResetDay   int       `json:"traffic_reset_day,omitempty"`
+	TrafficCycleStart string    `json:"traffic_cycle_start,omitempty"`
+	TrafficCycleEnd   string    `json:"traffic_cycle_end,omitempty"`
+	UpdatedAt         time.Time `json:"-"`
 }
 
 type NodeInfo struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	IsLocal       bool     `json:"is_local"`
-	PublicIP      string   `json:"public_ip"`
-	RegionMode    string   `json:"region_mode"`
-	OS            string   `json:"os"`
-	Arch          string   `json:"arch"`
-	KernelVersion string   `json:"kernel_version"`
-	AgentVersion  string   `json:"agent_version"`
-	Status        string   `json:"status"`
-	LatencyMs     int      `json:"latency_ms"`
-	Tags          []string `json:"tags"`
-	SortOrder     int      `json:"sort_order"`
-	LastSeenAt    int64    `json:"last_seen_at"`
-	CountryCode   string   `json:"country_code,omitempty"`
-	CountryName   string   `json:"country_name,omitempty"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	IsLocal         bool     `json:"is_local"`
+	PublicIP        string   `json:"public_ip"`
+	RegionMode      string   `json:"region_mode"`
+	OS              string   `json:"os"`
+	Arch            string   `json:"arch"`
+	KernelVersion   string   `json:"kernel_version"`
+	AgentVersion    string   `json:"agent_version"`
+	Status          string   `json:"status"`
+	LatencyMs       int      `json:"latency_ms"`
+	Tags            []string `json:"tags"`
+	SortOrder       int      `json:"sort_order"`
+	Provider        string   `json:"provider"`
+	NodeGroup       string   `json:"node_group"`
+	ExpireAt        int64    `json:"expire_at"`
+	BillingCycle    string   `json:"billing_cycle"`
+	RenewPrice      float64  `json:"renew_price"`
+	Currency        string   `json:"currency"`
+	TrafficLimitGB  float64  `json:"traffic_limit_gb"`
+	TrafficResetDay int      `json:"traffic_reset_day"`
+	TrafficMode     string   `json:"traffic_mode"`
+	AssetNotes      string   `json:"asset_notes"`
+	LastSeenAt      int64    `json:"last_seen_at"`
+	CountryCode     string   `json:"country_code,omitempty"`
+	CountryName     string   `json:"country_name,omitempty"`
 }
 
 type UpdateNodeReq struct {
-	Name       *string   `json:"name"`
-	PublicIP   *string   `json:"public_ip"`
-	RegionMode *string   `json:"region_mode"`
-	Tags       *[]string `json:"tags"`
+	Name            *string   `json:"name"`
+	PublicIP        *string   `json:"public_ip"`
+	RegionMode      *string   `json:"region_mode"`
+	Tags            *[]string `json:"tags"`
+	Provider        *string   `json:"provider"`
+	NodeGroup       *string   `json:"node_group"`
+	ExpireAt        *int64    `json:"expire_at"`
+	BillingCycle    *string   `json:"billing_cycle"`
+	RenewPrice      *float64  `json:"renew_price"`
+	Currency        *string   `json:"currency"`
+	TrafficLimitGB  *float64  `json:"traffic_limit_gb"`
+	TrafficResetDay *int      `json:"traffic_reset_day"`
+	TrafficMode     *string   `json:"traffic_mode"`
+	AssetNotes      *string   `json:"asset_notes"`
 }
 
 type RPCRequest struct {
@@ -322,7 +348,10 @@ func parseTagsJSON(raw string) []string {
 }
 
 func (h *Hub) ListNodes() ([]NodeInfo, error) {
-	rows, err := h.st.DB.Query(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, COALESCE(sort_order, 0), last_seen_at FROM nodes ORDER BY COALESCE(sort_order, 0) ASC, is_local DESC, created_at ASC`)
+	rows, err := h.st.DB.Query(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, COALESCE(sort_order, 0),
+		COALESCE(provider,''), COALESCE(node_group,''), COALESCE(expire_at,0), COALESCE(NULLIF(billing_cycle,''),'monthly'), COALESCE(renew_price,0), COALESCE(NULLIF(currency,''),'CNY'),
+		COALESCE(traffic_limit_gb,0), COALESCE(NULLIF(traffic_reset_day,0),1), COALESCE(NULLIF(traffic_mode,''),'both'), COALESCE(asset_notes,''), last_seen_at
+		FROM nodes ORDER BY COALESCE(sort_order, 0) ASC, is_local DESC, created_at ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +361,8 @@ func (h *Hub) ListNodes() ([]NodeInfo, error) {
 		var n NodeInfo
 		var loc int
 		var tagsRaw string
-		if rows.Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder, &n.LastSeenAt) == nil {
+		if rows.Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder,
+			&n.Provider, &n.NodeGroup, &n.ExpireAt, &n.BillingCycle, &n.RenewPrice, &n.Currency, &n.TrafficLimitGB, &n.TrafficResetDay, &n.TrafficMode, &n.AssetNotes, &n.LastSeenAt) == nil {
 			n.IsLocal = loc == 1
 			n.Tags = parseTagsJSON(tagsRaw)
 			out = append(out, n)
@@ -345,8 +375,12 @@ func (h *Hub) GetNode(id string) (NodeInfo, error) {
 	var n NodeInfo
 	var loc int
 	var tagsRaw string
-	err := h.st.DB.QueryRow(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, COALESCE(sort_order, 0), last_seen_at FROM nodes WHERE id=?`, id).
-		Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder, &n.LastSeenAt)
+	err := h.st.DB.QueryRow(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, COALESCE(sort_order, 0),
+		COALESCE(provider,''), COALESCE(node_group,''), COALESCE(expire_at,0), COALESCE(NULLIF(billing_cycle,''),'monthly'), COALESCE(renew_price,0), COALESCE(NULLIF(currency,''),'CNY'),
+		COALESCE(traffic_limit_gb,0), COALESCE(NULLIF(traffic_reset_day,0),1), COALESCE(NULLIF(traffic_mode,''),'both'), COALESCE(asset_notes,''), last_seen_at
+		FROM nodes WHERE id=?`, id).
+		Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder,
+			&n.Provider, &n.NodeGroup, &n.ExpireAt, &n.BillingCycle, &n.RenewPrice, &n.Currency, &n.TrafficLimitGB, &n.TrafficResetDay, &n.TrafficMode, &n.AssetNotes, &n.LastSeenAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return NodeInfo{}, ErrNodeNotFound
@@ -383,7 +417,10 @@ func (h *Hub) UpdateNodeMeta(id string, req UpdateNodeReq) (NodeInfo, error) {
 	if id == "" {
 		return NodeInfo{}, ErrNodeNotFound
 	}
-	if req.Name == nil && req.PublicIP == nil && req.RegionMode == nil && req.Tags == nil {
+	if req.Name == nil && req.PublicIP == nil && req.RegionMode == nil && req.Tags == nil &&
+		req.Provider == nil && req.NodeGroup == nil && req.ExpireAt == nil && req.BillingCycle == nil &&
+		req.RenewPrice == nil && req.Currency == nil && req.TrafficLimitGB == nil && req.TrafficResetDay == nil &&
+		req.TrafficMode == nil && req.AssetNotes == nil {
 		return NodeInfo{}, errors.New("no node fields to update")
 	}
 	cur, err := h.GetNode(id)
@@ -428,9 +465,85 @@ func (h *Hub) UpdateNodeMeta(id string, req UpdateNodeReq) (NodeInfo, error) {
 		}
 		nextTags = cleaned
 	}
+	nextProvider := cur.Provider
+	if req.Provider != nil {
+		nextProvider = strings.TrimSpace(*req.Provider)
+	}
+	nextGroup := cur.NodeGroup
+	if req.NodeGroup != nil {
+		nextGroup = strings.TrimSpace(*req.NodeGroup)
+	}
+	nextExpireAt := cur.ExpireAt
+	if req.ExpireAt != nil {
+		if *req.ExpireAt < 0 {
+			return NodeInfo{}, errors.New("expire_at cannot be negative")
+		}
+		nextExpireAt = *req.ExpireAt
+	}
+	nextBilling := cur.BillingCycle
+	if req.BillingCycle != nil {
+		bc := strings.ToLower(strings.TrimSpace(*req.BillingCycle))
+		switch bc {
+		case "", "monthly":
+			nextBilling = "monthly"
+		case "quarterly", "semiannual", "annual", "onetime":
+			nextBilling = bc
+		default:
+			return NodeInfo{}, errors.New("invalid billing_cycle (expected monthly|quarterly|semiannual|annual|onetime)")
+		}
+	}
+	nextPrice := cur.RenewPrice
+	if req.RenewPrice != nil {
+		if *req.RenewPrice < 0 {
+			return NodeInfo{}, errors.New("renew_price cannot be negative")
+		}
+		nextPrice = *req.RenewPrice
+	}
+	nextCurrency := cur.Currency
+	if req.Currency != nil {
+		cc := strings.ToUpper(strings.TrimSpace(*req.Currency))
+		switch cc {
+		case "", "CNY":
+			nextCurrency = "CNY"
+		case "USD", "EUR", "GBP", "HKD", "JPY":
+			nextCurrency = cc
+		default:
+			return NodeInfo{}, errors.New("unsupported currency (CNY|USD|EUR|GBP|HKD|JPY)")
+		}
+	}
+	nextTrafficGB := cur.TrafficLimitGB
+	if req.TrafficLimitGB != nil {
+		if *req.TrafficLimitGB < 0 {
+			return NodeInfo{}, errors.New("traffic_limit_gb cannot be negative")
+		}
+		nextTrafficGB = *req.TrafficLimitGB
+	}
+	nextResetDay := cur.TrafficResetDay
+	if req.TrafficResetDay != nil {
+		if *req.TrafficResetDay < 1 || *req.TrafficResetDay > 31 {
+			return NodeInfo{}, errors.New("traffic_reset_day must be between 1 and 31")
+		}
+		nextResetDay = *req.TrafficResetDay
+	}
+	nextTrafficMode := cur.TrafficMode
+	if req.TrafficMode != nil {
+		tm := strings.ToLower(strings.TrimSpace(*req.TrafficMode))
+		switch tm {
+		case "", "both":
+			nextTrafficMode = "both"
+		case "tx_only", "max_dir":
+			nextTrafficMode = tm
+		default:
+			return NodeInfo{}, errors.New("invalid traffic_mode (both|tx_only|max_dir)")
+		}
+	}
+	nextNotes := cur.AssetNotes
+	if req.AssetNotes != nil {
+		nextNotes = strings.TrimSpace(*req.AssetNotes)
+	}
 	tagsBytes, _ := json.Marshal(nextTags)
-	res, err := h.st.DB.Exec(`UPDATE nodes SET name=?, public_ip=?, region_mode=?, tags_json=?, updated_at=? WHERE id=?`,
-		nextName, nextIP, nextRegion, string(tagsBytes), time.Now().Unix(), id)
+	res, err := h.st.DB.Exec(`UPDATE nodes SET name=?, public_ip=?, region_mode=?, tags_json=?, provider=?, node_group=?, expire_at=?, billing_cycle=?, renew_price=?, currency=?, traffic_limit_gb=?, traffic_reset_day=?, traffic_mode=?, asset_notes=?, updated_at=? WHERE id=?`,
+		nextName, nextIP, nextRegion, string(tagsBytes), nextProvider, nextGroup, nextExpireAt, nextBilling, nextPrice, nextCurrency, nextTrafficGB, nextResetDay, nextTrafficMode, nextNotes, time.Now().Unix(), id)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return NodeInfo{}, ErrNodeNameExists

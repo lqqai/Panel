@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
 import { ExternalLink, GripVertical, Server, Terminal } from 'lucide-react'
-import { api, copyText, fmtBps, fmtTime, getActiveNodeId, getCached, setActiveNodeId } from '../lib/api'
+import { api, copyText, fmtBps, fmtBytes, fmtTime, getActiveNodeId, getCached, setActiveNodeId } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useHashTab, navigateTo } from '../lib/nav'
 import { NodeFlagIcon } from '../components/CountryFlag'
+import { FleetView } from './FleetView'
 import {
   ConfirmDialog,
   HeroCheckbox,
@@ -33,6 +34,16 @@ interface NodeOverview {
   status: string
   latency_ms: number
   tags: string[]
+  provider?: string
+  node_group?: string
+  expire_at?: number
+  billing_cycle?: string
+  renew_price?: number
+  currency?: string
+  traffic_limit_gb?: number
+  traffic_reset_day?: number
+  traffic_mode?: string
+  asset_notes?: string
   last_seen_at: number
   cpu_pct: number
   mem_pct: number
@@ -46,6 +57,27 @@ interface NodeOverview {
   sort_order?: number
   web_port?: number
   panel_url?: string
+  traffic_used_bytes?: number
+  traffic_limit_bytes?: number
+  traffic_used_pct?: number
+  traffic_cycle_start?: string
+  traffic_cycle_end?: string
+  days_to_expire?: number
+  monthly_cost_cny?: number
+}
+
+interface AssetsSummary {
+  total_nodes: number
+  online_nodes: number
+  total_monthly_cny: number
+  total_annual_cny: number
+  monthly_by_currency: Record<string, number>
+  total_traffic_used: number
+  total_traffic_limit: number
+  total_traffic_pct: number
+  expiring_count: number
+  expired_count: number
+  by_group: Record<string, number>
 }
 
 interface BatchExecRes {
@@ -74,10 +106,12 @@ export function NodesView({
 }) {
   const { t } = useI18n()
   const isViewer = role === 'viewer'
-  const [tab, setTab] = useHashTab<'wall' | 'batch' | 'enroll'>('wall', ['wall', 'batch', 'enroll'])
+  const [tab, setTab] = useHashTab<'wall' | 'fleet' | 'batch' | 'enroll'>('wall', ['wall', 'fleet', 'batch', 'enroll'])
   const cached = getCached<NodeOverview[]>('/api/v1/nodes/overview', 'local')
   const [nodes, setNodes] = useState<NodeOverview[]>(() => cached || [])
   const [loaded, setLoaded] = useState(() => Boolean(cached))
+  const [assetsSummary, setAssetsSummary] = useState<AssetsSummary | null>(null)
+  const [groupFilter, setGroupFilter] = useState('__all__')
   const [tagFilter, setTagFilter] = useState('__all__')
   const [geoProvider, setGeoProvider] = useState('ipinfo')
   const [dragNodeId, setDragNodeId] = useState<string | null>(null)
@@ -89,6 +123,16 @@ export function NodesView({
   const [eIP, setEIP] = useState('')
   const [eRegion, setERegion] = useState('inherit')
   const [eTags, setETags] = useState('')
+  const [eProvider, setEProvider] = useState('')
+  const [eGroup, setEGroup] = useState('')
+  const [eExpireDate, setEExpireDate] = useState('')
+  const [eBillingCycle, setEBillingCycle] = useState('monthly')
+  const [eRenewPrice, setERenewPrice] = useState('')
+  const [eCurrency, setECurrency] = useState('CNY')
+  const [eTrafficLimitGB, setETrafficLimitGB] = useState('')
+  const [eTrafficResetDay, setETrafficResetDay] = useState('1')
+  const [eTrafficMode, setETrafficMode] = useState('both')
+  const [eAssetNotes, setEAssetNotes] = useState('')
 
   const [addModal, setAddModal] = useState(false)
   const [nName, setNName] = useState('')
@@ -126,6 +170,9 @@ export function NodesView({
       if (silent && reorderingRef.current) return
       setNodes(list || [])
       setLoaded(true)
+      api<AssetsSummary>('/api/v1/nodes/assets/summary', { nodeId: 'local', silentError: true })
+        .then((s) => setAssetsSummary(s))
+        .catch(() => {})
     } catch {
       setLoaded(true)
     }
@@ -200,7 +247,12 @@ export function NodesView({
   useVisibilityInterval(() => load(true), 6000)
 
   const allTags = Array.from(new Set(nodes.flatMap((n) => n.tags || [])))
-  const visibleNodes = nodes.filter((n) => tagFilter === '__all__' || (n.tags || []).includes(tagFilter))
+  const allGroups = Array.from(new Set(nodes.map((n) => (n.node_group || '').trim()).filter(Boolean)))
+  const visibleNodes = nodes.filter(
+    (n) =>
+      (tagFilter === '__all__' || (n.tags || []).includes(tagFilter)) &&
+      (groupFilter === '__all__' || (n.node_group || '').trim() === groupFilter),
+  )
 
   const onlineCount = nodes.filter((n) => n.status === 'online').length
   const avgCpu = nodes.length > 0 ? nodes.reduce((s, n) => s + (n.cpu_pct || 0), 0) / nodes.length : 0
@@ -218,6 +270,16 @@ export function NodesView({
     setEIP(n.public_ip || '')
     setERegion(n.region_mode || 'inherit')
     setETags((n.tags || []).join(', '))
+    setEProvider(n.provider || '')
+    setEGroup(n.node_group || '')
+    setEExpireDate(n.expire_at && n.expire_at > 0 ? new Date(n.expire_at * 1000).toISOString().slice(0, 10) : '')
+    setEBillingCycle(n.billing_cycle || 'monthly')
+    setERenewPrice(n.renew_price && n.renew_price > 0 ? String(n.renew_price) : '')
+    setECurrency(n.currency || 'CNY')
+    setETrafficLimitGB(n.traffic_limit_gb && n.traffic_limit_gb > 0 ? String(n.traffic_limit_gb) : '')
+    setETrafficResetDay(String(n.traffic_reset_day || 1))
+    setETrafficMode(n.traffic_mode || 'both')
+    setEAssetNotes(n.asset_notes || '')
   }
 
   const saveEdit = async () => {
@@ -226,6 +288,7 @@ export function NodesView({
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
+    const expireAt = eExpireDate ? Math.floor(new Date(`${eExpireDate}T00:00:00Z`).getTime() / 1000) : 0
     await api(`/api/v1/nodes/${encodeURIComponent(editNode.id)}`, {
       method: 'PUT',
       nodeId: 'local',
@@ -234,6 +297,16 @@ export function NodesView({
         public_ip: eIP.trim(),
         region_mode: eRegion,
         tags,
+        provider: eProvider.trim(),
+        node_group: eGroup.trim(),
+        expire_at: Number.isFinite(expireAt) ? expireAt : 0,
+        billing_cycle: eBillingCycle,
+        renew_price: parseFloat(eRenewPrice) || 0,
+        currency: eCurrency,
+        traffic_limit_gb: parseFloat(eTrafficLimitGB) || 0,
+        traffic_reset_day: Math.min(31, Math.max(1, parseInt(eTrafficResetDay, 10) || 1)),
+        traffic_mode: eTrafficMode,
+        asset_notes: eAssetNotes.trim(),
       }),
     })
     toast(t('节点配置已保存', 'Node updated'))
@@ -253,6 +326,7 @@ export function NodesView({
           onChange={(k) => setTab(k as typeof tab)}
           items={[
             { key: 'wall', label: t('节点状态墙', 'Status Wall') },
+            { key: 'fleet', label: t('跨节点汇总', 'Fleet Overview') },
             ...(isViewer
               ? []
               : [
@@ -286,6 +360,19 @@ export function NodesView({
                 { value: 'ipinfo', label: 'ipinfo.io' },
                 { value: 'ip-api', label: 'ip-api.com' },
                 { value: 'geojs', label: 'geojs.io' },
+              ]}
+            />
+          )}
+          {tab === 'wall' && allGroups.length > 0 && (
+            <HeroSelect
+              size="sm"
+              className="w-36"
+              ariaLabel={t('分组筛选', 'Filter by group')}
+              value={groupFilter}
+              onChange={setGroupFilter}
+              options={[
+                { value: '__all__', label: t('全部分组', 'All Groups') },
+                ...allGroups.map((g) => ({ value: g, label: g })),
               ]}
             />
           )}
@@ -333,18 +420,36 @@ export function NodesView({
             <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
               <div className="text-[11px] text-[var(--text-muted)]">{t('节点总数 / 在线', 'Total / Online')}</div>
               <div className="text-[20px] font-semibold mono mt-1">{onlineCount} / {nodes.length}</div>
+              <div className="text-[10px] text-[var(--text-subtle)] mono mt-0.5">CPU {avgCpu.toFixed(0)}% · RAM {avgMem.toFixed(0)}%</div>
             </Card>
             <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-[var(--text-muted)]">{t('集群平均 CPU', 'Cluster Avg CPU')}</div>
-              <div className="text-[20px] font-semibold mono mt-1">{avgCpu.toFixed(1)}%</div>
+              <div className="text-[11px] text-[var(--text-muted)]">{t('折算月费', 'Est. Monthly Cost')}</div>
+              <div className="text-[20px] font-semibold mono mt-1">¥{(assetsSummary?.total_monthly_cny ?? 0).toFixed(2)}</div>
+              <div className="text-[10px] text-[var(--text-subtle)] mono mt-0.5 truncate">
+                {t('年费', 'Annual')} ¥{(assetsSummary?.total_annual_cny ?? 0).toFixed(0)}
+                {assetsSummary && Object.keys(assetsSummary.monthly_by_currency || {}).length > 0 && (
+                  <> · {Object.entries(assetsSummary.monthly_by_currency).map(([c, v]) => `${v}${c}`).join(' ')}</>
+                )}
+              </div>
             </Card>
             <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-[var(--text-muted)]">{t('集群平均内存', 'Cluster Avg Memory')}</div>
-              <div className="text-[20px] font-semibold mono mt-1">{avgMem.toFixed(1)}%</div>
+              <div className="text-[11px] text-[var(--text-muted)]">{t('总流量使用', 'Total Traffic')}</div>
+              <div className="text-[18px] font-semibold mono mt-1">
+                {fmtBytes(assetsSummary?.total_traffic_used || 0)}
+                {(assetsSummary?.total_traffic_limit || 0) > 0 && (
+                  <span className="text-[12px] font-normal text-[var(--text-muted)]"> / {fmtBytes(assetsSummary?.total_traffic_limit)}</span>
+                )}
+              </div>
+              {(assetsSummary?.total_traffic_limit || 0) > 0 && (
+                <HeroProgress value={Math.min(100, assetsSummary?.total_traffic_pct || 0)} ariaLabel="Total Traffic" />
+              )}
             </Card>
             <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-[var(--text-muted)]">{t('标签分组数', 'Tag Groups')}</div>
-              <div className="text-[20px] font-semibold mono mt-1">{allTags.length}</div>
+              <div className="text-[11px] text-[var(--text-muted)]">{t('即将到期 / 已过期', 'Expiring / Expired')}</div>
+              <div className={`text-[20px] font-semibold mono mt-1 ${(assetsSummary?.expired_count || 0) > 0 ? 'text-red-500' : (assetsSummary?.expiring_count || 0) > 0 ? 'text-amber-500' : ''}`}>
+                {assetsSummary?.expiring_count ?? 0} / {assetsSummary?.expired_count ?? 0}
+              </div>
+              <div className="text-[10px] text-[var(--text-subtle)] mono mt-0.5">{t('分组', 'Groups')} {allGroups.length} · {t('标签', 'Tags')} {allTags.length}</div>
             </Card>
           </div>
 
@@ -448,13 +553,51 @@ export function NodesView({
                   </div>
                 </div>
 
+                {(n.traffic_limit_bytes || 0) > 0 || (n.traffic_used_bytes || 0) > 0 ? (
+                  <div className="text-[11px]">
+                    <div className="flex justify-between mono mb-1 text-[var(--text-muted)]">
+                      <span>{t('本月流量', 'Traffic')} ({t('重置日', 'Reset')} {n.traffic_reset_day || 1})</span>
+                      <span>
+                        {fmtBytes(n.traffic_used_bytes || 0)}
+                        {(n.traffic_limit_bytes || 0) > 0 ? ` / ${fmtBytes(n.traffic_limit_bytes)} (${(n.traffic_used_pct || 0).toFixed(0)}%)` : ''}
+                      </span>
+                    </div>
+                    {(n.traffic_limit_bytes || 0) > 0 && (
+                      <HeroProgress value={Math.min(100, n.traffic_used_pct || 0)} ariaLabel={`${n.name} Traffic`} />
+                    )}
+                  </div>
+                ) : null}
+
                 <div className="flex items-center justify-between text-[11px] mono text-[var(--text-muted)] pt-1 border-t border-[var(--border)]">
                   <span>RX {fmtBps(n.net_rx_bps)} · TX {fmtBps(n.net_tx_bps)}</span>
                   <span>{n.uptime_text || fmtTime(n.last_seen_at)}</span>
                 </div>
 
-                {(n.tags || []).length > 0 && (
+                {(n.provider || n.node_group || n.days_to_expire !== undefined || (n.renew_price || 0) > 0 || (n.tags || []).length > 0) && (
                   <div className="flex flex-wrap gap-1">
+                    {n.node_group && (
+                      <Chip size="sm" variant="soft" className="text-[10px]">{n.node_group}</Chip>
+                    )}
+                    {n.provider && (
+                      <Chip size="sm" variant="soft" className="text-[10px]">{n.provider}</Chip>
+                    )}
+                    {n.days_to_expire !== undefined && (
+                      <Chip
+                        size="sm"
+                        variant="soft"
+                        color={n.days_to_expire < 0 ? 'danger' : n.days_to_expire <= 7 ? 'warning' : 'default'}
+                        className="mono text-[10px]"
+                      >
+                        {n.days_to_expire < 0
+                          ? t(`已过期 ${-n.days_to_expire}d`, `Expired ${-n.days_to_expire}d`)
+                          : t(`剩余 ${n.days_to_expire}d`, `${n.days_to_expire}d left`)}
+                      </Chip>
+                    )}
+                    {(n.renew_price || 0) > 0 && (
+                      <Chip size="sm" variant="soft" className="mono text-[10px]">
+                        {n.renew_price} {n.currency || 'CNY'}/{n.billing_cycle || 'monthly'}
+                      </Chip>
+                    )}
                     {n.tags.map((tg) => (
                       <Chip key={tg} size="sm" variant="soft" className="mono text-[10px]">
                         #{tg}
@@ -528,6 +671,12 @@ export function NodesView({
         </div>
       ))}
 
+      {tab === 'fleet' && (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <FleetView nodes={nodes} toast={toast} isViewer={isViewer} />
+        </div>
+      )}
+
       {tab === 'batch' && !isViewer && (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-3">
           <ViewportCard
@@ -536,7 +685,7 @@ export function NodesView({
             header={
               <>
                 <span className="font-semibold text-[12px]">{t('选择目标节点', 'Target Nodes')} ({chosenIds.length})</span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   <Button
                     size="sm"
                     variant="outline"
@@ -548,6 +697,20 @@ export function NodesView({
                   >
                     {t('全选在线', 'All Online')}
                   </Button>
+                  {allGroups.map((g) => (
+                    <Button
+                      key={g}
+                      size="sm"
+                      variant="outline"
+                      onPress={() => {
+                        const next = { ...selectedIds }
+                        nodes.filter((n) => n.node_group === g).forEach((n) => { next[n.id] = true })
+                        setSelectedIds(next)
+                      }}
+                    >
+                      +{g}
+                    </Button>
+                  ))}
                   <Button size="sm" variant="outline" onPress={() => setSelectedIds({})}>
                     {t('清空', 'Clear')}
                   </Button>
@@ -783,6 +946,79 @@ export function NodesView({
             <div>
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('标签 (逗号分隔)', 'Tags (comma separated)')}</Label>
               <Input className="w-full h-8 mono" placeholder="prod, hk, pt" value={eTags} onChange={(e) => setETags(e.target.value)} />
+            </div>
+            <div className="border-t border-[var(--border)] pt-2.5 space-y-2.5">
+              <div className="text-[11px] font-medium text-[var(--text-muted)]">{t('VPS 资产信息（到期提醒 / 费用 / 流量配额）', 'VPS Asset Info (Expiry / Cost / Traffic)')}</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('商家', 'Provider')}</Label>
+                  <Input className="w-full h-8" placeholder="BandwagonHost / Hetzner" value={eProvider} onChange={(e) => setEProvider(e.target.value)} />
+                </div>
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('分组', 'Group')}</Label>
+                  <Input className="w-full h-8" placeholder="香港 / 生产 / PT" value={eGroup} onChange={(e) => setEGroup(e.target.value)} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('到期日期', 'Expiry Date')}</Label>
+                  <Input type="date" className="w-full h-8 mono" value={eExpireDate} onChange={(e) => setEExpireDate(e.target.value)} />
+                </div>
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('计费周期', 'Billing Cycle')}</Label>
+                  <HeroSelect
+                    value={eBillingCycle}
+                    onChange={setEBillingCycle}
+                    options={[
+                      { value: 'monthly', label: t('月付', 'Monthly') },
+                      { value: 'quarterly', label: t('季付', 'Quarterly') },
+                      { value: 'semiannual', label: t('半年付', 'Semi-Annual') },
+                      { value: 'annual', label: t('年付', 'Annual') },
+                      { value: 'onetime', label: t('一次性', 'One-time') },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('续费价格', 'Renew Price')}</Label>
+                  <Input type="number" step="0.01" className="w-full h-8 mono" placeholder="0" value={eRenewPrice} onChange={(e) => setERenewPrice(e.target.value)} />
+                </div>
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('币种', 'Currency')}</Label>
+                  <HeroSelect
+                    value={eCurrency}
+                    onChange={setECurrency}
+                    options={['CNY', 'USD', 'EUR', 'GBP', 'HKD', 'JPY'].map((c) => ({ value: c, label: c }))}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('流量配额 (GB)', 'Quota (GB)')}</Label>
+                  <Input type="number" className="w-full h-8 mono" placeholder="1000" value={eTrafficLimitGB} onChange={(e) => setETrafficLimitGB(e.target.value)} />
+                </div>
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('重置日', 'Reset Day')}</Label>
+                  <Input type="number" min={1} max={31} className="w-full h-8 mono" value={eTrafficResetDay} onChange={(e) => setETrafficResetDay(e.target.value)} />
+                </div>
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('计费方向', 'Mode')}</Label>
+                  <HeroSelect
+                    value={eTrafficMode}
+                    onChange={setETrafficMode}
+                    options={[
+                      { value: 'both', label: t('双向', 'Both') },
+                      { value: 'tx_only', label: t('仅出站', 'TX only') },
+                      { value: 'max_dir', label: t('取大', 'Max dir') },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('备注', 'Notes')}</Label>
+                <Input className="w-full h-8" value={eAssetNotes} onChange={(e) => setEAssetNotes(e.target.value)} />
+              </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button size="sm" variant="outline" onPress={() => setEditNode(null)}>{t('取消')}</Button>

@@ -189,3 +189,28 @@ func TestLoadRuleHysteresisAndDuration(t *testing.T) {
 		t.Fatalf("expected load rule to recover at load 1.5 (< 1.7)")
 	}
 }
+
+func TestNodeAssetExpiryAndTrafficAlerts(t *testing.T) {
+	st, ns := openAlertTestStore(t)
+	_ = st.SetSetting("alert_node_expire_days", "7", false)
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	eng := NewEngine(st, nil, ns)
+	eng.nowFn = func() time.Time { return now }
+
+	// Set local node expiring in 3 days
+	_, err := st.DB.Exec(`UPDATE nodes SET provider='Hetzner', expire_at=?, renew_price=50, currency='CNY' WHERE id='local'`, now.Add(3*24*time.Hour).Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng.SetNodeStatsProvider(func() []NodeMetric {
+		return []NodeMetric{{NodeID: "node_hk", NodeName: "HK", TrafficUsedBytes: 85, TrafficLimitBytes: 100, TrafficUsedPct: 85}}
+	})
+	eng.evaluate()
+
+	var assetCnt, trafficCnt int
+	_ = st.DB.QueryRow(`SELECT COUNT(1) FROM alert_events WHERE category='asset' AND node_id='local'`).Scan(&assetCnt)
+	_ = st.DB.QueryRow(`SELECT COUNT(1) FROM alert_events WHERE category='traffic' AND node_id='node_hk'`).Scan(&trafficCnt)
+	if assetCnt != 1 || trafficCnt != 1 {
+		t.Fatalf("expected 1 asset alert and 1 traffic alert, got asset=%d traffic=%d", assetCnt, trafficCnt)
+	}
+}

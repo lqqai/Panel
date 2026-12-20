@@ -39,17 +39,24 @@ func formatGB(gb float64) string {
 
 type NodeOverviewItem struct {
 	nodehub.NodeInfo
-	CPUPct       float64 `json:"cpu_pct"`
-	MemPct       float64 `json:"mem_pct"`
-	MemUsedBytes uint64  `json:"mem_used_bytes"`
-	MemTotalBytes uint64 `json:"mem_total_bytes"`
-	DiskPct      float64 `json:"disk_pct"`
-	Load1        float64 `json:"load1"`
-	NetRxBps     int64   `json:"net_rx_bps"`
-	NetTxBps      int64  `json:"net_tx_bps"`
-	UptimeText    string `json:"uptime_text"`
-	WebPort       int    `json:"web_port,omitempty"`
-	PanelURL      string `json:"panel_url,omitempty"`
+	CPUPct            float64 `json:"cpu_pct"`
+	MemPct            float64 `json:"mem_pct"`
+	MemUsedBytes      uint64  `json:"mem_used_bytes"`
+	MemTotalBytes     uint64  `json:"mem_total_bytes"`
+	DiskPct           float64 `json:"disk_pct"`
+	Load1             float64 `json:"load1"`
+	NetRxBps          int64   `json:"net_rx_bps"`
+	NetTxBps          int64   `json:"net_tx_bps"`
+	UptimeText        string  `json:"uptime_text"`
+	WebPort           int     `json:"web_port,omitempty"`
+	PanelURL          string  `json:"panel_url,omitempty"`
+	TrafficUsedBytes  int64   `json:"traffic_used_bytes"`
+	TrafficLimitBytes int64   `json:"traffic_limit_bytes"`
+	TrafficUsedPct    float64 `json:"traffic_used_pct"`
+	TrafficCycleStart string  `json:"traffic_cycle_start,omitempty"`
+	TrafficCycleEnd   string  `json:"traffic_cycle_end,omitempty"`
+	DaysToExpire      *int    `json:"days_to_expire,omitempty"`
+	MonthlyCostCNY    float64 `json:"monthly_cost_cny"`
 }
 
 func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +89,11 @@ func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
 			nodes[i].CountryName = cn
 		}
 		item := NodeOverviewItem{NodeInfo: nodes[i]}
+		if nodes[i].ExpireAt > 0 {
+			d := daysUntil(nodes[i].ExpireAt, time.Now().Unix())
+			item.DaysToExpire = &d
+		}
+		item.MonthlyCostCNY = monthlyCostCNY(nodes[i].RenewPrice, nodes[i].Currency, nodes[i].BillingCycle)
 		if nodes[i].IsLocal {
 			item.OS = localOv.OS
 			item.Arch = localOv.Arch
@@ -96,6 +108,15 @@ func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
 			item.NetTxBps = int64(localOv.Latest.NetTxBps)
 			item.UptimeText = localOv.UptimeText
 			item.WebPort = localWebPort
+			if s.trf != nil {
+				ts := s.trf.Summary()
+				item.TrafficUsedBytes = ts.CountedBytes
+				item.TrafficLimitBytes = ts.LimitBytes
+				item.TrafficUsedPct = ts.UsedPct
+				item.TrafficCycleStart = ts.CycleStart
+				item.TrafficCycleEnd = ts.CycleEnd
+			}
+			applyAssetTrafficQuota(&item)
 		} else {
 			if st, ok := statsMap[nodes[i].ID]; ok {
 				item.CPUPct = st.CPUPct
@@ -104,7 +125,13 @@ func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
 				item.Load1 = st.Load1
 				item.NetRxBps = st.NetRxBps
 				item.NetTxBps = st.NetTxBps
+				item.TrafficUsedBytes = st.TrafficUsedBytes
+				item.TrafficLimitBytes = st.TrafficLimitBytes
+				item.TrafficUsedPct = st.TrafficUsedPct
+				item.TrafficCycleStart = st.TrafficCycleStart
+				item.TrafficCycleEnd = st.TrafficCycleEnd
 			}
+			applyAssetTrafficQuota(&item)
 			if wp := s.hub.NodeWebPort(nodes[i].ID); wp > 0 {
 				item.WebPort = wp
 				if ip := strings.TrimSpace(nodes[i].PublicIP); ip != "" {
@@ -171,11 +198,18 @@ func (s *Server) handleNodesBatchExec(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		NodeIDs    []string `json:"node_ids"`
+		Group      string   `json:"group"`
+		Tag        string   `json:"tag"`
 		Command    string   `json:"command"`
 		TimeoutSec int      `json:"timeout_sec"`
 	}
-	if err := decodeBody(r, &req); err != nil || strings.TrimSpace(req.Command) == "" || len(req.NodeIDs) == 0 {
-		auth.WriteJSON(w, 400, 40001, nil, "node_ids and command are required")
+	if err := decodeBody(r, &req); err != nil || strings.TrimSpace(req.Command) == "" {
+		auth.WriteJSON(w, 400, 40001, nil, "command is required")
+		return
+	}
+	req.NodeIDs = s.resolveTargetNodeIDs(req.NodeIDs, req.Group, req.Tag)
+	if len(req.NodeIDs) == 0 {
+		auth.WriteJSON(w, 400, 40001, nil, "no target nodes matched")
 		return
 	}
 	type batchRes struct {
@@ -249,11 +283,18 @@ func (s *Server) handleNodesBatchFile(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		NodeIDs  []string `json:"node_ids"`
+		Group    string   `json:"group"`
+		Tag      string   `json:"tag"`
 		DestPath string   `json:"dest_path"`
 		Content  string   `json:"content"`
 	}
-	if err := decodeBody(r, &req); err != nil || len(req.NodeIDs) == 0 || strings.TrimSpace(req.DestPath) == "" {
-		auth.WriteJSON(w, 400, 40001, nil, "node_ids and dest_path are required")
+	if err := decodeBody(r, &req); err != nil || strings.TrimSpace(req.DestPath) == "" {
+		auth.WriteJSON(w, 400, 40001, nil, "dest_path is required")
+		return
+	}
+	req.NodeIDs = s.resolveTargetNodeIDs(req.NodeIDs, req.Group, req.Tag)
+	if len(req.NodeIDs) == 0 {
+		auth.WriteJSON(w, 400, 40001, nil, "no target nodes matched")
 		return
 	}
 	type fileRes struct {

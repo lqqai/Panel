@@ -1049,6 +1049,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("POST /api/v1/auth/users", s.handleCreateUser)
 	reg("PUT /api/v1/auth/users/{id}", s.handleUpdateUser)
 	reg("DELETE /api/v1/auth/users/{id}", s.handleDeleteUser)
+	s.registerOnboardingRoutes(reg)
 
 	// WebSocket streams (browser <-> master or master <-> remote agent)
 	mux.HandleFunc("GET /ws/v1/metrics/live", s.authSvc.RequireAuth(s.handleMetricsWS))
@@ -1250,6 +1251,7 @@ func isNodeProxyBypass(path string) bool {
 	prefixes := []string{
 		"/api/v1/nodes",
 		"/api/v1/auth",
+		"/api/v1/onboarding",
 		"/api/v1/settings",
 		"/api/v1/wg",
 		"/api/v1/forwards",

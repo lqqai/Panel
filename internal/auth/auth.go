@@ -124,7 +124,8 @@ func (p *Principal) AllowsUserRole(method, path string) bool {
 	if method == http.MethodPost && (path == "/api/v1/auth/logout" ||
 		path == "/api/v1/auth/2fa/setup" ||
 		path == "/api/v1/auth/2fa/enable" ||
-		path == "/api/v1/auth/2fa/disable") {
+		path == "/api/v1/auth/2fa/disable" ||
+		path == "/api/v1/onboarding/dismiss") {
 		return true
 	}
 	if method == http.MethodPut && path == "/api/v1/settings/password" {

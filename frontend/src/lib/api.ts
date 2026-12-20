@@ -1,3 +1,5 @@
+import { translateErrorCode } from './i18n'
+
 export interface ApiEnvelope<T = unknown> {
   code: number
   data: T
@@ -138,9 +140,19 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
     }
 
     if (!res.ok || (parsed && parsed.code !== 0)) {
+      const activeLang = (() => {
+        try {
+          return localStorage.getItem('panel-lang') === 'en' ? 'en' : 'zh'
+        } catch {
+          return 'zh'
+        }
+      })()
+      const errCode = parsed?.code ?? res.status
+      const rawMsg = parsed?.message || res.statusText
+      const displayMsg = activeLang === 'en' ? translateErrorCode('en', errCode, rawMsg) : rawMsg
       throw new ApiError(
-        sanitizeErrorMessage(parsed?.message || res.statusText, res.status, res.statusText),
-        parsed?.code ?? res.status,
+        sanitizeErrorMessage(displayMsg, res.status, res.statusText),
+        errCode,
         res.status,
       )
     }
@@ -202,7 +214,7 @@ export async function copyText(text: string): Promise<boolean> {
   ta.style.opacity = '0'
   document.body.appendChild(ta)
   ta.select()
-  let ok = false
+  let ok: boolean
   try {
     ok = document.execCommand('copy')
   } finally {

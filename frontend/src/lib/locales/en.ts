@@ -78,3 +78,21 @@ export const EN_DICT: Record<string, string> = {
   '删除编排': 'Delete Stack',
   '编辑仓库': 'Edit Registry',
 }
+
+export const ERROR_CODE_EN: Record<number, string> = {
+  40001: 'Invalid request parameters',
+  40101: 'Session expired or authentication required',
+  40102: 'Invalid 2FA verification code',
+  40301: 'Access denied or confirmation required',
+  40302: 'IP blacklisted for 24h after repeated failed logins',
+  40303: 'API token scope does not permit this operation',
+  40304: 'Insufficient role or node permission for this operation',
+  40305: 'CSRF validation failed: cross-origin request blocked',
+  40404: 'Resource or endpoint not found',
+  40901: 'Resource conflict (already exists or port in use)',
+  41301: 'Request payload too large',
+  42901: 'Too many requests, please slow down',
+  50001: 'Internal server error',
+  50201: 'Upstream or remote node unreachable',
+  50401: 'Remote node response timeout',
+}

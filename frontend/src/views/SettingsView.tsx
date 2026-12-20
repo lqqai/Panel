@@ -420,7 +420,7 @@ export function SettingsView({
       }))
     }
     xhr.onload = () => {
-      let body: { code?: number; message?: string; data?: { id?: string; message?: string } } | null = null
+      let body: { code?: number; message?: string; data?: { id?: string; message?: string } } | null
       try {
         body = JSON.parse(xhr.responseText || '{}')
       } catch {

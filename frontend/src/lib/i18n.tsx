@@ -1,5 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { EN_DICT } from './locales/en'
+import { EN_DICT, ERROR_CODE_EN } from './locales/en'
+
+export function translateErrorCode(lang: Lang, code?: number, fallback?: string): string {
+  if (lang === 'en' && code && ERROR_CODE_EN[code]) {
+    return ERROR_CODE_EN[code]
+  }
+  return fallback || (lang === 'en' ? 'Request failed' : '请求失败')
+}
 
 export type Lang = 'zh' | 'en'
 

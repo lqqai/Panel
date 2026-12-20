@@ -1,101 +1,110 @@
 # Panel
 
-极简黑白风格轻量级 Linux 服务器运维面板（React 19 + HeroUI v3 + Go 1.26 `CGO_ENABLED=0` 单二进制，Web UI `:18888` / Agent Hub `:19999`）。
+面向**多台 VPS 玩家的集中运维面板** — 极简黑白设计，React 19 + HeroUI v3 + Go `CGO_ENABLED=0` 单二进制（Web UI `:18888` / Agent Hub `:19999`）。
 
 <p align="center">
-  <img src="docs/assets/preview-light.svg" alt="Panel Light Theme Preview" width="49%" />
-  <img src="docs/assets/preview-dark.svg" alt="Panel Dark Theme Preview" width="49%" />
+  <img src="docs/assets/preview-dark.svg" alt="Panel Dark UI" width="49%" />
+  <img src="docs/assets/preview-light.svg" alt="Panel Light UI" width="49%" />
 </p>
 
-## 核心特性
+## 为什么选择 Panel？
 
-- **生产默认强制 HTTPS**：Linux 生产环境默认在 `:18888` / `:19999` 启用 TLS（同端口明文 HTTP 自动 `308` 跳转 HTTPS），支持 `panel-acme.crt/.key` 热重载、界面一键签发/续期 Let's Encrypt 域名与短期 IP 证书、或自动 ECDSA P-256 自签名证书。
-- **多节点集中运维与闭环协同**：出站 WSS/TLS WebSocket 复用隧道 + SHA-256 指纹固定（`--tls-sha256`），支持 `http_stream` 流式传输、节点令牌轮换、拖拽排序与国家矢量国旗；主控统一聚合远程异步任务与取消、统一调度远程备份 Cron、远程 Agent 反向事件推送（Cron/SSH 防爆破/流量配额）、远程 HTTP-01 ACME 验证与断线重连证书补偿同步、远程容器异常退出告警持久化，以及多前置负载均衡同步。
-- **Agent 双模式（独立 WebUI / 轻量纯受控）**：默认可在受控节点开启独立 WebUI (`:18888`)；接入节点时可关闭开关（`--web-port=0`）或使用 `-tags agent_lite` 编译无内嵌前端的轻量受控二进制。
-- **全栈运维与高阶工具箱**：Docker 镜像/数据卷/网络全生命周期、Compose 实时聚合日志流（`docker compose logs -f`）、锁死稳定版本且带参数 Schema 的 12 个内置应用模板及远程 JSON 源导入；网站结构化编辑（含主 `.conf` 手改检测与防覆盖预警）、实时日志与 **7 家 DNS 服务商**（Cloudflare / DNSPod / 腾讯云 API 3.0 / 阿里云 / 华为云 / Porkbun / AWS Route 53）；S.M.A.R.T. 与 NFS/SMB/Rclone 挂载、主机系统调优与月流量配额保护、`NodeQuality` / `iperf3` / 网络诊断，以及一键托管 `cloudflared` / `frpc` / `frps` / `realm` / `gost`。
-- **统一监控备份与系统安全**：独立「全局备份与恢复中心」（S3 / SFTP v3 / WebDAV / WAL 安全数据库备份 / AES-256-GCM 分块加密）与「拨测监控与告警中心」（支持指定远程探测节点的 HTTP/TCP/Ping Uptime、公开状态页、**Prometheus `/api/v1/metrics/prometheus` 指标导出**、**10 大通知通道** Telegram / Bark / Email / Webhook / 企业微信 / 钉钉 / 飞书 / Server酱 / PushPlus / ntfy 及 **双向 Telegram Bot 运维控制**）；支持 `proxyhttp.SafeClient` 网络层防 DNS Rebinding / 云 Metadata SSRF、SSH 三模式认证、TOFU `known_hosts`、多用户只读 `viewer` RBAC、2FA 备用恢复码、高危操作二次确认头 `X-Confirm-Action: true` 与脱敏审计日志。
+| 维度 | 宝塔 / 1Panel | 哪吒监控 | **Panel** |
+|---|---|---|---|
+| 多台 VPS 集中管理 | 偏单机 | 监控为主，弱运维 | **主控 + Agent Hub 双向运维 + 跨节点汇总视图** |
+| 资产管理（到期/费用/流量） | 无 | 仅基础探针 | **到期提醒、月费/年费折算、流量配额保护、分组标签** |
+| 网络 / 隧道 / 测速 | 弱 | 弱 | **内置 NodeQuality / iperf3 / 端口转发 / WireGuard / frp / realm / gost** |
+| PT / 影音生态 | 弱 | 无 | **内置 qBittorrent Seedbox 调优、Vertex、Emby + 115 套件** |
+| 通知与移动运维 | 通用告警 | 单向通知 | **企微/钉钉/飞书/Server酱/PushPlus/ntfy/Bark/TG 双向操作 Bot** |
+| 权限与安全 | 偏基础 | 单用户 | **自定义角色矩阵、按节点/容器授权、强制 HTTPS、2FA、审计** |
 
-## 支持的 Linux 发行版
+## 核心亮点
 
-| 发行版系列 | 包管理器 | 面板服务 & Docker | Web 引擎装/卸 | 系统包 / CVE 修复 | 原生 DB 一键安装 |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| Debian 11 / 12 / 13 | `apt` | ✓ | ✓ | ✓ | ✓ |
-| Ubuntu 20.04 / 22.04 / 24.04 | `apt` | ✓ | ✓ | ✓ | ✓ |
-| RHEL / Rocky / AlmaLinux / CentOS | `dnf` / `yum` | ✓ | ✓ | ✓ | ✓ |
-| Alpine Linux | `apk` | ✓ (`openrc`) | ✓ | ✓ | 容器模式 |
+- **节点资产管理与跨节点视图**：记录每台机器的商家、分组、到期时间、计费周期、续费价格、月流量配额与重置日，提供总月费折算、到期预警与跨节点流量告警；「跨节点汇总」一屏查看全部在线节点的容器、网站、证书与告警，并支持按分组批量执行指令和下发 Compose。
+- **远程应用商店（26+ 内置模板）**：支持 `appstore/index.json` 远程在线同步与社区 PR 投稿，离线内置兜底；表单化填写参数（服务端自动生成随机密钥、端口冲突检测），支持一键升级（自动升级前备份 + 失败回滚）、一键备份到备份中心、卸载可选保留数据。
+- **可执行 AI 运维闭环**：支持告警触发后异步 AI 根因分析（内置去重与每小时 12 次限流）与日志一键分析（容器 / systemd journal / 网站 / 计划任务 / 失败任务，自动脱敏凭据）；AI 给出的 `bash` 命令经服务端风险分级（只读 / 修改 / 高危）与确认后直接执行并记录审计，高危命令默认拦截、开启后仍需输入目标节点名确认。
+- **细粒度权限与安全基线**：预置 `admin` / `operator` / `viewer` 三种角色并支持自定义权限矩阵，可按节点甚至单个容器授权（分享单台机器给朋友或合租伙伴）；默认强制 HTTPS、Argon2id、TOTP 2FA + 备用恢复码、隐藏安全入口、SSH 防爆破自动封禁、TOFU `known_hosts`、高危操作 `X-Confirm-Action: true`。
+- **Git 部署发布流水线**：配合 Node / Python / Go / 静态运行时，支持 HTTPS Token / 自动生成 Ed25519 部署密钥、GitHub / Gitea / GitLab 验签 Webhook、原子 `current` 软链切换、受管 `systemd` 服务、健康检查失败自动回滚与历史版本一键回滚。
+- **本土化推送与 Telegram Bot 双向运维**：内置 Telegram、企业微信、钉钉（支持加签）、飞书/Lark（支持签名）、Server酱（Turbo/³）、PushPlus、ntfy、Bark、SMTP 与 Webhook；Telegram 通道支持一键开启双向 Bot（`/status`、`/nodes`、`/traffic`、`/containers`、`/alerts`、二次确认的 `/restart`/`/start`/`/stop`/`/service`），默认只读并可限定 `user_id`。
+- **新手引导与移动端体验**：首次登录提供 6 步自动检测引导清单（改密、2FA、推送、接节点、备份、HTTPS）；支持 PWA 安装与移动端底部快捷栏、卡片化告警视图。
 
-> Windows 仅用于本地前后端开发调试（内置 Mock 抽象层），生产部署请使用 Linux（`amd64` / `arm64`）。
+> **关于建站与 PHP / WordPress 定位说明**：Panel 聚焦多 VPS 集中运维，网站模块保持轻量，原生仅支持**静态站**与 **OpenResty / Nginx 反向代理**，不内置原生 PHP-FPM 环境。如需运行 **WordPress 等 PHP 应用**，请直接使用应用商店内置的 **WordPress + MariaDB Docker 模板**一键部署并绑定反向代理；Node.js / Python / Go / 前端静态项目推荐使用「运行环境与部署 → Git 部署」。
 
 ## 一键安装
 
 ```bash
+# 默认安装（终端交互模式下可自定义 Web / Hub 端口，回车使用默认 18888 / 19999）
 curl -fsSL https://raw.githubusercontent.com/hugqq/Panel/main/scripts/install.sh | sudo bash
+
+# 通过参数自定义端口（加 -y / --non-interactive 可跳过交互提示）
+curl -fsSL https://raw.githubusercontent.com/hugqq/Panel/main/scripts/install.sh | sudo bash -s -- --web-port 28888 --api-port 29999 -y
 ```
 
 支持环境变量自定义：
 - `PANEL_WEB_PORT=18888`、`PANEL_API_PORT=19999`、`PANEL_DATA_DIR=/opt/panel/data`
-- `PANEL_INIT_PASS=...`（未设置时自动生成 128 位随机密码并仅写入 `init_admin.txt` 权限 `0600`，不在日志或 systemd 单元中暴露明文；Vault 主密钥以 `master.key` 权限 `0600` 持久化）
-- `PANEL_LOCAL_INSTALL=1`（显式允许安装当前目录或脚本旁的本地 `./panel-server` / `panel-agent` 二进制文件）
-- `PANEL_SKIP_CHECKSUM=1`（默认强制校验 `checksums.txt` SHA-256，仅内网自建镜像无校验文件时可跳过）
+- `PANEL_NON_INTERACTIVE=1`（跳过交互式端口提示）
+- `PANEL_INIT_PASS=...`（未设置时自动生成 128 位随机密码并写入 `init_admin.txt`，权限 `0600`）
+- `PANEL_LOCAL_INSTALL=1`（允许安装当前目录本地 `./panel-server` / `panel-agent`）
+- `PANEL_SKIP_CHECKSUM=1`（默认强制校验 SHA-256，仅内网自建镜像可跳过）
+- `PANEL_LOG_LEVEL=info`、`PANEL_LOG_FORMAT=text|json`（结构化日志配置）
 
-## Docker Compose 部署主控（可选）
-
-```bash
-git clone https://github.com/hugqq/Panel.git && cd Panel
-docker compose up -d --build
-```
-
-默认暴露 `:18888`（Web UI）与 `:19999`（Agent Hub），数据持久化在 `./data`。
-
-## 一键更新与卸载
+### Docker Compose 部署（可选）
 
 ```bash
-# 一键更新（校验 SHA-256、WAL 安全备份与失败自动回滚，并同步更新 panel-agent 与脚本）
-panel update
-# 或
-curl -fsSL https://raw.githubusercontent.com/hugqq/Panel/main/scripts/update.sh | sudo bash
-
-# 完整卸载（保留 Docker 容器、网站与业务文件）
-panel uninstall
-# 或保留 /opt/panel/data 数据目录
-panel uninstall --keep-data
+docker compose up -d
 ```
 
-## Prometheus 指标采集
+> **容器化运行限制说明**：Docker 部署的 `panel-server` 默认处于独立网络与命名空间内，无法直接管理宿主机的 `systemd` 服务、宿主机防火墙（ufw/iptables）、物理磁盘 S.M.A.R.T. 与 `/etc/fstab`；如需管理宿主机容器可按 `docker-compose.yml` 注释挂载 `/var/run/docker.sock`。生产环境推荐通过一键脚本部署为宿主机服务。
 
-使用带 `read` 或 `*` 作用域的 API Token 拉取标准 OpenMetrics 文本：
-
-```yaml
-scrape_configs:
-  - job_name: panel
-    scheme: https
-    metrics_path: /api/v1/metrics/prometheus
-    bearer_token: "pnl_live_xxxxxxxx"
-    static_configs:
-      - targets: ["your-panel-host:18888"]
-```
-
-## 常用救援命令（`/usr/local/bin/panel`）
-
-- `panel info`：查看版本、端口、安全入口、镜像区域与 IP 白名单
-- `panel version`：查看当前版本与构建架构
-- `panel reset-password [新密码]`：重置管理员密码、清空 `ip_blacklist` 并注销现有会话
-- `panel reset-2fa`：紧急解除 TOTP 双因素验证
-- `panel reset-whitelist`：清空 IP 白名单
-- `panel reset-blacklist [ip]`：解除指定 IP 或清空 24 小时登录黑名单
-- `panel reset-entrance [code]`：清除或重设隐藏安全入口路径
-- `panel reset-https`：清除自定义/DB 绑定的 HTTPS 证书并移除 `panel-acme.crt/.key` 后重置自签名证书（Linux 生产环境仍强制启用 HTTPS；本地开发可设 `PANEL_ALLOW_HTTP=1` 允许 HTTP）
-
-## 本地开发编译
+## 更新、卸载与救援命令
 
 ```bash
-make all               # 构建前端 + 当前平台 panel-server / panel-agent
-make build-linux       # 构建 Linux amd64/arm64 静态二进制
-make build-agent-lite  # 构建无内嵌前端的轻量受控 panel-agent-lite
+panel update                 # 校验 SHA-256、自动备份与失败回滚
+panel uninstall              # 完整卸载（加 --keep-data 保留数据）
+panel info                   # 查看版本、端口、安全入口与白名单
+panel reset-password [新密码] # 重置管理员密码并清空登录黑名单
+panel reset-2fa              # 紧急解除 2FA
+panel reset-entrance [code]  # 清除或重设隐藏安全入口
+panel reset-https            # 重置为自签名证书
 ```
 
-本地调试允许 HTTP：`PANEL_ALLOW_HTTP=1 go run ./cmd/panel-server`
+## 本地开发
 
-## 安全漏洞披露
+**Linux / macOS**：
+```bash
+cd frontend && pnpm install --frozen-lockfile && pnpm run lint && pnpm test && pnpm run typecheck && pnpm build
+cd ..
+go vet ./... && go test -race -count=1 ./...
+PANEL_ALLOW_HTTP=1 go run ./cmd/panel-server
+```
 
-请勿在公开 Issue 提交安全漏洞，详情参见 [SECURITY.md](SECURITY.md)。
+**Windows (PowerShell 5.1)**：
+```powershell
+cd frontend; pnpm install --frozen-lockfile; pnpm run lint; pnpm test; pnpm run typecheck; pnpm build
+cd ..
+go vet ./...; go test -count=1 ./...
+$env:PANEL_ALLOW_HTTP="1"; go run ./cmd/panel-server
+```
+
+## FAQ
+
+- **忘记密码或触发 24h IP 黑名单？** SSH 登录服务器执行 `panel reset-password` 或 `panel reset-blacklist`。
+- **同一个 Telegram Bot Token 能同时给多个程序用吗？** 不能，Telegram `getUpdates` 会与其它轮询程序或 Webhook 冲突（报错 409）。
+- **如何接入 Prometheus / Grafana？** 抓取 `GET /api/v1/metrics/prometheus`（使用带 `dashboard:read` 权限的 API Token）。
+- **数据库升级失败怎么办？** 每次 schema 版本升级前会自动执行 WAL checkpoint 并备份到 `data/backups/pre-migrate-vN-<ts>.db`，每步迁移在独立 SQL 事务内执行，失败自动回滚。
+
+## 文档索引
+
+- 架构说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- OpenAPI 规范：[docs/openapi.yaml](docs/openapi.yaml)
+- 术语表：[docs/GLOSSARY.md](docs/GLOSSARY.md)
+- 应用商店模板提交指南：[appstore/README.md](appstore/README.md)
+- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 安全策略：[SECURITY.md](SECURITY.md)
+
+## Roadmap
+
+- 社区远程应用商店持续扩充（目标 100+ 模板）
+- 节点监控历史图对比与延迟/丢包烟雾图（SmokePing 风格）
+- 资产续费账单与多节点成本报表导出
+- 更多 AI 运维诊断剧本与只读自动巡检报告

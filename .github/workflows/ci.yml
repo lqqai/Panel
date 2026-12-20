@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feat/*"]
   pull_request:
 
 jobs:
@@ -25,20 +25,37 @@ jobs:
         with:
           go-version: "1.26"
 
-      - name: Frontend Typecheck & Build
+      - name: Frontend Lint, Test, Typecheck & Build
         working-directory: frontend
         run: |
           pnpm install --frozen-lockfile
+          pnpm run lint
+          pnpm test
           pnpm run typecheck
           pnpm build
 
-      - name: Go Vet, Tests & Linux Multi-Arch Build
+      - name: Verify embedded dist is in sync
+        run: git diff --exit-code internal/embedfs/dist
+
+      - name: ShellCheck install/update/uninstall scripts
+        run: shellcheck -S warning scripts/install.sh scripts/update.sh scripts/uninstall.sh
+
+      - name: Go Vet, Race Tests & Linux Multi-Arch Build
         run: |
           go vet ./...
-          go test -count=1 ./...
           GOOS=linux GOARCH=amd64 go vet ./...
+          go test -race -count=1 ./...
           mkdir -p bin
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -o bin/panel-server-linux-$arch ./cmd/panel-server
             CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -o bin/panel-agent-linux-$arch ./cmd/panel-agent
           done
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          args: --timeout=5m
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

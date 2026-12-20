@@ -1,0 +1,142 @@
+openapi: 3.1.0
+info:
+  title: Panel API
+  version: 1.0.0
+  description: |
+    Panel 多节点 Linux 服务器集中运维面板 HTTP API。
+    - 统一响应信封：`{ "code": 0, "data": ..., "message": "ok" }`（非 0 表示错误码）。
+    - 认证方式：登录后签发的 HttpOnly Cookie (`panel_sid`) 或 `Authorization: Bearer pnl_live_...` API Token。
+    - 节点路由：通过请求头 `X-Node-ID: <node_id|local>` 指定目标节点，主控端透明代理到对应 Agent。
+    - 高危确认：删除、重启、批量下发、命令执行等高危操作必须携带请求头 `X-Confirm-Action: true`。
+servers:
+  - url: https://{host}:18888
+    variables:
+      host:
+        default: 127.0.0.1
+components:
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: "在「系统设置 → 安全与会话 → API Token」创建的 pnl_live_* 令牌"
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: panel_sid
+  parameters:
+    NodeId:
+      name: X-Node-ID
+      in: header
+      schema: { type: string, default: local }
+    ConfirmAction:
+      name: X-Confirm-Action
+      in: header
+      schema: { type: string, enum: ["true"] }
+security:
+  - bearerToken: []
+  - sessionCookie: []
+paths:
+  /api/v1/health:
+    get:
+      summary: 健康检查
+      security: []
+      responses: { "200": { description: ok } }
+  /api/v1/auth/login:
+    post:
+      summary: 登录（可能返回 require_2fa 与 mfa_ticket）
+      security: []
+      responses: { "200": { description: 登录成功或需二次验证 } }
+  /api/v1/auth/2fa/verify:
+    post:
+      summary: 验证 TOTP / 备用恢复码
+      security: []
+      responses: { "200": { description: 会话已签发 } }
+  /api/v1/auth/me:
+    get:
+      summary: 获取当前用户信息、角色权限与节点/容器授权
+      responses: { "200": { description: ok } }
+  /api/v1/auth/roles:
+    get: { summary: 列出全部内置与自定义角色, responses: { "200": { description: ok } } }
+    post: { summary: 新建自定义角色, responses: { "200": { description: ok } } }
+  /api/v1/auth/users:
+    get: { summary: 列出全部用户及授权范围, responses: { "200": { description: ok } } }
+    post: { summary: 新建用户并分配角色/节点授权, responses: { "200": { description: ok } } }
+  /api/v1/onboarding/status:
+    get: { summary: 获取首次登录新手引导清单完成状态, responses: { "200": { description: ok } } }
+  /api/v1/onboarding/dismiss:
+    post: { summary: 关闭或重新显示新手引导, responses: { "200": { description: ok } } }
+  /api/v1/nodes:
+    get: { summary: 列出当前用户有权访问的节点（含资产字段）, responses: { "200": { description: ok } } }
+    post: { summary: 创建待接入节点并返回安装命令, responses: { "200": { description: ok } } }
+  /api/v1/nodes/{id}:
+    put: { summary: 更新节点元数据、到期日、费用、分组与流量配额, responses: { "200": { description: ok } } }
+    delete:
+      summary: 删除节点
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/nodes/overview:
+    get: { summary: 节点状态墙实时总览（含 CPU/内存/磁盘/流量/到期倒计时）, responses: { "200": { description: ok } } }
+  /api/v1/nodes/assets/summary:
+    get: { summary: VPS 资产总览（折算月费/年费、总流量、即将到期节点、分组/商家分布）, responses: { "200": { description: ok } } }
+  /api/v1/fleet/containers:
+    get: { summary: 跨节点容器汇总, responses: { "200": { description: ok } } }
+  /api/v1/fleet/websites:
+    get: { summary: 跨节点网站汇总, responses: { "200": { description: ok } } }
+  /api/v1/fleet/certs:
+    get: { summary: 跨节点证书汇总, responses: { "200": { description: ok } } }
+  /api/v1/fleet/alerts:
+    get: { summary: 跨节点告警事件汇总, responses: { "200": { description: ok } } }
+  /api/v1/fleet/compose-deploy:
+    post:
+      summary: 按节点/分组/标签批量下发 Compose 编排
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: 异步任务已创建 } }
+  /api/v1/apps/templates:
+    get: { summary: 列出应用商店模板及表单 schema, responses: { "200": { description: ok } } }
+  /api/v1/apps/templates/sync:
+    post: { summary: 同步远程模板仓库源, responses: { "200": { description: 同步结果 } } }
+  /api/v1/apps/sources:
+    get: { summary: 获取模板源列表, responses: { "200": { description: ok } } }
+    put: { summary: 更新模板源列表, responses: { "200": { description: ok } } }
+  /api/v1/apps/install:
+    post: { summary: 按表单参数安全渲染并部署应用实例, responses: { "200": { description: 返回任务ID及随机密钥摘要 } } }
+  /api/v1/apps/installed:
+    get: { summary: 列出已安装应用及可升级状态, responses: { "200": { description: ok } } }
+  /api/v1/apps/installed/{id}/upgrade:
+    post:
+      summary: 一键升级应用（升级前自动备份，失败自动回滚）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: 异步升级任务 } }
+  /api/v1/apps/installed/{id}/backup:
+    post: { summary: 一键备份应用数据目录到备份中心, responses: { "200": { description: 异步备份任务 } } }
+  /api/v1/deploys/projects:
+    get: { summary: 列出 Git 部署项目, responses: { "200": { description: ok } } }
+    post: { summary: 创建 Git 部署项目（可选自动生成 Ed25519 部署密钥）, responses: { "200": { description: ok } } }
+  /api/v1/deploys/projects/{id}/deploy:
+    post: { summary: 触发手动发布流水线, responses: { "200": { description: ok } } }
+  /api/v1/deploys/projects/{id}/rollback:
+    post:
+      summary: 回滚到指定历史发布版本
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/public/deploy-webhook/{id}:
+    post:
+      summary: GitHub / Gitea / GitLab 验签 Push Webhook
+      security: []
+      responses: { "200": { description: 已触发或分支不匹配跳过 }, "401": { description: 签名无效 } }
+  /api/v1/ai/command/classify:
+    post: { summary: 服务端评估 AI 建议命令的风险等级, responses: { "200": { description: read_only | modifying | dangerous } } }
+  /api/v1/ai/command/execute:
+    post:
+      summary: 确认后执行 AI 建议命令（仅管理员、需二次确认并记录审计）
+      parameters:
+        - { $ref: "#/components/parameters/NodeId" }
+        - { $ref: "#/components/parameters/ConfirmAction" }
+      responses: { "200": { description: exit_code / output / duration_ms } }
+  /api/v1/monitors/events/{id}/analyze:
+    post: { summary: 按需触发告警事件 AI 根因分析, responses: { "200": { description: ok } } }
+  /api/v1/notifications/channels:
+    get: { summary: 列出通知渠道（TG/企微/钉钉/飞书/Server酱/PushPlus/ntfy/Bark/SMTP/Webhook）, responses: { "200": { description: ok } } }
+    post: { summary: 创建或更新通知渠道（凭据加密保存，TG 支持双向交互开关）, responses: { "200": { description: ok } } }
+  /api/v1/metrics/prometheus:
+    get: { summary: 导出面板与各节点 Prometheus 指标, responses: { "200": { description: text/plain metrics } } }

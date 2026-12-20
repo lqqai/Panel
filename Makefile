@@ -2,12 +2,22 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v1.0
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X panel/internal/version.Version=$(VERSION) -X panel/internal/version.BuildTime=$(BUILD_TIME)
 
-.PHONY: all frontend build build-linux build-agent-lite dev-server dev-frontend vet test docker clean
+.PHONY: all frontend lint test-frontend build build-linux build-agent-lite dev-server dev-frontend vet test test-race docker clean
 
 all: frontend build
 
 frontend:
-	cd frontend && pnpm install --frozen-lockfile && pnpm run typecheck && pnpm build
+	cd frontend && pnpm install --frozen-lockfile && pnpm run lint && pnpm test && pnpm run typecheck && pnpm build
+
+lint:
+	cd frontend && pnpm run lint
+	go vet ./...
+
+test-frontend:
+	cd frontend && pnpm test
+
+test-race:
+	go test -race -count=1 ./...
 
 build:
 	mkdir -p bin

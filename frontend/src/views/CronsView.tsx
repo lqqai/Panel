@@ -286,7 +286,7 @@ export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
                           size="sm"
                           variant="outline"
                           onPress={() => {
-                            let parsed: Record<string, string> = {}
+                            let parsed: Record<string, string>
                             try {
                               parsed = JSON.parse(j.payload_json || '{}')
                             } catch {

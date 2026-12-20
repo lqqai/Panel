@@ -202,8 +202,7 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 		path == "/api/v1/auth/logout",
 		strings.HasPrefix(path, "/api/v1/auth/2fa/"),
 		strings.HasPrefix(path, "/api/v1/auth/sessions"),
-		path == "/api/v1/settings/password",
-		strings.HasPrefix(path, "/api/v1/onboarding/"):
+		path == "/api/v1/settings/password":
 		return "self", defaultAct, true
 	}
 

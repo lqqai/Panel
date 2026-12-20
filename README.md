@@ -40,7 +40,7 @@
 - **细粒度权限与安全基线**：预置 `admin` / `operator` / `viewer` 三种角色并支持自定义权限矩阵，可按节点甚至单个容器授权（分享单台机器给朋友或合租伙伴）；默认强制 HTTPS、Argon2id、TOTP 2FA + 备用恢复码、隐藏安全入口、SSH 防爆破自动封禁、TOFU `known_hosts`、高危操作 `X-Confirm-Action: true`。
 - **Git 部署发布流水线**：配合 Node / Python / Go / 静态运行时，支持 HTTPS Token / 自动生成 Ed25519 部署密钥、GitHub / Gitea / GitLab 验签 Webhook、原子 `current` 软链切换、受管 `systemd` 服务、健康检查失败自动回滚与历史版本一键回滚。
 - **本土化推送与 Telegram Bot 双向运维**：内置 Telegram、企业微信、钉钉（支持加签）、飞书/Lark（支持签名）、Server酱（Turbo/³）、PushPlus、ntfy、Bark、SMTP 与 Webhook；Telegram 通道支持一键开启双向 Bot（`/status`、`/nodes`、`/traffic`、`/containers`、`/alerts`、二次确认的 `/restart`/`/start`/`/stop`/`/service`），默认只读并可限定 `user_id`。
-- **新手引导与移动端体验**：首次登录提供 6 步自动检测引导清单（改密、2FA、推送、接节点、备份、HTTPS）；支持 PWA 安装与移动端底部快捷栏、卡片化告警视图。
+- **移动端与 PWA 体验**：支持 PWA 安装与移动端底部快捷栏、卡片化告警视图。
 
 > **关于建站与 PHP / WordPress 定位说明**：Panel 聚焦多 VPS 集中运维，网站模块保持轻量，原生仅支持**静态站**与 **OpenResty / Nginx 反向代理**，不内置原生 PHP-FPM 环境。如需运行 **WordPress 等 PHP 应用**，请直接使用应用商店内置的 **WordPress + MariaDB Docker 模板**一键部署并绑定反向代理；Node.js / Python / Go / 前端静态项目推荐使用「运行环境与部署 → Git 部署」。
 

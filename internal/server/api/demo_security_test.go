@@ -106,7 +106,6 @@ func TestDemoModeSecuritySandbox(t *testing.T) {
 		{http.MethodPost, "/api/v1/host/exec"},
 		{http.MethodPost, "/api/v1/ai/chat/stream"},
 		{http.MethodPost, "/api/v1/docker/containers"},
-		{http.MethodPost, "/api/v1/onboarding/dismiss"},
 		{http.MethodPost, "/api/v1/public/deploy-webhook/dep_1"},
 	}
 	for _, tc := range mutating {

@@ -43,9 +43,6 @@ func TestAllRegisteredRoutesHaveRBACMapping(t *testing.T) {
 	srv.registerRBACRoutes(func(pattern string, _ http.HandlerFunc) {
 		patterns = append(patterns, pattern)
 	})
-	srv.registerOnboardingRoutes(func(pattern string, _ http.HandlerFunc) {
-		patterns = append(patterns, pattern)
-	})
 	srv.registerDeployRoutes(func(pattern string, _ http.HandlerFunc) {
 		patterns = append(patterns, pattern)
 	})

@@ -61,10 +61,6 @@ paths:
   /api/v1/auth/users:
     get: { summary: 列出全部用户及授权范围, responses: { "200": { description: ok } } }
     post: { summary: 新建用户并分配角色/节点授权, responses: { "200": { description: ok } } }
-  /api/v1/onboarding/status:
-    get: { summary: 获取首次登录新手引导清单完成状态, responses: { "200": { description: ok } } }
-  /api/v1/onboarding/dismiss:
-    post: { summary: 关闭或重新显示新手引导, responses: { "200": { description: ok } } }
   /api/v1/nodes:
     get: { summary: 列出当前用户有权访问的节点（含资产字段）, responses: { "200": { description: ok } } }
     post: { summary: 创建待接入节点并返回安装命令, responses: { "200": { description: ok } } }

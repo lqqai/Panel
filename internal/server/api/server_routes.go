@@ -371,7 +371,6 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("PUT /api/v1/auth/users/{id}", s.handleUpdateUser)
 	reg("DELETE /api/v1/auth/users/{id}", s.handleDeleteUser)
 	s.registerRBACRoutes(reg)
-	s.registerOnboardingRoutes(reg)
 
 	// WebSocket streams (browser <-> master or master <-> remote agent)
 	mux.HandleFunc("GET /ws/v1/metrics/live", s.authSvc.RequireAuth(s.handleMetricsWS))

@@ -68,7 +68,6 @@ func isNodeProxyBypass(path string) bool {
 		"/api/v1/nodes",
 		"/api/v1/fleet",
 		"/api/v1/auth",
-		"/api/v1/onboarding",
 		"/api/v1/settings",
 		"/api/v1/wg",
 		"/api/v1/forwards",

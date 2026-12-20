@@ -27,9 +27,6 @@ test.describe('Panel critical smoke flows', () => {
     await page.route('**/api/v1/tasks**', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, data: [], message: 'ok' }) }),
     )
-    await page.route('**/api/v1/onboarding/status', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, data: { dismissed: true, steps: [], completed: 0, total: 0 }, message: 'ok' }) }),
-    )
 
     await page.goto('/')
     await page.locator('input[type="text"], input:not([type="password"])').first().fill('admin')

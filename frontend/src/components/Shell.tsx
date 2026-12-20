@@ -800,21 +800,6 @@ export function Shell({
                 {!isViewer && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      setAccountOpen(false)
-                      await api('/api/v1/onboarding/dismiss', { method: 'POST', nodeId: 'local', body: JSON.stringify({ dismissed: false }), silentError: true }).catch(() => {})
-                      onSelectNav('dashboard')
-                      window.dispatchEvent(new CustomEvent('panel:onboarding-refresh'))
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer text-left"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t('新手引导', 'Getting Started')}</span>
-                  </button>
-                )}
-                {!isViewer && (
-                  <button
-                    type="button"
                     onClick={() => {
                       setAccountOpen(false)
                       navigateTo('settings', 'about')

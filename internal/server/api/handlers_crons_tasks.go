@@ -811,7 +811,6 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	_, _ = s.st.DB.Exec(`UPDATE users SET password_hash=?, updated_at=? WHERE id=?`, store.HashPassword(req.NewPassword), time.Now().Unix(), p.UserID)
 	_, _ = s.st.DB.Exec(`DELETE FROM sessions WHERE user_id=? AND id != ?`, p.UserID, p.SessionID)
 	_ = os.Remove(filepath.Join(s.st.DataDir, "init_admin.txt"))
-	s.markPasswordChanged(p.UserID)
 	if p.Username == "admin" {
 		if s.isAgentMode {
 			_ = s.st.SetSetting("local_auth_override", "true", false)

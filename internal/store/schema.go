@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS users (
     username                 TEXT NOT NULL UNIQUE,
     password_hash            TEXT NOT NULL,
     role                     TEXT NOT NULL DEFAULT 'admin',
+    node_grants_json         TEXT NOT NULL DEFAULT '["*"]',
+    container_grants_json    TEXT NOT NULL DEFAULT '{}',
     totp_secret_enc          TEXT DEFAULT '',
     totp_pending_secret_enc  TEXT NOT NULL DEFAULT '',
     totp_recovery_codes_json TEXT NOT NULL DEFAULT '[]',
@@ -71,6 +73,16 @@ CREATE TABLE IF NOT EXISTS nodes (
     latency_ms        INTEGER NOT NULL DEFAULT 0,
     tags_json         TEXT DEFAULT '[]',
     sort_order        INTEGER NOT NULL DEFAULT 0,
+    provider          TEXT NOT NULL DEFAULT '',
+    node_group        TEXT NOT NULL DEFAULT '',
+    expire_at         INTEGER NOT NULL DEFAULT 0,
+    billing_cycle     TEXT NOT NULL DEFAULT 'monthly',
+    renew_price       REAL NOT NULL DEFAULT 0,
+    currency          TEXT NOT NULL DEFAULT 'CNY',
+    traffic_limit_gb  REAL NOT NULL DEFAULT 0,
+    traffic_reset_day INTEGER NOT NULL DEFAULT 1,
+    traffic_mode      TEXT NOT NULL DEFAULT 'both',
+    asset_notes       TEXT NOT NULL DEFAULT '',
     last_seen_at      INTEGER NOT NULL DEFAULT 0,
     created_at        INTEGER NOT NULL,
     updated_at        INTEGER NOT NULL
@@ -101,8 +113,15 @@ CREATE TABLE IF NOT EXISTS app_templates (
     category        TEXT NOT NULL,
     version         TEXT NOT NULL,
     compose_yaml    TEXT NOT NULL,
-    env_schema_json TEXT NOT NULL DEFAULT '[]',
-    is_builtin      INTEGER NOT NULL DEFAULT 0,
+    env_schema_json  TEXT NOT NULL DEFAULT '[]',
+    description      TEXT NOT NULL DEFAULT '',
+    icon             TEXT NOT NULL DEFAULT '',
+    homepage         TEXT NOT NULL DEFAULT '',
+    tags_json        TEXT NOT NULL DEFAULT '[]',
+    post_install     TEXT NOT NULL DEFAULT '',
+    backup_paths_json TEXT NOT NULL DEFAULT '[]',
+    upgrade_strategy TEXT NOT NULL DEFAULT 'recreate',
+    is_builtin       INTEGER NOT NULL DEFAULT 0,
     source_url      TEXT DEFAULT '',
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
@@ -622,8 +641,9 @@ CREATE TABLE IF NOT EXISTS alert_events (
     category   TEXT NOT NULL,
     level      TEXT NOT NULL DEFAULT 'warn',
     title      TEXT NOT NULL,
-    message    TEXT NOT NULL,
-    created_at INTEGER NOT NULL
+    message     TEXT NOT NULL,
+    ai_analysis TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_alert_events_created ON alert_events(created_at DESC);
 
@@ -669,4 +689,79 @@ CREATE TABLE IF NOT EXISTS status_pages (
     created_at       INTEGER NOT NULL,
     updated_at       INTEGER NOT NULL
 );
+
+-- App Store installed instances
+CREATE TABLE IF NOT EXISTS installed_apps (
+    id               TEXT PRIMARY KEY,
+    node_id          TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+    name             TEXT NOT NULL,
+    template_slug    TEXT NOT NULL,
+    template_version TEXT NOT NULL,
+    work_dir         TEXT NOT NULL,
+    values_enc       TEXT NOT NULL DEFAULT '',
+    compose_yaml     TEXT NOT NULL,
+    status           TEXT NOT NULL DEFAULT 'stopped',
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER NOT NULL,
+    UNIQUE(node_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_installed_apps_node ON installed_apps(node_id);
+
+-- RBAC custom roles
+CREATE TABLE IF NOT EXISTS roles (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL UNIQUE,
+    description      TEXT NOT NULL DEFAULT '',
+    permissions_json TEXT NOT NULL DEFAULT '{}',
+    is_builtin       INTEGER NOT NULL DEFAULT 0,
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER NOT NULL
+);
+
+-- Git deploy pipeline projects & releases
+CREATE TABLE IF NOT EXISTS deploy_projects (
+    id                 TEXT PRIMARY KEY,
+    node_id            TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+    name               TEXT NOT NULL,
+    repo_url           TEXT NOT NULL,
+    branch             TEXT NOT NULL DEFAULT 'main',
+    auth_type          TEXT NOT NULL DEFAULT 'none',
+    token_enc          TEXT NOT NULL DEFAULT '',
+    deploy_key_enc     TEXT NOT NULL DEFAULT '',
+    deploy_pub_key     TEXT NOT NULL DEFAULT '',
+    runtime            TEXT NOT NULL DEFAULT 'node',
+    runtime_version    TEXT NOT NULL DEFAULT '',
+    root_dir           TEXT NOT NULL DEFAULT '',
+    install_cmd        TEXT NOT NULL DEFAULT '',
+    build_cmd          TEXT NOT NULL DEFAULT '',
+    start_cmd          TEXT NOT NULL DEFAULT '',
+    env_enc            TEXT NOT NULL DEFAULT '',
+    listen_port        INTEGER NOT NULL DEFAULT 0,
+    health_path        TEXT NOT NULL DEFAULT '',
+    keep_releases      INTEGER NOT NULL DEFAULT 5,
+    webhook_secret_enc TEXT NOT NULL DEFAULT '',
+    website_id         TEXT NOT NULL DEFAULT '',
+    current_release_id TEXT NOT NULL DEFAULT '',
+    status             TEXT NOT NULL DEFAULT 'idle',
+    last_deploy_at     INTEGER NOT NULL DEFAULT 0,
+    last_error         TEXT NOT NULL DEFAULT '',
+    created_at         INTEGER NOT NULL,
+    updated_at         INTEGER NOT NULL,
+    UNIQUE(node_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_deploy_projects_node ON deploy_projects(node_id);
+
+CREATE TABLE IF NOT EXISTS deploy_releases (
+    id          TEXT PRIMARY KEY,
+    project_id  TEXT NOT NULL REFERENCES deploy_projects(id) ON DELETE CASCADE,
+    version     TEXT NOT NULL,
+    commit_sha  TEXT NOT NULL DEFAULT '',
+    commit_msg  TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'running',
+    log_text    TEXT NOT NULL DEFAULT '',
+    release_dir TEXT NOT NULL DEFAULT '',
+    started_at  INTEGER NOT NULL,
+    finished_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_deploy_releases_proj ON deploy_releases(project_id, started_at DESC);
 `

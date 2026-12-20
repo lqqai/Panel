@@ -33,6 +33,7 @@ import (
 	"panel/internal/agentcore/wireguard"
 	"panel/internal/auth"
 	"panel/internal/embedfs"
+	"panel/internal/logging"
 	"panel/internal/provider"
 	"panel/internal/server/acme"
 	"panel/internal/server/ai"
@@ -116,6 +117,7 @@ func (s *Server) exitFn() {
 }
 
 func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
+	logging.InitFromEnv()
 	s := &Server{
 		st:        st,
 		authSvc:   auth.NewService(st),

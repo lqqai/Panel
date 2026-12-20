@@ -22,13 +22,14 @@ import (
 	"panel/internal/version"
 )
 
-const CurrentSchemaVersion = 2
+const CurrentSchemaVersion = 3
 
 // Store wraps the SQLite connection and Vault for encrypted credential storage.
 type Store struct {
-	DB      *sql.DB
-	Vault   *vault.Vault
-	DataDir string
+	DB              *sql.DB
+	Vault           *vault.Vault
+	DataDir         string
+	OnAlertRecorded func(id int64, nodeID, category, level, title, message string)
 }
 
 // Open initializes SQLite (WAL mode), runs migrations, and seeds initial defaults.
@@ -71,41 +72,9 @@ func Open(dataDir string, v *vault.Vault) (*Store, error) {
 		}
 	}
 
-	migrations := []struct {
-		table, col, ddl string
-	}{
-		{"users", "role", "TEXT NOT NULL DEFAULT 'admin'"},
-		{"users", "totp_pending_secret_enc", "TEXT NOT NULL DEFAULT ''"},
-		{"users", "totp_recovery_codes_json", "TEXT NOT NULL DEFAULT '[]'"},
-		{"users", "totp_last_step", "INTEGER NOT NULL DEFAULT 0"},
-		{"nodes", "agent_secret_hash", "TEXT NOT NULL DEFAULT ''"},
-		{"nodes", "sort_order", "INTEGER NOT NULL DEFAULT 0"},
-		{"websites", "security_json", "TEXT NOT NULL DEFAULT '{}'"},
-		{"websites", "extra_conf", "TEXT NOT NULL DEFAULT ''"},
-		{"websites", "extra_conf_path", "TEXT NOT NULL DEFAULT ''"},
-		{"websites", "options_json", "TEXT NOT NULL DEFAULT '{}'"},
-		{"db_servers", "image", "TEXT NOT NULL DEFAULT ''"},
-		{"db_servers", "config_json", "TEXT NOT NULL DEFAULT '{}'"},
-		{"db_servers", "service_name", "TEXT NOT NULL DEFAULT ''"},
-		{"db_servers", "conf_path", "TEXT NOT NULL DEFAULT ''"},
-		{"config_snapshots", "sha256", "TEXT DEFAULT ''"},
-		{"forward_rules", "target_port", "INTEGER NOT NULL DEFAULT 0"},
-		{"forward_rules", "bind_addr", "TEXT NOT NULL DEFAULT ''"},
-		{"forward_rules", "runtime_status", "TEXT NOT NULL DEFAULT 'active'"},
-		{"forward_rules", "runtime_error", "TEXT DEFAULT ''"},
-		{"uptime_monitors", "cert_days", "INTEGER NOT NULL DEFAULT -1"},
-		{"uptime_monitors", "method", "TEXT NOT NULL DEFAULT 'GET'"},
-		{"uptime_monitors", "headers_json", "TEXT NOT NULL DEFAULT '{}'"},
-		{"uptime_monitors", "body", "TEXT NOT NULL DEFAULT ''"},
-		{"uptime_monitors", "expect_codes", "TEXT NOT NULL DEFAULT ''"},
-		{"uptime_monitors", "probe_node_id", "TEXT NOT NULL DEFAULT 'local'"},
-		{"certificates", "issue_node_id", "TEXT NOT NULL DEFAULT 'local'"},
-	}
-	for _, m := range migrations {
-		if err := ensureColumn(db, m.table, m.col, m.ddl); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("migrate %s.%s: %w", m.table, m.col, err)
-		}
+	if err := runMigrations(db, schemaVer, schemaMigrations); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("run migrations: %w", err)
 	}
 	if schemaVer < CurrentSchemaVersion {
 		_, _ = db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, CurrentSchemaVersion))
@@ -117,25 +86,6 @@ func Open(dataDir string, v *vault.Vault) (*Store, error) {
 		return nil, fmt.Errorf("seed defaults: %w", err)
 	}
 	return s, nil
-}
-
-func ensureColumn(db *sql.DB, table, col, ddl string) error {
-	rows, err := db.Query("PRAGMA table_info(" + table + ")")
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull, pk int
-		var dflt sql.NullString
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err == nil && strings.EqualFold(name, col) {
-			return nil
-		}
-	}
-	_, err = db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, col, ddl))
-	return err
 }
 
 func (s *Store) Close() error {
@@ -199,6 +149,11 @@ func (s *Store) seedDefaults() error {
 		"fw_protect_15s":          "true",
 		"metrics_retention_days":  "7",
 		"audit_retention_days":    "90",
+		"monitor_retention_days":  "30",
+		"alert_node_expire_days":  "7",
+		"appstore_sources":        `["https://raw.githubusercontent.com/hugqq/Panel/main/appstore/index.json"]`,
+		"ai_alert_analysis":       "false",
+		"ai_allow_dangerous_exec": "false",
 	}
 	for k, val := range defaults {
 		_, err := s.DB.Exec(`INSERT OR IGNORE INTO settings(key, value, is_encrypted, updated_at) VALUES (?, ?, 0, ?)`, k, val, now)
@@ -369,7 +324,13 @@ func (s *Store) PruneRetention() {
 	_, _ = s.DB.Exec(`DELETE FROM cve_scans WHERE scanned_at < ? AND id NOT IN (SELECT id FROM cve_scans ORDER BY scanned_at DESC LIMIT 200)`, now-90*86400)
 	_, _ = s.DB.Exec(`DELETE FROM node_quality_runs WHERE status != 'running' AND started_at < ? AND id NOT IN (SELECT id FROM node_quality_runs ORDER BY started_at DESC LIMIT 200)`, now-90*86400)
 	_, _ = s.DB.Exec(`DELETE FROM iperf3_runs WHERE status != 'running' AND started_at < ? AND id NOT IN (SELECT id FROM iperf3_runs ORDER BY started_at DESC LIMIT 200)`, now-90*86400)
-	_, _ = s.DB.Exec(`DELETE FROM monitor_checks WHERE checked_at < ?`, now-30*86400)
+	monitorDays := 30
+	if raw := strings.TrimSpace(s.GetSetting("monitor_retention_days")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 1 && n <= 3650 {
+			monitorDays = n
+		}
+	}
+	_, _ = s.DB.Exec(`DELETE FROM monitor_checks WHERE checked_at < ?`, now-int64(monitorDays)*86400)
 	cutoffDay := time.Now().AddDate(0, 0, -400).Format("2006-01-02")
 	_, _ = s.DB.Exec(`DELETE FROM traffic_daily WHERE day_date < ?`, cutoffDay)
 	_, _ = s.DB.Exec(`PRAGMA wal_checkpoint(PASSIVE)`)
@@ -527,9 +488,17 @@ func (s *Store) RecordAlertEvent(nodeID, category, level, title, message string)
 	if level == "" {
 		level = "warn"
 	}
-	_, _ = s.DB.Exec(`INSERT INTO alert_events(node_id, category, level, title, message, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+	res, err := s.DB.Exec(`INSERT INTO alert_events(node_id, category, level, title, message, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		nodeID, category, level, title, message, time.Now().Unix())
+	var id int64
+	if err == nil && res != nil {
+		id, _ = res.LastInsertId()
+	}
 	_, _ = s.DB.Exec(`DELETE FROM alert_events WHERE id NOT IN (SELECT id FROM alert_events ORDER BY id DESC LIMIT 500)`)
+	if err == nil && id > 0 && s.OnAlertRecorded != nil {
+		cb := s.OnAlertRecorded
+		go cb(id, nodeID, category, level, title, message)
+	}
 }
 
 type builtinTemplate struct {

@@ -632,6 +632,7 @@ var allowedSettingKeys = map[string]bool{
 	"fw_protect_15s":          true,
 	"metrics_retention_days":  true,
 	"audit_retention_days":    true,
+	"monitor_retention_days":  true,
 	"alert_enabled":           true,
 	"alert_cpu_threshold":     true,
 	"alert_mem_threshold":     true,
@@ -639,9 +640,13 @@ var allowedSettingKeys = map[string]bool{
 	"alert_consec_count":      true,
 	"alert_cert_days":         true,
 	"alert_panel_cert_days":   true,
+	"alert_node_expire_days":  true,
 	"alert_notify_recovery":   true,
 	"alert_container_exit":    true,
 	"geoip_provider":          true,
+	"appstore_sources":        true,
+	"ai_alert_analysis":       true,
+	"ai_allow_dangerous_exec": true,
 }
 
 func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
@@ -663,6 +668,32 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			kv[k] = norm
 			s.clearNegativeGeoCache()
+		}
+		if k == "monitor_retention_days" || k == "audit_retention_days" || k == "metrics_retention_days" || k == "alert_node_expire_days" {
+			n, err := strconv.Atoi(strings.TrimSpace(v))
+			maxDays := 3650
+			if k == "alert_node_expire_days" {
+				maxDays = 365
+			}
+			if err != nil || n < 1 || n > maxDays {
+				auth.WriteJSON(w, 400, 40001, nil, fmt.Sprintf("%s must be an integer between 1 and %d", k, maxDays))
+				return
+			}
+			kv[k] = strconv.Itoa(n)
+		}
+		if k == "appstore_sources" {
+			var list []string
+			if err := json.Unmarshal([]byte(strings.TrimSpace(v)), &list); err != nil {
+				auth.WriteJSON(w, 400, 40001, nil, "appstore_sources must be a JSON string array")
+				return
+			}
+			for _, u := range list {
+				pu, perr := url.Parse(strings.TrimSpace(u))
+				if perr != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" {
+					auth.WriteJSON(w, 400, 40001, nil, "appstore_sources contains invalid URL: "+u)
+					return
+				}
+			}
 		}
 		if k == "ip_whitelist" || k == "trusted_proxies" {
 			tr := strings.TrimSpace(v)

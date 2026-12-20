@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Card, Input } from '@heroui/react'
-import { Send, Sparkles, Square, X } from 'lucide-react'
-import { api, streamAIChat } from '../lib/api'
+import { Button, Card, Chip, Input } from '@heroui/react'
+import { Copy, Play, Send, Sparkles, Square, X } from 'lucide-react'
+import { api, copyText, getActiveNodeId, streamAIChat } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { HeroSelect } from './UiPrimitives'
+import { HeroSelect, Modal } from './UiPrimitives'
 
 interface AiProviderOpt {
   id: string
@@ -11,6 +11,43 @@ interface AiProviderOpt {
   model: string
   is_default: boolean
   enabled: boolean
+}
+
+interface RiskResp {
+  level: 'read_only' | 'modifying' | 'dangerous'
+  reasons: string[]
+  blocked_by_default: boolean
+  allow_dangerous: boolean
+}
+
+interface ExecResult {
+  cmd: string
+  nodeId: string
+  exitCode: number
+  output: string
+  durationMs: number
+}
+
+// Parse fenced bash/sh/shell blocks out of assistant messages.
+function parseMessageParts(text: string): { kind: 'text' | 'bash'; content: string }[] {
+  const parts: { kind: 'text' | 'bash'; content: string }[] = []
+  const re = /```(?:bash|sh|shell|zsh)\s*\r?\n([\s\S]*?)```/gi
+  let lastIdx = 0
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > lastIdx) {
+      parts.push({ kind: 'text', content: text.slice(lastIdx, m.index) })
+    }
+    const cmd = m[1].trim()
+    if (cmd) {
+      parts.push({ kind: 'bash', content: cmd })
+    }
+    lastIdx = re.lastIndex
+  }
+  if (lastIdx < text.length) {
+    parts.push({ kind: 'text', content: text.slice(lastIdx) })
+  }
+  return parts.length > 0 ? parts : [{ kind: 'text', content: text }]
 }
 
 export function AiDrawer({
@@ -41,6 +78,11 @@ export function AiDrawer({
   const lastMsgsRef = useRef(aiMsgs)
   lastMsgsRef.current = aiMsgs
 
+  const [pendingCmd, setPendingCmd] = useState<{ cmd: string; nodeId: string; risk: RiskResp } | null>(null)
+  const [confirmNodeInput, setConfirmNodeInput] = useState('')
+  const [executing, setExecuting] = useState(false)
+  const [lastExec, setLastExec] = useState<ExecResult | null>(null)
+
   useEffect(() => {
     if (!open || isViewer) return
     api<AiProviderOpt[]>('/api/v1/ai/providers', { nodeId: 'local', silentError: true })
@@ -58,7 +100,7 @@ export function AiDrawer({
 
   useEffect(() => {
     aiScrollRef.current?.scrollTo({ top: aiScrollRef.current.scrollHeight })
-  }, [aiMsgs])
+  }, [aiMsgs, lastExec])
 
   useEffect(() => {
     return () => {
@@ -89,7 +131,7 @@ export function AiDrawer({
 
     await streamAIChat(
       navKey,
-      `当前导航页: ${navLabel} (${navKey})`,
+      `当前导航页: ${navLabel} (${navKey}) / 当前节点: ${getActiveNodeId()}`,
       nextMsgs,
       (delta) => {
         setAiMsgs((prev) => {
@@ -121,6 +163,51 @@ export function AiDrawer({
     )
   }
 
+  const prepareRun = async (cmd: string) => {
+    const nodeId = getActiveNodeId() || 'local'
+    try {
+      const risk = await api<RiskResp>('/api/v1/ai/command/classify', {
+        method: 'POST',
+        nodeId: 'local',
+        body: JSON.stringify({ command: cmd }),
+      })
+      setConfirmNodeInput('')
+      setPendingCmd({ cmd, nodeId, risk })
+    } catch {
+      // handled
+    }
+  }
+
+  const executePending = async () => {
+    if (!pendingCmd) return
+    setExecuting(true)
+    try {
+      const res = await api<{ exit_code: number; output: string; duration_ms: number }>(
+        '/api/v1/ai/command/execute',
+        {
+          method: 'POST',
+          nodeId: pendingCmd.nodeId,
+          confirm: true,
+          body: JSON.stringify({
+            command: pendingCmd.cmd,
+            timeout_sec: 30,
+            confirm_node_name: confirmNodeInput.trim(),
+          }),
+        },
+      )
+      setLastExec({
+        cmd: pendingCmd.cmd,
+        nodeId: pendingCmd.nodeId,
+        exitCode: res.exit_code,
+        output: res.output || '',
+        durationMs: res.duration_ms,
+      })
+      setPendingCmd(null)
+    } finally {
+      setExecuting(false)
+    }
+  }
+
   useEffect(() => {
     if (externalPrompt) {
       sendAI(externalPrompt)
@@ -143,6 +230,10 @@ export function AiDrawer({
           '列出占用 CPU 与内存最高进程及磁盘 IO 检查命令',
           '帮我生成一条每日自动备份 PostgreSQL 的脚本',
         ]
+
+  const activeNode = getActiveNodeId() || 'local'
+  const isDangerousBlocked = pendingCmd?.risk.level === 'dangerous' && !pendingCmd.risk.allow_dangerous
+  const needsNodeConfirm = pendingCmd?.risk.level === 'dangerous' && pendingCmd.risk.allow_dangerous
 
   return (
     <div
@@ -184,9 +275,9 @@ export function AiDrawer({
           {aiMsgs.length === 0 && (
             <Card className="bg-[var(--surface-2)] border border-[var(--border)] rounded-xl p-3 text-[11px] text-[var(--text-muted)]">
               {t(
-                '已关联当前页面上下文 ({nav})。请先在「设置 → AI 服务商」填入任意 OpenAI API 兼容接口与 Key。',
-                'Context attached ({nav}). Configure any OpenAI-compatible API endpoint & key in Settings → AI Providers.',
-                { nav: navLabel },
+                '已关联当前页面上下文 ({nav}) 与目标节点 ({node})。AI 给出的 bash 命令可经服务端风险分级与人工确认后直接执行。',
+                'Context attached ({nav}) / node ({node}). Proposed bash commands can be executed after risk check and confirmation.',
+                { nav: navLabel, node: activeNode },
               )}
             </Card>
           )}
@@ -196,12 +287,63 @@ export function AiDrawer({
               className={`p-3 rounded-xl text-[12px] whitespace-pre-wrap break-words ${
                 m.role === 'user'
                   ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] ml-6'
-                  : 'panel-surface mr-2 mono text-[11px]'
+                  : 'panel-surface mr-2 text-[11px] space-y-2'
               }`}
             >
-              {m.content || (aiStreaming && idx === aiMsgs.length - 1 ? '...' : '')}
+              {m.role === 'user'
+                ? m.content
+                : !m.content && aiStreaming && idx === aiMsgs.length - 1
+                  ? '...'
+                  : parseMessageParts(m.content).map((pt, pIdx) =>
+                      pt.kind === 'text' ? (
+                        <div key={pIdx} className="whitespace-pre-wrap leading-relaxed">{pt.content}</div>
+                      ) : (
+                        <div key={pIdx} className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden">
+                          <pre className="p-2 mono text-[11px] overflow-x-auto whitespace-pre-wrap break-all">{pt.content}</pre>
+                          <div className="px-2 py-1 border-t border-[var(--border)] bg-[var(--surface-2)] flex items-center justify-end gap-1.5">
+                            <Button size="sm" variant="outline" onPress={() => copyText(pt.content)}>
+                              <Copy className="w-3 h-3 mr-1" />
+                              {t('复制', 'Copy')}
+                            </Button>
+                            {!isViewer && (
+                              <Button size="sm" variant="primary" onPress={() => prepareRun(pt.content)}>
+                                <Play className="w-3 h-3 mr-1" />
+                                {t(`在 ${activeNode} 执行`, `Run on ${activeNode}`)}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ),
+                    )}
             </div>
           ))}
+
+          {lastExec && (
+            <Card className="border border-[var(--border)] bg-[var(--surface-2)] rounded-xl p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] mono">
+                <Chip size="sm" color={lastExec.exitCode === 0 ? 'success' : 'danger'} variant="soft">
+                  exit {lastExec.exitCode} · {lastExec.durationMs}ms
+                </Chip>
+                <span className="text-[var(--text-muted)] truncate">{lastExec.nodeId}</span>
+              </div>
+              <pre className="mono text-[10px] max-h-40 overflow-auto whitespace-pre-wrap break-all p-2 rounded bg-[var(--bg-elevated)] border border-[var(--border)]">
+                {lastExec.output || t('(无输出)', '(no output)')}
+              </pre>
+              <Button
+                size="sm"
+                variant="outline"
+                fullWidth
+                onPress={() => {
+                  sendAI(
+                    `我已在节点 ${lastExec.nodeId} 执行了命令：\n\`\`\`bash\n${lastExec.cmd}\n\`\`\`\n退出码: ${lastExec.exitCode}\n输出:\n\`\`\`\n${lastExec.output.slice(-4000)}\n\`\`\`\n请基于以上结果继续分析下一步。`,
+                  )
+                }}
+              >
+                <Sparkles className="w-3 h-3 mr-1" />
+                {t('将输出发回 AI 继续分析', 'Continue analysis with output')}
+              </Button>
+            </Card>
+          )}
         </div>
         <form
           className="p-3 border-t border-[var(--border)] flex gap-2"
@@ -234,6 +376,73 @@ export function AiDrawer({
           )}
         </form>
       </aside>
+
+      {pendingCmd && (
+        <Modal title={t('确认执行 AI 建议命令', 'Confirm AI Command Execution')} onClose={() => setPendingCmd(null)} widthClass="max-w-lg">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              <span>{t('目标节点：', 'Target Node:')} <strong className="mono">{pendingCmd.nodeId}</strong></span>
+              <Chip
+                size="sm"
+                variant="soft"
+                color={
+                  pendingCmd.risk.level === 'dangerous'
+                    ? 'danger'
+                    : pendingCmd.risk.level === 'modifying'
+                      ? 'warning'
+                      : 'success'
+                }
+              >
+                {pendingCmd.risk.level === 'dangerous'
+                  ? t('高危', 'DANGEROUS')
+                  : pendingCmd.risk.level === 'modifying'
+                    ? t('修改系统', 'MODIFYING')
+                    : t('只读', 'READ-ONLY')}
+              </Chip>
+            </div>
+            {(pendingCmd.risk.reasons || []).length > 0 && (
+              <div className="text-[11px] text-[var(--text-muted)]">
+                {t('风险提示：', 'Risk reasons: ')}{pendingCmd.risk.reasons.join('；')}
+              </div>
+            )}
+            <pre className="mono text-[11px] p-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] whitespace-pre-wrap break-all max-h-48 overflow-auto">
+              {pendingCmd.cmd}
+            </pre>
+            {isDangerousBlocked && (
+              <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-2.5 text-[11px] text-red-600 dark:text-red-300">
+                {t(
+                  '高危命令默认禁止执行。如确需执行，请先在「设置 → AI」开启「允许 AI 执行高危命令」。',
+                  'Dangerous commands are blocked by default. Enable "Allow dangerous AI commands" in Settings → AI first.',
+                )}
+              </div>
+            )}
+            {needsNodeConfirm && (
+              <div>
+                <div className="text-[11px] text-red-500 mb-1">
+                  {t('请输入目标节点 ID 或名称（例如 local）以二次确认：', 'Type target node ID or name to confirm:')}
+                </div>
+                <Input
+                  className="mono h-8 w-full"
+                  placeholder={pendingCmd.nodeId}
+                  value={confirmNodeInput}
+                  onChange={(e) => setConfirmNodeInput(e.target.value)}
+                />
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onPress={() => setPendingCmd(null)}>{t('取消', 'Cancel')}</Button>
+              <Button
+                size="sm"
+                variant={pendingCmd.risk.level === 'dangerous' ? 'danger' : 'primary'}
+                isDisabled={executing || isDangerousBlocked || (needsNodeConfirm && !confirmNodeInput.trim())}
+                onPress={executePending}
+              >
+                {executing ? t('执行中...', 'Running...') : t('确认执行', 'Confirm & Run')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

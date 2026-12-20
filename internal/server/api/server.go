@@ -38,6 +38,7 @@ import (
 	"panel/internal/server/acme"
 	"panel/internal/server/ai"
 	"panel/internal/server/alerts"
+	"panel/internal/server/appstore"
 	"panel/internal/server/catalog"
 	"panel/internal/server/cve"
 	"panel/internal/server/ddns"
@@ -70,8 +71,10 @@ type Server struct {
 	hub       *nodehub.Hub
 	cat       *catalog.Service
 	cveSvc    *cve.Service
-	aiSvc     *ai.Service
-	notifySvc *notify.Service
+	aiSvc       *ai.Service
+	aiLimiter   *ai.AlertRateLimiter
+	appStoreSvc *appstore.Service
+	notifySvc   *notify.Service
 	taskMgr   *tasks.Manager
 	acmeSvc   *acme.Service
 	alertSvc  *alerts.Engine
@@ -138,8 +141,10 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 		hub:       nodehub.NewHub(st),
 		cat:       catalog.NewService(st),
 		cveSvc:    cve.NewService(st),
-		aiSvc:     ai.NewService(st),
-		notifySvc: notify.NewService(st),
+		aiSvc:       ai.NewService(st),
+		aiLimiter:   ai.NewAlertRateLimiter(12, 30*time.Minute),
+		appStoreSvc: appstore.NewService(st),
+		notifySvc:   notify.NewService(st),
 		taskMgr:   tasks.NewManager(st),
 		acmeSvc:   acme.NewService(st),
 		dlTickets: make(map[string]time.Time),
@@ -495,6 +500,8 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.monSvc.Start()
 	s.ddnsSvc.Start()
 	s.tm.StartIperf3PublicNodeScheduler()
+	s.appStoreSvc.StartPeriodicRefresh()
+	s.st.OnAlertRecorded = s.onAlertRecordedAnalyze
 	s.initTGBot()
 	s.acmeSvc.StartAutoRenew(func(certID string) {
 		s.onCertReplaced(certID, "auto_renew")
@@ -581,6 +588,9 @@ func (s *Server) Close() {
 		}
 		if s.tgBot != nil {
 			s.tgBot.Stop()
+		}
+		if s.appStoreSvc != nil {
+			s.appStoreSvc.Stop()
 		}
 		s.fwMu.Lock()
 		if s.fwTimer != nil {
@@ -773,11 +783,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("POST /api/v1/docker/stacks", s.handleSaveStack)
 	reg("POST /api/v1/docker/stacks/{name}/{action}", s.handleStackAction)
 	reg("DELETE /api/v1/docker/stacks/{id}", s.handleDeleteStack)
-	reg("GET /api/v1/apps/templates", s.handleListAppTemplates)
-	reg("POST /api/v1/apps/templates", s.handleSaveAppTemplate)
-	reg("POST /api/v1/apps/templates/sync", s.handleSyncAppTemplates)
-	reg("DELETE /api/v1/apps/templates/{id}", s.handleDeleteAppTemplate)
-	reg("POST /api/v1/apps/install", s.handleInstallApp)
+	s.registerAppStoreRoutes(reg)
 
 	// Websites, Certs & DNS
 	reg("GET /api/v1/websites", s.handleListWebsites)
@@ -1126,6 +1132,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("DELETE /api/v1/ai/providers/{id}", s.handleDeleteAIProvider)
 	reg("POST /api/v1/ai/providers/models", s.handleFetchAIModels)
 	reg("POST /api/v1/ai/chat/stream", s.handleAIChatStream)
+	s.registerAIOpsRoutes(reg)
 
 	reg("GET /api/v1/notifications/channels", s.handleListNotifyChannels)
 	reg("POST /api/v1/notifications/channels", s.handleSaveNotifyChannel)
@@ -1287,8 +1294,7 @@ func isNodeProxyBypass(path string) bool {
 		"/api/v1/dns",
 		"/api/v1/storages",
 		"/api/v1/backups",
-		"/api/v1/apps/templates",
-		"/api/v1/apps/install",
+		"/api/v1/apps",
 		"/api/v1/ssh/keys",
 		"/api/v1/ssh/hosts",
 		"/api/v1/files/transfer-node",

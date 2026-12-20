@@ -11,6 +11,7 @@ import {
   HeroCheckbox,
   HeroProgress,
   HeroSelect,
+  HeroSwitch,
   HeroTabs,
   Modal,
   PageShell,
@@ -142,6 +143,10 @@ export function SettingsView({
     build_time: string
     os: string
     arch: string
+    mode?: 'server' | 'agent'
+    is_agent?: boolean
+    service_name?: string
+    in_container?: boolean
     update_repo: string
     update_url: string
     latest_version?: string
@@ -201,6 +206,10 @@ export function SettingsView({
           build_time: string
           os: string
           arch: string
+          mode?: 'server' | 'agent'
+          is_agent?: boolean
+          service_name?: string
+          in_container?: boolean
           update_repo: string
           update_url: string
           latest_version?: string
@@ -315,11 +324,12 @@ export function SettingsView({
       }
       const needRestartLine = !updRestartLoggedRef.current
       updRestartLoggedRef.current = true
+      const targetLabel = sysVer?.is_agent ? 'panel-agent' : 'panel-server'
       setUpdStatus((prev) => ({
         ...prev,
         status: 'restarting',
         progress: Math.max(prev.progress, 78),
-        stage: t('正在等待 panel-server 重启恢复...', 'Waiting for panel-server to restart...'),
+        stage: t('正在等待 {target} 重启恢复...', 'Waiting for {target} to restart...', { target: targetLabel }),
         log: needRestartLine
           ? `${prev.log}${prev.log.endsWith('\n') || !prev.log ? '' : '\n'}[Panel] waiting for server to come back online...\n`
           : prev.log,
@@ -424,13 +434,14 @@ export function SettingsView({
             // ignore storage errors
           }
         }
+        const targetLabel = sysVer?.is_agent ? 'panel-agent' : 'panel-server'
         setUpdStatus((prev) => ({
           ...prev,
           id: updId,
           status: 'running',
           progress: 65,
           stage: t('上传完成，正在校验并重启服务...', 'Uploaded; verifying and restarting...'),
-          log: `${prev.log}[Panel] Upload complete. Verifying binary & restarting panel-server...\n`,
+          log: `${prev.log}[Panel] Upload complete. Verifying binary & restarting ${targetLabel}...\n`,
         }))
         toast(body?.data?.message || t('离线更新已写入并重启', 'Offline binary uploaded; restarting'))
         startUpdatePolling()
@@ -840,6 +851,42 @@ export function SettingsView({
             >
               {t('保存安全策略', 'Save Security Policy')}
             </Button>
+
+            <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
+              <Label className="block text-[11px] text-[var(--text-muted)]">{t('数据保留策略与资产到期提醒', 'Data Retention & Asset Expiry')}</Label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <Label className="block text-[10px] text-[var(--text-subtle)] mb-1">{t('指标保留(天)', 'Metrics (days)')}</Label>
+                  <Input type="number" min={1} max={3650} className="mono h-8 w-full" value={settings.metrics_retention_days || '7'} onChange={(e) => setSettings({ ...settings, metrics_retention_days: e.target.value })} />
+                </div>
+                <div>
+                  <Label className="block text-[10px] text-[var(--text-subtle)] mb-1">{t('审计保留(天)', 'Audits (days)')}</Label>
+                  <Input type="number" min={1} max={3650} className="mono h-8 w-full" value={settings.audit_retention_days || '90'} onChange={(e) => setSettings({ ...settings, audit_retention_days: e.target.value })} />
+                </div>
+                <div>
+                  <Label className="block text-[10px] text-[var(--text-subtle)] mb-1">{t('拨测历史(天)', 'Monitors (days)')}</Label>
+                  <Input type="number" min={1} max={3650} className="mono h-8 w-full" value={settings.monitor_retention_days || '30'} onChange={(e) => setSettings({ ...settings, monitor_retention_days: e.target.value })} />
+                </div>
+                <div>
+                  <Label className="block text-[10px] text-[var(--text-subtle)] mb-1">{t('节点到期提醒(天)', 'Expiry Warn (d)')}</Label>
+                  <Input type="number" min={1} max={365} className="mono h-8 w-full" value={settings.alert_node_expire_days || '7'} onChange={(e) => setSettings({ ...settings, alert_node_expire_days: e.target.value })} />
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() =>
+                  saveSettings({
+                    metrics_retention_days: settings.metrics_retention_days || '7',
+                    audit_retention_days: settings.audit_retention_days || '90',
+                    monitor_retention_days: settings.monitor_retention_days || '30',
+                    alert_node_expire_days: settings.alert_node_expire_days || '7',
+                  })
+                }
+              >
+                {t('保存保留策略', 'Save Retention Policy')}
+              </Button>
+            </div>
 
             <div className="border-t border-[var(--border)] pt-3 space-y-2">
               <Label className="block text-[11px] text-[var(--text-muted)]">{t('修改当前管理员密码', 'Change Admin Password')}</Label>
@@ -1276,6 +1323,30 @@ export function SettingsView({
             >
               {t('保存并设为默认 AI', 'Save Default Provider')}
             </Button>
+
+            <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
+              <div className="text-[11px] font-medium text-[var(--text-muted)]">{t('AI 自动化与安全策略', 'AI Automation & Safety')}</div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-[12px]">
+                  <div>{t('告警触发后自动 AI 根因分析', 'Auto-analyze alerts with AI')}</div>
+                  <div className="text-[11px] text-[var(--text-subtle)]">{t('异步分析并追加推送，内置去重与每小时 12 次限流', 'Async with dedupe & 12/hr rate limit')}</div>
+                </div>
+                <HeroSwitch
+                  checked={settings.ai_alert_analysis === 'true'}
+                  onChange={(v) => saveSettings({ ai_alert_analysis: v ? 'true' : 'false' })}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-[12px]">
+                  <div>{t('允许 AI 助手执行高危命令', 'Allow dangerous AI commands')}</div>
+                  <div className="text-[11px] text-[var(--text-subtle)]">{t('默认关闭；开启后仍需输入目标节点名二次确认并记录审计', 'Off by default; still requires node-name confirmation')}</div>
+                </div>
+                <HeroSwitch
+                  checked={settings.ai_allow_dangerous_exec === 'true'}
+                  onChange={(v) => saveSettings({ ai_allow_dangerous_exec: v ? 'true' : 'false' })}
+                />
+              </div>
+            </div>
           </ViewportCard>
 
           <ViewportCard
@@ -1328,9 +1399,21 @@ export function SettingsView({
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-1">
                 <div className="font-semibold text-[13px]">{t('Panel 运行版本与在线升级', 'Panel Version & Upgrade')}</div>
-                <div className="mono text-[11px] text-[var(--text-muted)]">
-                  {t('当前:', 'Current:')} {sysVer?.version || 'v1.0.0'} ({sysVer?.os || 'linux'}/{sysVer?.arch || 'amd64'})
-                  {sysVer?.build_time && ` · ${sysVer.build_time}`}
+                <div className="mono text-[11px] text-[var(--text-muted)] flex flex-wrap items-center gap-1.5">
+                  <span>
+                    {t('当前:', 'Current:')} {sysVer?.version || 'v1.0.0'} ({sysVer?.os || 'linux'}/{sysVer?.arch || 'amd64'})
+                    {sysVer?.build_time && ` · ${sysVer.build_time}`}
+                  </span>
+                  {sysVer?.is_agent && (
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[10px] border border-[var(--border)]">
+                      Agent · {sysVer.service_name || 'panel-agent'}
+                    </span>
+                  )}
+                  {sysVer?.in_container && (
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[10px] border border-[var(--border)]">
+                      Docker
+                    </span>
+                  )}
                 </div>
                 {sysVer?.latest_version && (
                   <div className="mono text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
@@ -1375,11 +1458,21 @@ export function SettingsView({
               <Input className="mono h-8 w-full" placeholder={t('或自定义二进制 / .gz 直链 URL (可选)', 'Custom binary / .gz URL (optional)')} value={updURL} onChange={(e) => setUpdURL(e.target.value)} />
             </div>
 
+            {sysVer?.in_container && (
+              <div className="panel-surface rounded-lg px-3 py-2 text-[11px] text-[var(--text-muted)] border border-[var(--border)]">
+                {t(
+                  '当前运行在容器（非 systemd）环境中，请通过拉取或重建 Docker 镜像更新：',
+                  'Running inside a container (non-systemd). Update by pulling or rebuilding the Docker image: ',
+                )}{' '}
+                <code className="mono text-[var(--text)]">docker compose pull && docker compose up -d</code>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 variant="primary"
-                isDisabled={isUpdating}
+                isDisabled={isUpdating || !!sysVer?.in_container}
                 onPress={async () => {
                   try {
                     const res = await api<{ id?: string; message: string }>('/api/v1/system/update', {
@@ -1416,7 +1509,7 @@ export function SettingsView({
               <Button
                 size="sm"
                 variant="outline"
-                isDisabled={isUpdating}
+                isDisabled={isUpdating || !!sysVer?.in_container}
                 onPress={() => updateUploadRef.current?.click()}
               >
                 {t('上传二进制离线更新', 'Upload Offline Binary')}

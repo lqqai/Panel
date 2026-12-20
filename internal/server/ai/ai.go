@@ -212,9 +212,13 @@ func (s *Service) StreamChatContext(ctx context.Context, w http.ResponseWriter, 
 		sysPrompt += "\n当前模块场景: " + scene
 	}
 	if contextText != "" {
-		sysPrompt += "\n当前实时上下文:\n" + contextText
+		sysPrompt += "\n当前实时上下文:\n" + RedactSecrets(contextText)
 	}
-	fullMsgs := append([]Message{{Role: "system", Content: sysPrompt}}, messages...)
+	redactedMsgs := make([]Message, 0, len(messages))
+	for _, m := range messages {
+		redactedMsgs = append(redactedMsgs, Message{Role: m.Role, Content: RedactSecrets(m.Content)})
+	}
+	fullMsgs := append([]Message{{Role: "system", Content: sysPrompt}}, redactedMsgs...)
 	payload, _ := json.Marshal(map[string]any{
 		"model":    model,
 		"messages": fullMsgs,

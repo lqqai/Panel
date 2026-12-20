@@ -4,6 +4,7 @@ import { api, fmtTime, getActiveNodeId, getCached } from '../lib/api'
 import { useActiveNodeId } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
+import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import {
   AutoScrollPre,
   ConfirmDialog,
@@ -682,6 +683,15 @@ export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
                 <pre className="mono text-[10px] bg-[var(--bg)] border border-[var(--border)] rounded p-2 max-h-36 overflow-auto whitespace-pre-wrap">
                   {r.output_log || '(no output)'}
                 </pre>
+                {!isViewer && r.output_log && (
+                  <div className="flex justify-end">
+                    <AiAnalyzeButton
+                      scene="crons"
+                      prompt={`请诊断计划任务「${runsModal.title}」执行结果（状态: ${r.status}, exit ${r.exit_code}）的原因与修复建议。`}
+                      context={r.output_log}
+                    />
+                  </div>
+                )}
               </div>
             ))}
           </div>

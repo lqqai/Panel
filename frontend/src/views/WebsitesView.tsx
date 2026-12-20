@@ -4,6 +4,7 @@ import { Globe } from 'lucide-react'
 import { api, fmtTime, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
+import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import { EditableSiteOptions, SiteEditModal } from '../components/websites/SiteEditModal'
 import { DNS_PROVIDER_OPTIONS, getDNSCredentialTemplate } from '../components/websites/dnsTemplates'
 import { SiteDdnsModal, SiteDdnsTab } from '../components/websites/SiteDdnsSection'
@@ -800,6 +801,15 @@ export function WebsitesView({
           <pre className="term-log-box flex-1 min-h-[280px] p-3 overflow-auto text-[11px] whitespace-pre-wrap">
             {logText || t('点击「查询日志」拉取当前站点运行日志', 'Click Load Logs to fetch site logs')}
           </pre>
+          {!isViewer && logText && (
+            <div className="flex justify-end pt-2">
+              <AiAnalyzeButton
+                scene="websites"
+                prompt={t('请分析以下网站访问/错误日志中的异常状态码、502/超时或攻击特征：', 'Analyze anomalies, 502/timeout errors, or attack patterns in this website log:')}
+                context={logText}
+              />
+            </div>
+          )}
         </ViewportCard>
       )}
 

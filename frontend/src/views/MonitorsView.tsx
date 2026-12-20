@@ -59,6 +59,7 @@ interface AlertEvent {
   level: string
   title: string
   message: string
+  ai_analysis?: string
   created_at: number
 }
 
@@ -571,14 +572,41 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                 )}
                 {events.map((ev) => (
                   <tr key={ev.id}>
-                    <td className="mono text-[var(--text-muted)] whitespace-nowrap">{fmtTime(ev.created_at)}</td>
-                    <td className="mono">{ev.node_id}</td>
-                    <td className="mono">{ev.category}</td>
-                    <td className="mono">
+                    <td className="mono text-[var(--text-muted)] whitespace-nowrap align-top">{fmtTime(ev.created_at)}</td>
+                    <td className="mono align-top">{ev.node_id}</td>
+                    <td className="mono align-top">{ev.category}</td>
+                    <td className="mono align-top">
                       <StatusDot ok={ev.level === 'recovery'} warn={ev.level !== 'recovery'} /> {ev.level}
                     </td>
-                    <td className="font-medium">{ev.title}</td>
-                    <td className="text-[11px] text-[var(--text-muted)]">{ev.message}</td>
+                    <td className="font-medium align-top">{ev.title}</td>
+                    <td className="text-[11px] text-[var(--text-muted)] align-top space-y-1.5">
+                      <div>{ev.message}</div>
+                      {ev.ai_analysis && (
+                        <details className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2">
+                          <summary className="cursor-pointer font-medium text-[var(--text)]">
+                            {t('AI 根因分析', 'AI Root-Cause Analysis')}
+                          </summary>
+                          <div className="mt-1.5 whitespace-pre-wrap break-words text-[11px] leading-relaxed">{ev.ai_analysis}</div>
+                        </details>
+                      )}
+                      {!isViewer && ev.level !== 'recovery' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={async () => {
+                            try {
+                              await api(`/api/v1/monitors/events/${ev.id}/analyze`, { method: 'POST', nodeId: 'local' })
+                              toast(t('AI 分析完成', 'AI analysis completed'))
+                              load()
+                            } catch {
+                              // handled
+                            }
+                          }}
+                        >
+                          {ev.ai_analysis ? t('重新 AI 分析', 'Re-analyze') : t('AI 分析', 'AI Analyze')}
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -317,6 +317,21 @@ export function Shell({
     }
   }, [aiExternalPrompt])
 
+  useEffect(() => {
+    const onAiAnalyze = (ev: Event) => {
+      if (isViewer) return
+      const detail = (ev as CustomEvent<{ prompt?: string }>).detail
+      if (!detail?.prompt) return
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setTasksOpen(false)
+      }
+      setAiOpen(true)
+      onTriggerAI?.(detail.prompt)
+    }
+    window.addEventListener('panel:ai-analyze', onAiAnalyze)
+    return () => window.removeEventListener('panel:ai-analyze', onAiAnalyze)
+  }, [isViewer, onTriggerAI])
+
   const openRename = (target?: string | NodeSummary) => {
     const found =
       target && typeof target === 'object'

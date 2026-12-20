@@ -73,13 +73,14 @@ type AlertRule struct {
 }
 
 type AlertEvent struct {
-	ID        int64  `json:"id"`
-	NodeID    string `json:"node_id"`
-	Category  string `json:"category"`
-	Level     string `json:"level"`
-	Title     string `json:"title"`
-	Message   string `json:"message"`
-	CreatedAt int64  `json:"created_at"`
+	ID         int64  `json:"id"`
+	NodeID     string `json:"node_id"`
+	Category   string `json:"category"`
+	Level      string `json:"level"`
+	Title      string `json:"title"`
+	Message    string `json:"message"`
+	AIAnalysis string `json:"ai_analysis"`
+	CreatedAt  int64  `json:"created_at"`
 }
 
 type Service struct {
@@ -598,7 +599,7 @@ func (s *Service) ListAlertEvents(limit int) ([]AlertEvent, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
-	rows, err := s.st.DB.Query(`SELECT id, node_id, category, level, title, message, created_at FROM alert_events ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := s.st.DB.Query(`SELECT id, node_id, category, level, title, message, COALESCE(ai_analysis,''), created_at FROM alert_events ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +607,7 @@ func (s *Service) ListAlertEvents(limit int) ([]AlertEvent, error) {
 	out := make([]AlertEvent, 0)
 	for rows.Next() {
 		var ev AlertEvent
-		if rows.Scan(&ev.ID, &ev.NodeID, &ev.Category, &ev.Level, &ev.Title, &ev.Message, &ev.CreatedAt) == nil {
+		if rows.Scan(&ev.ID, &ev.NodeID, &ev.Category, &ev.Level, &ev.Title, &ev.Message, &ev.AIAnalysis, &ev.CreatedAt) == nil {
 			out = append(out, ev)
 		}
 	}

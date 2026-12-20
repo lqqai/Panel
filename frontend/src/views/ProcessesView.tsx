@@ -4,6 +4,7 @@ import { api, copyText, fmtBytes, getCached } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
+import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import {
   AutoScrollPre,
   ConfirmDialog,
@@ -596,6 +597,15 @@ export function ProcessesView({ toast, role = 'admin' }: { toast: (m: string, er
               bodyClassName="p-3 flex flex-col"
             >
               <AutoScrollPre text={jLogs || t('(无日志输出，点击右上角查询)', '(No log output, click Query)')} className="flex-1 min-h-[320px] max-h-none" />
+              {!isViewer && jLogs && (
+                <div className="flex justify-end pt-2">
+                  <AiAnalyzeButton
+                    scene="journal"
+                    prompt={t('请分析以下 systemd journal 日志中的异常、报错及排查命令：', 'Analyze anomalies and suggest fix commands for this systemd journal output:')}
+                    context={jLogs}
+                  />
+                </div>
+              )}
             </ViewportCard>
           )}
 

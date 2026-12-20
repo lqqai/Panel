@@ -13,6 +13,7 @@ import (
 	"io"
 	"log"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -38,11 +40,138 @@ import (
 	"panel/internal/version"
 )
 
+func defaultAgentDataDir() string {
+	if d := strings.TrimSpace(os.Getenv("PANEL_DATA_DIR")); d != "" {
+		return d
+	}
+	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+		return "/opt/panel/agent-data"
+	}
+	return "./agent-data"
+}
+
+func runAgentRescueCLI(args []string) bool {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return false
+	}
+	cmd := args[0]
+	rest := args[1:]
+	if cmd == "version" {
+		fmt.Printf("panel-agent %s (%s/%s) built %s\n", version.Version, runtime.GOOS, runtime.GOARCH, version.BuildTime)
+		return true
+	}
+	switch cmd {
+	case "info", "reset-password", "reset-2fa", "reset-whitelist", "reset-blacklist", "unban", "reset-entrance", "reset-https":
+	default:
+		return false
+	}
+	dataDir := defaultAgentDataDir()
+	v, err := vault.LoadOrInit(dataDir)
+	if err != nil {
+		log.Fatalf("agent vault init: %v", err)
+	}
+	st, err := store.Open(dataDir, v)
+	if err != nil {
+		log.Fatalf("agent store init: %v", err)
+	}
+	defer st.Close()
+
+	switch cmd {
+	case "info":
+		fmt.Printf("Panel Agent    : %s (%s)\n", version.Version, version.BuildTime)
+		fmt.Printf("Agent DataDir  : %s\n", st.DataDir)
+		fmt.Printf("Web Port       : %s\n", st.GetSetting("web_port"))
+		if ent := strings.Trim(strings.TrimSpace(st.GetSetting("entrance_code")), "/"); ent != "" {
+			fmt.Printf("Entrance       : /%s (or /entrance/%s)\n", ent, ent)
+		} else {
+			fmt.Printf("Entrance       : (disabled)\n")
+		}
+		fmt.Printf("Local Auth Ovr : %s\n", st.GetSetting("local_auth_override"))
+		fmt.Printf("Network Region : %s\n", st.GetSetting("network_region"))
+		fmt.Printf("IP Whitelist   : %s\n", st.GetSetting("ip_whitelist"))
+	case "reset-password":
+		newPass := ""
+		if len(rest) > 0 {
+			newPass = rest[0]
+		} else {
+			newPass = vault.RandomHex(6)
+		}
+		_, err := st.DB.Exec(`UPDATE users SET password_hash=?, failed_attempts=0, locked_until=0, updated_at=? WHERE username='admin'`,
+			store.HashPassword(newPass), time.Now().Unix())
+		if err != nil {
+			log.Fatalf("reset-password failed: %v", err)
+		}
+		_ = st.SetSetting("local_auth_override", "true", false)
+		_, _ = st.DB.Exec(`DELETE FROM ip_blacklist`)
+		_, _ = st.DB.Exec(`DELETE FROM sessions`)
+		_ = os.Remove(filepath.Join(st.DataDir, "init_admin.txt"))
+		fmt.Printf("[PANEL-AGENT] admin password reset to: %s (local_auth_override enabled)\n", newPass)
+	case "reset-2fa":
+		_, _ = st.DB.Exec(`UPDATE users SET totp_enabled=0, totp_secret_enc='' WHERE username='admin'`)
+		fmt.Println("[PANEL-AGENT] 2FA (TOTP) disabled for admin")
+	case "reset-whitelist":
+		_ = st.SetSetting("ip_whitelist", "[]", false)
+		fmt.Println("[PANEL-AGENT] IP whitelist cleared")
+	case "reset-blacklist", "unban":
+		if len(rest) > 0 && strings.TrimSpace(rest[0]) != "" {
+			ip := strings.TrimSpace(rest[0])
+			_, _ = st.DB.Exec(`DELETE FROM ip_blacklist WHERE ip=?`, ip)
+			fmt.Printf("[PANEL-AGENT] IP %s removed from blacklist\n", ip)
+		} else {
+			_, _ = st.DB.Exec(`DELETE FROM ip_blacklist`)
+			_, _ = st.DB.Exec(`UPDATE users SET failed_attempts=0, locked_until=0`)
+			fmt.Println("[PANEL-AGENT] All IP blacklist entries cleared")
+		}
+	case "reset-entrance":
+		if len(rest) > 0 && strings.Trim(strings.TrimSpace(rest[0]), "/") != "" {
+			code := strings.Trim(strings.TrimSpace(rest[0]), "/")
+			_ = st.SetSetting("entrance_code", code, false)
+			_ = st.SetSetting("local_auth_override", "true", false)
+			fmt.Printf("[PANEL-AGENT] Secret entrance set to: /%s (local_auth_override enabled)\n", code)
+		} else {
+			_ = st.SetSetting("entrance_code", "", false)
+			_ = st.SetSetting("local_auth_override", "true", false)
+			fmt.Println("[PANEL-AGENT] Secret entrance cleared (local_auth_override enabled)")
+		}
+	case "reset-https":
+		_ = st.SetSetting("panel_https_cert_id", "", false)
+		_ = st.SetSetting("panel_https", "false", false)
+		_ = os.Remove(filepath.Join(st.DataDir, "panel-tls.crt"))
+		_ = os.Remove(filepath.Join(st.DataDir, "panel-tls.key"))
+		_ = os.Remove(filepath.Join(st.DataDir, "panel-acme.crt"))
+		_ = os.Remove(filepath.Join(st.DataDir, "panel-acme.key"))
+		fmt.Println("[PANEL-AGENT] Custom HTTPS certificate cleared and self-signed TLS files reset")
+	}
+	return true
+}
+
+func resolveAgentWebPort(flagVal, storedVal string) string {
+	raw := strings.TrimSpace(flagVal)
+	if raw == "" {
+		raw = strings.TrimSpace(storedVal)
+	}
+	if raw == "" {
+		return "18888"
+	}
+	if raw == "0" || strings.EqualFold(raw, "off") {
+		return ""
+	}
+	if n, err := strconv.Atoi(raw); err == nil && n >= 1 && n <= 65535 {
+		return strconv.Itoa(n)
+	}
+	return "18888"
+}
+
 func main() {
+	if runAgentRescueCLI(os.Args[1:]) {
+		return
+	}
+
 	masterURL := flag.String("master", os.Getenv("PANEL_MASTER_URL"), "Master WebSocket URL, e.g. wss://198.51.100.10:19999/ws/agent")
 	token := flag.String("token", os.Getenv("PANEL_ENROLL_TOKEN"), "Node enroll token")
 	nodeID := flag.String("node-id", os.Getenv("PANEL_NODE_ID"), "Assigned node ID")
 	dataDir := flag.String("data", "./agent-data", "Agent state dir")
+	webPort := flag.String("web-port", os.Getenv("PANEL_WEB_PORT"), "Standalone Web UI port (default 18888; 0 or off to disable)")
 	tlsSHA256 := flag.String("tls-sha256", os.Getenv("PANEL_TLS_SHA256"), "Pinned master TLS leaf certificate SHA-256 hex")
 	showVersion := flag.Bool("version", false, "Print agent version and exit")
 	flag.Parse()
@@ -78,8 +207,11 @@ func main() {
 	localMux.Handle("/", agentSrv.AgentLocalRouter())
 	localMux.HandleFunc("/api/v1/agent/config-sync", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			NetworkRegion string `json:"network_region"`
-			OutboundProxy string `json:"outbound_proxy"`
+			NetworkRegion     string  `json:"network_region"`
+			OutboundProxy     string  `json:"outbound_proxy"`
+			AdminPasswordHash string  `json:"admin_password_hash"`
+			EntranceCode      *string `json:"entrance_code"`
+			PublicIP          string  `json:"public_ip"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, 400, 40001, nil, err.Error())
@@ -89,6 +221,19 @@ func main() {
 			_ = st.SetSetting("network_region", req.NetworkRegion, false)
 		}
 		_ = st.SetSetting("outbound_proxy", req.OutboundProxy, req.OutboundProxy != "")
+		if pubIP := strings.TrimSpace(req.PublicIP); pubIP != "" && pubIP != "127.0.0.1" {
+			_, _ = st.DB.Exec(`UPDATE nodes SET public_ip=? WHERE is_local=1`, pubIP)
+		}
+		if st.GetSetting("local_auth_override") != "true" {
+			if h := strings.TrimSpace(req.AdminPasswordHash); h != "" &&
+				(strings.HasPrefix(h, "$argon2id$") || strings.HasPrefix(h, "$2a$") || strings.HasPrefix(h, "$2b$")) {
+				_, _ = st.DB.Exec(`UPDATE users SET password_hash=?, failed_attempts=0, locked_until=0, updated_at=? WHERE username='admin'`, h, time.Now().Unix())
+				_ = os.Remove(filepath.Join(*dataDir, "init_admin.txt"))
+			}
+			if req.EntranceCode != nil {
+				_ = st.SetSetting("entrance_code", strings.Trim(strings.TrimSpace(*req.EntranceCode), "/"), false)
+			}
+		}
 		writeJSON(w, 200, 0, nil, "ok")
 	})
 
@@ -247,6 +392,105 @@ func main() {
 		}()
 	})
 
+	// Start standalone Panel Web UI (default :18888; gracefully skipped if already occupied)
+	effectiveWebPort := resolveAgentWebPort(*webPort, st.GetSetting("web_port"))
+	activeWebPort := ""
+	var webSrv *http.Server
+	if effectiveWebPort != "" {
+		_ = st.SetSetting("web_port", effectiveWebPort, false)
+		webAddr := ":" + effectiveWebPort
+		webLn, lerr := net.Listen("tcp", webAddr)
+		if lerr != nil {
+			log.Printf("[agent] standalone Web UI port :%s unavailable (%v); continuing in agent-only mode", effectiveWebPort, lerr)
+		} else {
+			activeWebPort = effectiveWebPort
+			isLocalDev := runtime.GOOS != "linux" || os.Getenv("PANEL_ALLOW_HTTP") == "1" || os.Getenv("PANEL_DEV") == "1"
+			useHTTPS := !isLocalDev || st.GetSetting("panel_https") == "true"
+			var tlsSelfSigned bool
+			if useHTTPS {
+				if certID := strings.TrimSpace(st.GetSetting("panel_https_cert_id")); certID != "" {
+					if cerr := api.SyncPanelCertFromDB(st, certID); cerr != nil {
+						log.Printf("[agent] failed to sync configured HTTPS certificate (%s): %v", certID, cerr)
+					}
+				}
+				var localPubIP string
+				_ = st.DB.QueryRow(`SELECT public_ip FROM nodes WHERE is_local=1 LIMIT 1`).Scan(&localPubIP)
+				var extraIPs []string
+				if ip := strings.TrimSpace(localPubIP); ip != "" && ip != "127.0.0.1" {
+					extraIPs = append(extraIPs, ip)
+				}
+				if selfKP, _, _, _, cerr := vault.EnsureSelfSignedCert(*dataDir, extraIPs, nil); cerr != nil {
+					log.Printf("[agent] failed to initialize TLS cert (%v); falling back to HTTP on :%s", cerr, activeWebPort)
+					useHTTPS = false
+				} else {
+					var tlsReady atomic.Bool
+					hrc := vault.NewHotReloadCert(
+						filepath.Join(*dataDir, "panel-acme.crt"),
+						filepath.Join(*dataDir, "panel-acme.key"),
+						selfKP,
+						func(fp string, selfSigned bool) {
+							agentSrv.SetTLSInfo(true, selfSigned, fp)
+							log.Printf("[agent] TLS certificate active (self_signed=%v, sha256=%s)", selfSigned, fp)
+							if tlsReady.Load() {
+								agentSrv.NotifyTLSReplaced(fp, selfSigned)
+							}
+						},
+					)
+					_, initFP, initSelf := hrc.Active()
+					tlsReady.Store(true)
+					tlsSelfSigned = initSelf
+					tlsCfg := &tls.Config{GetCertificate: hrc.GetCertificate, MinVersion: tls.VersionTLS12}
+					agentSrv.SetTLSInfo(true, tlsSelfSigned, initFP)
+					agentSrv.SetTLSReloader(func() (string, bool) {
+						_, fp, self := hrc.ForceReload()
+						return fp, self
+					})
+					agentSrv.SetTLSStatusFunc(hrc.Status)
+					go func() {
+						t := time.NewTicker(60 * time.Second)
+						defer t.Stop()
+						for {
+							select {
+							case <-sigCtx.Done():
+								return
+							case <-t.C:
+								hrc.Active()
+							}
+						}
+					}()
+					webLn = vault.NewTLSOrRedirectListener(webLn, tlsCfg)
+				}
+			}
+			entSuffix := ""
+			if ent := strings.Trim(strings.TrimSpace(st.GetSetting("entrance_code")), "/"); ent != "" {
+				entSuffix = "/" + ent
+			}
+			webSrv = &http.Server{
+				Addr:              webAddr,
+				Handler:           agentSrv.Router(true),
+				ReadHeaderTimeout: 10 * time.Second,
+				IdleTimeout:       60 * time.Second,
+			}
+			go func() {
+				if useHTTPS {
+					log.Printf("[agent] Standalone Panel Web UI (HTTPS) listening on https://0.0.0.0:%s%s (data=%s, self_signed=%v)", activeWebPort, entSuffix, *dataDir, tlsSelfSigned)
+				} else {
+					log.Printf("[agent] Standalone Panel Web UI (HTTP) listening on http://0.0.0.0:%s%s (data=%s)", activeWebPort, entSuffix, *dataDir)
+				}
+				if serr := webSrv.Serve(webLn); serr != nil && serr != http.ErrServerClosed {
+					log.Printf("[agent] standalone Web UI server stopped: %v", serr)
+				}
+			}()
+		}
+	}
+	defer func() {
+		if webSrv != nil {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = webSrv.Shutdown(shutCtx)
+		}
+	}()
+
 	secretFile := filepath.Join(*dataDir, "agent.secret")
 	q := u.Query()
 	q.Set("node_id", *nodeID)
@@ -254,6 +498,9 @@ func main() {
 	q.Set("arch", runtime.GOARCH)
 	q.Set("version", version.Version)
 	q.Set("cap", "rotate")
+	if activeWebPort != "" {
+		q.Set("web_port", activeWebPort)
+	}
 	u.RawQuery = q.Encode()
 
 	dialer := websocket.Dialer{

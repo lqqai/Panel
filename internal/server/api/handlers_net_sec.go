@@ -1341,6 +1341,12 @@ func (s *Server) handleAgentInstallScript(w http.ResponseWriter, r *http.Request
 		return
 	}
 	webPort := s.effectiveWebPort()
+	agentWebPort := strings.TrimSpace(r.URL.Query().Get("web_port"))
+	if agentWebPort != "0" {
+		if n, err := strconv.Atoi(agentWebPort); err != nil || n < 1024 || n > 65535 {
+			agentWebPort = webPort
+		}
+	}
 	apiPort := s.effectiveAPIPort()
 	tlsEn, tlsSelf, tlsFP := s.tlsInfo()
 	httpScheme := "http"
@@ -1388,9 +1394,13 @@ if [ -n "$EXPECTED_SHA" ]; then
 fi
 chmod 0755 /opt/panel/panel-agent.new
 mv -f /opt/panel/panel-agent.new /opt/panel/panel-agent
+if [ ! -e /opt/panel/panel-server ]; then
+  ln -sf /opt/panel/panel-agent /usr/local/bin/panel
+fi
 umask 077
 cat >/etc/panel-agent/env <<'EOF'
 PANEL_ENROLL_TOKEN=%s
+PANEL_WEB_PORT=%s
 EOF
 chmod 0600 /etc/panel-agent/env
 cat >/etc/systemd/system/panel-agent.service <<'EOF'
@@ -1410,8 +1420,17 @@ EOF
 systemctl daemon-reload
 systemctl enable panel-agent
 systemctl restart panel-agent
+if [ "%s" != "0" ]; then
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    ufw allow "%s/tcp" >/dev/null 2>&1 || true
+  elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    firewall-cmd --permanent --add-port="%s/tcp" >/dev/null 2>&1 || true
+    firewall-cmd --reload >/dev/null 2>&1 || true
+  fi
+  echo "[Panel] Standalone Panel Web UI: https://<this-host-ip>:%s (synced with Master admin account & entrance)"
+fi
 echo "[Panel] Agent started for node=%s -> master=%s (%s)"
-`, shaAMD64, shaARM64, curlFlag, tok, httpScheme, formatHostPortURL(host, webPort), url.QueryEscape(nid), tok, wsScheme, formatHostPortURL(host, apiPort), nid, tlsFlag, nid, formatHostPortURL(host, apiPort), wsScheme)
+`, shaAMD64, shaARM64, curlFlag, tok, httpScheme, formatHostPortURL(host, webPort), url.QueryEscape(nid), tok, agentWebPort, wsScheme, formatHostPortURL(host, apiPort), nid, tlsFlag, agentWebPort, agentWebPort, agentWebPort, agentWebPort, nid, formatHostPortURL(host, apiPort), wsScheme)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte(script))
 }
@@ -2412,6 +2431,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		if clean != "" {
 			s.setEntranceCookie(w, r, clean)
 		}
+		if s.isAgentMode {
+			_ = s.st.SetSetting("local_auth_override", "true", false)
+		}
 	}
 	if certID, ok := kv["panel_https_cert_id"]; ok {
 		cleanID := strings.TrimSpace(certID)
@@ -2431,15 +2453,10 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, hasReg := kv["network_region"]
+	_, hasEnt := kv["entrance_code"]
 	pv, hasProxy := kv["outbound_proxy"]
-	if hasReg || (hasProxy && !isMaskedProxyValue(pv)) {
-		if nodes, nerr := s.hub.ListNodes(); nerr == nil {
-			for _, n := range nodes {
-				if !n.IsLocal && n.Status == "online" {
-					go s.syncNodeConfig(n.ID)
-				}
-			}
-		}
+	if hasReg || hasEnt || (hasProxy && !isMaskedProxyValue(pv)) {
+		s.syncAllOnlineNodesConfig()
 	}
 	auth.WriteJSON(w, 200, 0, nil, "ok")
 }
@@ -2470,6 +2487,13 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	_, _ = s.st.DB.Exec(`UPDATE users SET password_hash=?, updated_at=? WHERE id=?`, store.HashPassword(req.NewPassword), time.Now().Unix(), p.UserID)
 	_, _ = s.st.DB.Exec(`DELETE FROM sessions WHERE user_id=? AND id != ?`, p.UserID, p.SessionID)
 	_ = os.Remove(filepath.Join(s.st.DataDir, "init_admin.txt"))
+	if p.Username == "admin" {
+		if s.isAgentMode {
+			_ = s.st.SetSetting("local_auth_override", "true", false)
+		} else {
+			s.syncAllOnlineNodesConfig()
+		}
+	}
 	auth.WriteJSON(w, 200, 0, nil, "ok")
 }
 

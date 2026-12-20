@@ -87,6 +87,9 @@ interface QBStatus {
   username: string
   download_dir: string
   cache_mib: number
+  tuning_profile?: string
+  resolved_profile?: string
+  system_tuned?: boolean
   pid: number
   cpu_pct: number
   mem_bytes: number
@@ -135,6 +138,10 @@ interface ToolsStatus {
   dri_available?: boolean
   host_ip: string
   total_mem_mib: number
+  recommended_cache_mib?: number
+  detected_profile?: string
+  detected_storage?: string
+  detected_link_mbps?: number
   arch: string
 }
 
@@ -267,7 +274,9 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
   const [qbUser, setQbUser] = useState('admin')
   const [qbPass, setQbPass] = useState('')
   const [qbDownloadDir, setQbDownloadDir] = useState('/opt/qbittorrent/downloads')
-  const [qbCacheMiB, setQbCacheMiB] = useState('256')
+  const [qbCacheMiB, setQbCacheMiB] = useState('512')
+  const [qbTuningProfile, setQbTuningProfile] = useState('auto')
+  const [qbApplySysTuning, setQbApplySysTuning] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   // Vertex deploy / restore modal
@@ -291,6 +300,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
   const [stackQBVer, setStackQBVer] = useState('4.3.9')
   const [stackLTVer, setStackLTVer] = useState('v1.2.20')
   const [stackSharedPass, setStackSharedPass] = useState('')
+  const [stackApplySysTuning, setStackApplySysTuning] = useState(true)
 
   // Logs & uninstall modals
   const [logsTarget, setLogsTarget] = useState<'qb' | 'vertex' | string | null>(null)
@@ -386,9 +396,36 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
   }
 
   const defaultCacheForHost = () => {
+    if (status?.recommended_cache_mib && status.recommended_cache_mib > 0) {
+      return String(status.recommended_cache_mib)
+    }
     const total = status?.total_mem_mib || 0
-    return total > 0 && total <= 1024 ? '256' : '512'
+    if (total <= 0) return '512'
+    if (total <= 1024) return '256'
+    if (total <= 2048) return '512'
+    const gib = Math.round(total / 1024)
+    return String(Math.max(256, Math.min(16384, gib * 256)))
   }
+
+  const qbTuningProfileOptions = [
+    {
+      value: 'auto',
+      label: status?.detected_profile
+        ? t(`自动检测 (当前: ${status.detected_profile})`, `Auto detect (${status.detected_profile})`)
+        : t('自动检测 (推荐)', 'Auto detect (Recommended)'),
+    },
+    { value: '1g-hdd', label: '1G · HDD' },
+    { value: '1g-hdd-raid0', label: '1G · HDD RAID0' },
+    { value: '1g-ssd', label: '1G · SSD' },
+    { value: '1g-nvme', label: '1G · NVMe' },
+    { value: '1g-ceph', label: '1G · Ceph' },
+    { value: 'over1g-hdd', label: '>1G / 10G · HDD' },
+    { value: 'over1g-hdd-raid0', label: '>1G / 10G · HDD RAID0' },
+    { value: 'over1g-ssd', label: '>1G / 10G · SSD' },
+    { value: 'over1g-nvme', label: '>1G / 10G · NVMe' },
+    { value: 'over1g-ceph', label: '>1G / 10G · Ceph' },
+    { value: 'legacy', label: t('Legacy 兼容模式', 'Legacy compatible') },
+  ]
 
   const openQBModal = (useInstalled = false) => {
     const qb = status?.qbittorrent
@@ -402,6 +439,8 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
       setQbPass('')
       setQbDownloadDir(qb.download_dir || '/opt/qbittorrent/downloads')
       setQbCacheMiB(String(qb.cache_mib || defaultCacheForHost()))
+      setQbTuningProfile(qb.tuning_profile || 'auto')
+      setQbApplySysTuning(Boolean(qb.system_tuned))
     } else {
       setQbVer(catalog?.default_qb_version || '4.3.9')
       setLtVer(catalog?.default_lt_version || 'v1.2.20')
@@ -411,6 +450,8 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
       setQbPass('')
       setQbDownloadDir('/opt/qbittorrent/downloads')
       setQbCacheMiB(defaultCacheForHost())
+      setQbTuningProfile('auto')
+      setQbApplySysTuning(true)
     }
     setQbModalOpen(true)
   }
@@ -454,7 +495,9 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
           username: qbUser.trim() || 'admin',
           password: qbPass,
           download_dir: qbDownloadDir.trim() || '/opt/qbittorrent/downloads',
-          cache_mib: Number(qbCacheMiB) || 256,
+          cache_mib: Number(qbCacheMiB) || Number(defaultCacheForHost()) || 512,
+          tuning_profile: qbTuningProfile,
+          apply_system_tuning: qbApplySysTuning,
         }),
       })
       setQbModalOpen(false)
@@ -527,7 +570,9 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
             username: qbUser.trim() || 'admin',
             password: stackSharedPass,
             download_dir: '/opt/qbittorrent/downloads',
-            cache_mib: Number(defaultCacheForHost()) || 256,
+            cache_mib: Number(defaultCacheForHost()) || 512,
+            tuning_profile: 'auto',
+            apply_system_tuning: stackQB && stackApplySysTuning,
           },
           vertex: {
             container_name: 'vertex',
@@ -668,6 +713,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
       setStackVertex(true)
     }
     setStackSharedPass('')
+    setStackApplySysTuning(true)
     setStackVertexPurgeData(false)
     setStackQBVer(catalog?.default_qb_version || '4.3.9')
     setStackLTVer(catalog?.default_lt_version || 'v1.2.20')
@@ -1729,6 +1775,13 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
                 <span className="text-[var(--text-muted)]">{t('下载目录 / 缓存上限', 'Save Path / Cache Limit')}</span>
                 <span className="mono truncate max-w-[65%]">{qb.download_dir} · {qb.cache_mib} MiB</span>
               </div>
+              <div className="px-3 py-2 flex items-center justify-between gap-2">
+                <span className="text-[var(--text-muted)]">{t('Seedbox 调优档位 / 系统内核', 'Seedbox Profile / Sysctl')}</span>
+                <span className="mono truncate max-w-[65%]">
+                  {qb.resolved_profile || qb.tuning_profile || 'legacy'} ·{' '}
+                  {qb.system_tuned ? t('已应用内核与磁盘调优', 'System tuned') : t('未应用系统调优', 'Not tuned')}
+                </span>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -1977,9 +2030,45 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
                 <Input className="w-full mono" value={qbDownloadDir} onChange={(e) => setQbDownloadDir(e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] text-[var(--text-muted)]">{t('内存缓存 (MiB, 建议 ≤ 1/4 内存)', 'Cache (MiB, <= 1/4 RAM)')}</Label>
+                <Label className="text-[11px] text-[var(--text-muted)]">
+                  {status?.total_mem_mib
+                    ? t('内存缓存 MiB (宿主机 {mem} GiB，推荐 {rec} MiB)', 'Cache MiB ({mem} GiB RAM, rec {rec} MiB)', {
+                        mem: (status.total_mem_mib / 1024).toFixed(0),
+                        rec: defaultCacheForHost(),
+                      })
+                    : t('内存缓存 (MiB, 建议 ≤ 1/4 内存)', 'Cache (MiB, <= 1/4 RAM)')}
+                </Label>
                 <Input className="w-full mono" type="number" min={16} max={65536} value={qbCacheMiB} onChange={(e) => setQbCacheMiB(e.target.value)} />
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-[11px] text-[var(--text-muted)]">
+                {t('Seedbox 调优档位 (存储 / 带宽 · Dedicated-Seedbox)', 'Seedbox Tuning Profile (Storage / Link)')}
+              </Label>
+              <HeroSelect value={qbTuningProfile} onChange={setQbTuningProfile} options={qbTuningProfileOptions} className="w-full" />
+              {status?.detected_storage && (
+                <p className="text-[10px] text-[var(--text-subtle)]">
+                  {t('当前检测：{storage} / {link} Mbps；将自动写入异步 I/O、发送缓冲、磁盘队列、关闭排队及 WebUI 子网白名单 (127.0.0.1/32, 172.16.0.0/12)。',
+                    'Detected: {storage} / {link} Mbps. Writes AsyncIO, send buffers, disk queue, disables queueing, and sets WebUI subnet whitelist.',
+                    { storage: status.detected_storage.toUpperCase(), link: status.detected_link_mbps || 1000 },
+                  )}
+                </p>
+              )}
+            </div>
+
+            <div className="panel-surface rounded-xl p-2.5 space-y-1 text-[11px]">
+              <HeroCheckbox
+                checked={qbApplySysTuning}
+                onChange={setQbApplySysTuning}
+                label={t('应用 Seedbox 内核与磁盘调度调优 (vm.dirty_*、磁盘 I/O 调度器、TCP/BBR)', 'Apply Seedbox kernel & disk scheduler tuning (vm.dirty_*, scheduler, TCP/BBR)')}
+              />
+              <p className="text-[10px] text-[var(--text-subtle)] pl-6 leading-relaxed">
+                {t(
+                  '写入 /etc/sysctl.d/99-panel-seedbox.conf 并按盘优化调度器（HDD: mq-deadline / SSD: kyber / NVMe: none）及 udev 持久化规则，避免高速刷流脏页回写卡死 WebUI。',
+                  'Writes /etc/sysctl.d/99-panel-seedbox.conf and sets disk I/O scheduler (HDD mq-deadline / SSD kyber / NVMe none) with persistent udev rules.',
+                )}
+              </p>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -2116,6 +2205,16 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
               <Label className="text-[11px] text-[var(--text-muted)]">{t('统一初始密码 (留空各自自动生成)', 'Shared Password (blank = auto)')}</Label>
               <Input className="w-full mono" type="password" value={stackSharedPass} onChange={(e) => setStackSharedPass(e.target.value)} />
             </div>
+
+            {stackQB && (
+              <div className="panel-surface rounded-xl p-2.5 text-[11px]">
+                <HeroCheckbox
+                  checked={stackApplySysTuning}
+                  onChange={setStackApplySysTuning}
+                  label={t('同时应用 Seedbox 内核与磁盘调度调优 (vm.dirty_*、调度器、TCP/BBR)', 'Also apply Seedbox kernel & disk scheduler tuning (vm.dirty_*, scheduler, TCP/BBR)')}
+                />
+              </div>
+            )}
 
             {stackVertex && (
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px]">

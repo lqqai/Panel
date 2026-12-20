@@ -145,14 +145,16 @@ type ToolsCatalog struct {
 }
 
 type QBInstallOpts struct {
-	QBVersion    string `json:"qb_version"`
-	LTVersion    string `json:"libtorrent_version"`
-	WebPort      int    `json:"web_port"`
-	IncomingPort int    `json:"incoming_port"`
-	Username     string `json:"username"`
-	Password     string `json:"password"`
-	DownloadDir  string `json:"download_dir"`
-	CacheMiB     int    `json:"cache_mib"`
+	QBVersion         string `json:"qb_version"`
+	LTVersion         string `json:"libtorrent_version"`
+	WebPort           int    `json:"web_port"`
+	IncomingPort      int    `json:"incoming_port"`
+	Username          string `json:"username"`
+	Password          string `json:"password"`
+	DownloadDir       string `json:"download_dir"`
+	CacheMiB          int    `json:"cache_mib"`
+	TuningProfile     string `json:"tuning_profile,omitempty"`
+	ApplySystemTuning bool   `json:"apply_system_tuning,omitempty"`
 }
 
 type VertexInstallOpts struct {
@@ -169,14 +171,17 @@ type VertexInstallOpts struct {
 }
 
 type qbMeta struct {
-	Version      string `json:"version"`
-	LTVersion    string `json:"libtorrent_version"`
-	WebPort      int    `json:"web_port"`
-	IncomingPort int    `json:"incoming_port"`
-	Username     string `json:"username"`
-	DownloadDir  string `json:"download_dir"`
-	CacheMiB     int    `json:"cache_mib"`
-	InstalledAt  int64  `json:"installed_at"`
+	Version         string `json:"version"`
+	LTVersion       string `json:"libtorrent_version"`
+	WebPort         int    `json:"web_port"`
+	IncomingPort    int    `json:"incoming_port"`
+	Username        string `json:"username"`
+	DownloadDir     string `json:"download_dir"`
+	CacheMiB        int    `json:"cache_mib"`
+	TuningProfile   string `json:"tuning_profile,omitempty"`
+	ResolvedProfile string `json:"resolved_profile,omitempty"`
+	SystemTuned     bool   `json:"system_tuned,omitempty"`
+	InstalledAt     int64  `json:"installed_at"`
 }
 
 type vertexMeta struct {
@@ -202,6 +207,9 @@ type QBStatus struct {
 	Username            string  `json:"username"`
 	DownloadDir         string  `json:"download_dir"`
 	CacheMiB            int     `json:"cache_mib"`
+	TuningProfile       string  `json:"tuning_profile,omitempty"`
+	ResolvedProfile     string  `json:"resolved_profile,omitempty"`
+	SystemTuned         bool    `json:"system_tuned"`
 	PID                 int32   `json:"pid"`
 	CPUPct              float64 `json:"cpu_pct"`
 	MemBytes            uint64  `json:"mem_bytes"`
@@ -248,9 +256,13 @@ type ToolsStatus struct {
 	QMediaSync      QMediaSyncStatus `json:"qmediasync"`
 	DockerInstalled bool             `json:"docker_installed"`
 	DRIAvailable    bool             `json:"dri_available"`
-	HostIP          string           `json:"host_ip"`
-	TotalMemMiB     uint64           `json:"total_mem_mib"`
-	Arch            string           `json:"arch"`
+	HostIP              string           `json:"host_ip"`
+	TotalMemMiB         uint64           `json:"total_mem_mib"`
+	RecommendedCacheMiB int              `json:"recommended_cache_mib"`
+	DetectedProfile     string           `json:"detected_profile"`
+	DetectedStorage     string           `json:"detected_storage"`
+	DetectedLinkMbps    int              `json:"detected_link_mbps"`
+	Arch                string           `json:"arch"`
 }
 
 // Manager manages qBittorrent, Vertex, NodeQuality, and iperf3 tools.
@@ -464,8 +476,13 @@ func ValidateQBInstall(opts *QBInstallOpts, arch string) (QBManifestEntry, error
 		opts.DownloadDir = defaultQBDownload
 	}
 	if opts.CacheMiB == 0 {
-		opts.CacheMiB = 256
+		opts.CacheMiB = RecommendedQBCacheMiB(hostTotalMemMiB())
 	}
+	normProfile, pErr := NormalizeQBTuningProfile(opts.TuningProfile)
+	if pErr != nil {
+		return QBManifestEntry{}, pErr
+	}
+	opts.TuningProfile = normProfile
 
 	if arch != "amd64" && arch != "arm64" {
 		return QBManifestEntry{}, fmt.Errorf("unsupported CPU architecture: %s (requires amd64 or arm64)", arch)
@@ -585,47 +602,104 @@ func HashQBPassword(family, password string) (string, error) {
 
 // RenderQBConfig renders qBittorrent.conf for all supported version families (4.1.9.1 through 5.3.1).
 func RenderQBConfig(family, qbVersion string, opts QBInstallOpts, passLine string) string {
+	host := SeedboxHostInfo{StorageKind: "ssd", LinkMbps: 1000, DetectedProfile: "1g-ssd"}
+	tuning := ResolveQBTuningParams(opts.TuningProfile, qbVersion, opts.LTVersion, 2048, host)
+	return RenderQBConfigTuned(family, qbVersion, opts, passLine, tuning)
+}
+
+func writeQBTuningSessionLines(b *strings.Builder, tuning QBTuningParams) {
+	fmt.Fprintf(b, "Session\\AsyncIOThreadsCount=%d\n", tuning.AsyncIOThreads)
+	fmt.Fprintf(b, "Session\\SendBufferLowWatermark=%d\n", tuning.SendBufferLowWatermark)
+	fmt.Fprintf(b, "Session\\SendBufferWatermark=%d\n", tuning.SendBufferWatermark)
+	fmt.Fprintf(b, "Session\\SendBufferWatermarkFactor=%d\n", tuning.SendBufferWatermarkFactor)
+	if tuning.HashingThreads > 0 {
+		fmt.Fprintf(b, "Session\\HashingThreadsCount=%d\n", tuning.HashingThreads)
+	}
+	if tuning.DiskIOType != "" {
+		fmt.Fprintf(b, "Session\\DiskIOType=%s\n", tuning.DiskIOType)
+	}
+	if tuning.ConnectionSpeed > 0 {
+		fmt.Fprintf(b, "Session\\ConnectionSpeed=%d\n", tuning.ConnectionSpeed)
+	}
+	if tuning.DiskQueueSize > 0 {
+		fmt.Fprintf(b, "Session\\DiskQueueSize=%d\n", tuning.DiskQueueSize)
+	}
+	if tuning.RequestQueueSize > 0 {
+		fmt.Fprintf(b, "Session\\RequestQueueSize=%d\n", tuning.RequestQueueSize)
+	}
+	if tuning.ZeroSocketBuffers {
+		b.WriteString("Session\\SocketSendBufferSize=0\n")
+		b.WriteString("Session\\SocketReceiveBufferSize=0\n")
+	}
+}
+
+// RenderQBConfigTuned renders qBittorrent.conf with full Dedicated-Seedbox & PT-Seedbox tuning.
+func RenderQBConfigTuned(family, qbVersion string, opts QBInstallOpts, passLine string, tuning QBTuningParams) string {
 	var b strings.Builder
-	b.WriteString("[LegalNotice]\nAccepted=true\n\n")
 
 	switch {
 	case family == "legacy_41" || family == "classic_pbkdf2":
+		b.WriteString("[BitTorrent]\n")
+		writeQBTuningSessionLines(&b, tuning)
+		b.WriteString("\n[LegalNotice]\nAccepted=true\n\n")
+		b.WriteString("[Network]\nCookies=@Invalid()\n\n")
 		b.WriteString("[Preferences]\n")
+		fmt.Fprintf(&b, "Connection\\PortRangeMin=%d\n", opts.IncomingPort)
+		b.WriteString("General\\UseRandomPort=false\n")
+		fmt.Fprintf(&b, "Downloads\\DiskWriteCacheSize=%d\n", opts.CacheMiB)
+		fmt.Fprintf(&b, "Downloads\\SavePath=%s\n", opts.DownloadDir)
+		b.WriteString("Queueing\\QueueingEnabled=false\n")
 		b.WriteString("WebUI\\Enabled=true\n")
-		b.WriteString(fmt.Sprintf("WebUI\\Port=%d\n", opts.WebPort))
-		b.WriteString(fmt.Sprintf("WebUI\\Username=%s\n", opts.Username))
+		fmt.Fprintf(&b, "WebUI\\Port=%d\n", opts.WebPort)
+		fmt.Fprintf(&b, "WebUI\\Username=%s\n", opts.Username)
 		b.WriteString(passLine + "\n")
 		b.WriteString("WebUI\\HostHeaderValidation=false\n")
 		b.WriteString("WebUI\\LocalHostAuth=false\n")
-		b.WriteString(fmt.Sprintf("Connection\\PortRangeMin=%d\n", opts.IncomingPort))
-		b.WriteString(fmt.Sprintf("Downloads\\SavePath=%s\n", opts.DownloadDir))
-		b.WriteString(fmt.Sprintf("Downloads\\DiskWriteCacheSize=%d\n", opts.CacheMiB))
+		b.WriteString("WebUI\\CSRFProtection=false\n")
+		fmt.Fprintf(&b, "WebUI\\AuthSubnetWhitelist=%s\n", qbAuthSubnetList)
+		b.WriteString("WebUI\\AuthSubnetWhitelistEnabled=true\n")
 	case strings.HasPrefix(qbVersion, "5.3."):
 		b.WriteString("[Application]\n")
-		b.WriteString(fmt.Sprintf("MemoryWorkingSetLimit=%d\n\n", opts.CacheMiB))
+		fmt.Fprintf(&b, "MemoryWorkingSetLimit=%d\n\n", opts.CacheMiB)
 		b.WriteString("[BitTorrent]\n")
-		b.WriteString(fmt.Sprintf("Session\\DefaultSavePath=%s\n", opts.DownloadDir))
-		b.WriteString(fmt.Sprintf("Session\\Port=%d\n\n", opts.IncomingPort))
+		writeQBTuningSessionLines(&b, tuning)
+		fmt.Fprintf(&b, "Session\\DefaultSavePath=%s\n", opts.DownloadDir)
+		fmt.Fprintf(&b, "Session\\DiskCacheSize=%d\n", opts.CacheMiB)
+		fmt.Fprintf(&b, "Session\\Port=%d\n", opts.IncomingPort)
+		b.WriteString("Session\\QueueingSystemEnabled=false\n\n")
+		b.WriteString("[LegalNotice]\nAccepted=true\n\n")
+		b.WriteString("[Network]\nCookies=@Invalid()\n\n")
 		b.WriteString("[WebUI]\n")
 		b.WriteString("Enabled=true\n")
-		b.WriteString(fmt.Sprintf("Port=%d\n", opts.WebPort))
-		b.WriteString(fmt.Sprintf("Username=%s\n", opts.Username))
+		fmt.Fprintf(&b, "Port=%d\n", opts.WebPort)
+		fmt.Fprintf(&b, "Username=%s\n", opts.Username)
 		b.WriteString(strings.TrimPrefix(passLine, "WebUI\\") + "\n")
 		b.WriteString("HostHeaderValidation=false\n")
 		b.WriteString("LocalHostAuth=false\n")
+		b.WriteString("CSRFProtection=false\n")
+		fmt.Fprintf(&b, "AuthSubnetWhitelist=%s\n", qbAuthSubnetList)
+		b.WriteString("AuthSubnetWhitelistEnabled=true\n")
 	default:
 		b.WriteString("[Application]\n")
-		b.WriteString(fmt.Sprintf("MemoryWorkingSetLimit=%d\n\n", opts.CacheMiB))
+		fmt.Fprintf(&b, "MemoryWorkingSetLimit=%d\n\n", opts.CacheMiB)
 		b.WriteString("[BitTorrent]\n")
-		b.WriteString(fmt.Sprintf("Session\\DefaultSavePath=%s\n", opts.DownloadDir))
-		b.WriteString(fmt.Sprintf("Session\\Port=%d\n\n", opts.IncomingPort))
+		writeQBTuningSessionLines(&b, tuning)
+		fmt.Fprintf(&b, "Session\\DefaultSavePath=%s\n", opts.DownloadDir)
+		fmt.Fprintf(&b, "Session\\DiskCacheSize=%d\n", opts.CacheMiB)
+		fmt.Fprintf(&b, "Session\\Port=%d\n", opts.IncomingPort)
+		b.WriteString("Session\\QueueingSystemEnabled=false\n\n")
+		b.WriteString("[LegalNotice]\nAccepted=true\n\n")
+		b.WriteString("[Network]\nCookies=@Invalid()\n\n")
 		b.WriteString("[Preferences]\n")
 		b.WriteString("WebUI\\Enabled=true\n")
-		b.WriteString(fmt.Sprintf("WebUI\\Port=%d\n", opts.WebPort))
-		b.WriteString(fmt.Sprintf("WebUI\\Username=%s\n", opts.Username))
+		fmt.Fprintf(&b, "WebUI\\Port=%d\n", opts.WebPort)
+		fmt.Fprintf(&b, "WebUI\\Username=%s\n", opts.Username)
 		b.WriteString(passLine + "\n")
 		b.WriteString("WebUI\\HostHeaderValidation=false\n")
 		b.WriteString("WebUI\\LocalHostAuth=false\n")
+		b.WriteString("WebUI\\CSRFProtection=false\n")
+		fmt.Fprintf(&b, "WebUI\\AuthSubnetWhitelist=%s\n", qbAuthSubnetList)
+		b.WriteString("WebUI\\AuthSubnetWhitelistEnabled=true\n")
 	}
 	return b.String()
 }
@@ -699,27 +773,40 @@ func (m *Manager) Status() ToolsStatus {
 		totalMiB = vm.Total / (1024 * 1024)
 	}
 
+	qbMetaVal, hasQBMeta := m.loadQBMeta()
+	detectPath := qbMetaVal.DownloadDir
+	if detectPath == "" {
+		detectPath = defaultQBDownload
+	}
+	hostInfo := DetectSeedboxHost(detectPath)
+
 	out := ToolsStatus{
-		DockerInstalled: dockerAvailable(),
-		DRIAvailable:    driAvailable(),
-		HostIP:          m.localHostIP(),
-		TotalMemMiB:     totalMiB,
-		Arch:            runtime.GOARCH,
+		DockerInstalled:     dockerAvailable(),
+		DRIAvailable:        driAvailable(),
+		HostIP:              m.localHostIP(),
+		TotalMemMiB:         totalMiB,
+		RecommendedCacheMiB: RecommendedQBCacheMiB(totalMiB),
+		DetectedProfile:     hostInfo.DetectedProfile,
+		DetectedStorage:     hostInfo.StorageKind,
+		DetectedLinkMbps:    hostInfo.LinkMbps,
+		Arch:                runtime.GOARCH,
 	}
 
-	qbMetaVal, hasQBMeta := m.loadQBMeta()
 	qbPass := m.st.GetSetting(passKeyQB)
 	out.QB = QBStatus{
-		Version:      qbMetaVal.Version,
-		LTVersion:    qbMetaVal.LTVersion,
-		WebPort:      qbMetaVal.WebPort,
-		IncomingPort: qbMetaVal.IncomingPort,
-		Username:     qbMetaVal.Username,
-		DownloadDir:  qbMetaVal.DownloadDir,
-		CacheMiB:     qbMetaVal.CacheMiB,
-		InstalledAt:  qbMetaVal.InstalledAt,
-		HasPassword:  qbPass != "",
-		ServiceState: "not_installed",
+		Version:         qbMetaVal.Version,
+		LTVersion:       qbMetaVal.LTVersion,
+		WebPort:         qbMetaVal.WebPort,
+		IncomingPort:    qbMetaVal.IncomingPort,
+		Username:        qbMetaVal.Username,
+		DownloadDir:     qbMetaVal.DownloadDir,
+		CacheMiB:        qbMetaVal.CacheMiB,
+		TuningProfile:   qbMetaVal.TuningProfile,
+		ResolvedProfile: qbMetaVal.ResolvedProfile,
+		SystemTuned:     qbMetaVal.SystemTuned,
+		InstalledAt:     qbMetaVal.InstalledAt,
+		HasPassword:     qbPass != "",
+		ServiceState:    "not_installed",
 	}
 
 	vMetaVal, hasVMeta := m.loadVertexMeta()
@@ -1144,17 +1231,31 @@ func (m *Manager) InstallQB(opts QBInstallOpts, appendLog func(string)) error {
 		pass = vault.RandomHex(8)
 	}
 
+	prevMeta, _ := m.loadQBMeta()
+	host := DetectSeedboxHost(opts.DownloadDir)
+	totalMem := hostTotalMemMiB()
+	tuning := ResolveQBTuningParams(opts.TuningProfile, entry.QBVersion, entry.LTVersion, totalMem, host)
+	sysTuned := prevMeta.SystemTuned || opts.ApplySystemTuning
+
 	if runtime.GOOS != "linux" {
-		appendLog(fmt.Sprintf("[win-mock] Deploying qBittorrent %s (%s) on :%d\n", opts.QBVersion, opts.LTVersion, opts.WebPort))
+		appendLog(fmt.Sprintf("[win-mock] Deploying qBittorrent %s (%s) on :%d (profile=%s, cache=%dMiB, aio=%d, buf=%d/%d/%d%%)\n",
+			opts.QBVersion, opts.LTVersion, opts.WebPort, tuning.ResolvedProfile, opts.CacheMiB,
+			tuning.AsyncIOThreads, tuning.SendBufferLowWatermark, tuning.SendBufferWatermark, tuning.SendBufferWatermarkFactor))
+		if opts.ApplySystemTuning {
+			_ = ApplySeedboxSystemTuning(opts.DownloadDir, host, tuning.ResolvedProfile, totalMem, []int{opts.WebPort, opts.IncomingPort}, appendLog)
+		}
 		_ = m.saveQBMeta(qbMeta{
-			Version:      opts.QBVersion,
-			LTVersion:    opts.LTVersion,
-			WebPort:      opts.WebPort,
-			IncomingPort: opts.IncomingPort,
-			Username:     opts.Username,
-			DownloadDir:  opts.DownloadDir,
-			CacheMiB:     opts.CacheMiB,
-			InstalledAt:  time.Now().Unix(),
+			Version:         opts.QBVersion,
+			LTVersion:       opts.LTVersion,
+			WebPort:         opts.WebPort,
+			IncomingPort:    opts.IncomingPort,
+			Username:        opts.Username,
+			DownloadDir:     opts.DownloadDir,
+			CacheMiB:        opts.CacheMiB,
+			TuningProfile:   tuning.RequestedProfile,
+			ResolvedProfile: tuning.ResolvedProfile,
+			SystemTuned:     sysTuned,
+			InstalledAt:     time.Now().Unix(),
 		})
 		_ = m.st.SetSetting(passKeyQB, pass, true)
 		appendLog("[win-mock] qBittorrent deployed\n")
@@ -1206,11 +1307,13 @@ func (m *Manager) InstallQB(opts QBInstallOpts, appendLog func(string)) error {
 	if err != nil {
 		return err
 	}
-	confText := RenderQBConfig(entry.Family, entry.QBVersion, opts, passLine)
+	confText := RenderQBConfigTuned(entry.Family, entry.QBVersion, opts, passLine, tuning)
 	if err := os.WriteFile(qbConfPath, []byte(confText), 0o600); err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
-	appendLog(fmt.Sprintf("Wrote config %s (family=%s, web_port=%d, cache=%dMiB)\n", qbConfPath, entry.Family, opts.WebPort, opts.CacheMiB))
+	appendLog(fmt.Sprintf("Wrote config %s (family=%s, profile=%s, web_port=%d, cache=%dMiB, aio=%d, send_buf=%d/%d/%d%%, auth_whitelist=%s)\n",
+		qbConfPath, entry.Family, tuning.ResolvedProfile, opts.WebPort, opts.CacheMiB,
+		tuning.AsyncIOThreads, tuning.SendBufferLowWatermark, tuning.SendBufferWatermark, tuning.SendBufferWatermarkFactor, qbAuthSubnetList))
 
 	unitText := fmt.Sprintf(`[Unit]
 Description=qBittorrent-nox daemon (managed by Panel)
@@ -1222,16 +1325,27 @@ Type=simple
 User=qbittorrent
 Group=qbittorrent
 Environment=HOME=%s
+Environment=XDG_CONFIG_HOME=%s/.config
+Environment=XDG_DATA_HOME=%s/.local/share
+Environment=XDG_CACHE_HOME=%s/.cache
+WorkingDirectory=%s
 ExecStart=%s
 LimitNOFILE=1048576
+TimeoutStopSec=30
 Restart=on-failure
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-`, qbHomeDir, qbBinaryPath)
+`, qbHomeDir, qbHomeDir, qbHomeDir, qbHomeDir, qbHomeDir, qbBinaryPath)
 	if err := os.WriteFile(qbUnitPath, []byte(unitText), 0o644); err != nil {
 		return fmt.Errorf("write systemd unit: %w", err)
+	}
+
+	if opts.ApplySystemTuning {
+		if err := ApplySeedboxSystemTuning(opts.DownloadDir, host, tuning.ResolvedProfile, totalMem, []int{opts.WebPort, opts.IncomingPort}, appendLog); err != nil {
+			appendLog(fmt.Sprintf("Warning: Seedbox system tuning returned error: %v\n", err))
+		}
 	}
 
 	if err := tasks.RunCmdStream("chown", []string{"-R", "qbittorrent:qbittorrent", qbHomeDir, opts.DownloadDir}, appendLog); err != nil {
@@ -1245,14 +1359,17 @@ WantedBy=multi-user.target
 	}
 
 	if err := m.saveQBMeta(qbMeta{
-		Version:      entry.QBVersion,
-		LTVersion:    entry.LTVersion,
-		WebPort:      opts.WebPort,
-		IncomingPort: opts.IncomingPort,
-		Username:     opts.Username,
-		DownloadDir:  opts.DownloadDir,
-		CacheMiB:     opts.CacheMiB,
-		InstalledAt:  time.Now().Unix(),
+		Version:         entry.QBVersion,
+		LTVersion:       entry.LTVersion,
+		WebPort:         opts.WebPort,
+		IncomingPort:    opts.IncomingPort,
+		Username:        opts.Username,
+		DownloadDir:     opts.DownloadDir,
+		CacheMiB:        opts.CacheMiB,
+		TuningProfile:   tuning.RequestedProfile,
+		ResolvedProfile: tuning.ResolvedProfile,
+		SystemTuned:     sysTuned,
+		InstalledAt:     time.Now().Unix(),
 	}); err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -180,6 +181,7 @@ type agentConn struct {
 	closed    chan struct{}
 	closeOnce sync.Once
 	pingSent  time.Time
+	webPort   int
 }
 
 func (ac *agentConn) markClosed() {
@@ -215,6 +217,16 @@ func (h *Hub) SetOnAgentConnected(fn func(nodeID string)) {
 	h.mu.Lock()
 	h.onConnect = fn
 	h.mu.Unlock()
+}
+
+// NodeWebPort returns the standalone Web UI port advertised by a connected agent (0 if unavailable).
+func (h *Hub) NodeWebPort(nodeID string) int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if ac, ok := h.conns[nodeID]; ok && ac != nil {
+		return ac.webPort
+	}
+	return 0
 }
 
 func NewHub(st *store.Store) *Hub {
@@ -515,6 +527,9 @@ func (h *Hub) HandleAgentWS(w http.ResponseWriter, r *http.Request) {
 		wait:    make(map[string]chan RPCResponse),
 		streams: make(map[string]*AgentStream),
 		closed:  make(chan struct{}),
+	}
+	if wp, perr := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("web_port"))); perr == nil && wp >= 1 && wp <= 65535 {
+		ac.webPort = wp
 	}
 	ws.SetPongHandler(func(string) error {
 		_ = ws.SetReadDeadline(time.Now().Add(45 * time.Second))

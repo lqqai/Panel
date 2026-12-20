@@ -44,8 +44,10 @@ type NodeOverviewItem struct {
 	DiskPct      float64 `json:"disk_pct"`
 	Load1        float64 `json:"load1"`
 	NetRxBps     int64   `json:"net_rx_bps"`
-	NetTxBps     int64   `json:"net_tx_bps"`
-	UptimeText   string  `json:"uptime_text"`
+	NetTxBps      int64  `json:"net_tx_bps"`
+	UptimeText    string `json:"uptime_text"`
+	WebPort       int    `json:"web_port,omitempty"`
+	PanelURL      string `json:"panel_url,omitempty"`
 }
 
 func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +61,16 @@ func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
 		statsMap[st.NodeID] = st
 	}
 	localOv := s.mc.Overview()
+	tlsEn, _, _ := s.tlsInfo()
+	scheme := "http"
+	if s.isHTTPSRequest(r) || tlsEn {
+		scheme = "https"
+	}
+	entSuffix := ""
+	if ent := strings.Trim(strings.TrimSpace(s.st.GetSetting("entrance_code")), "/"); ent != "" {
+		entSuffix = "/" + ent
+	}
+	localWebPort, _ := strconv.Atoi(s.effectiveWebPort())
 
 	out := make([]NodeOverviewItem, 0, len(nodes))
 	for i := range nodes {
@@ -81,13 +93,22 @@ func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
 			item.NetRxBps = int64(localOv.Latest.NetRxBps)
 			item.NetTxBps = int64(localOv.Latest.NetTxBps)
 			item.UptimeText = localOv.UptimeText
-		} else if st, ok := statsMap[nodes[i].ID]; ok {
-			item.CPUPct = st.CPUPct
-			item.MemPct = st.MemPct
-			item.DiskPct = st.DiskPct
-			item.Load1 = st.Load1
-			item.NetRxBps = st.NetRxBps
-			item.NetTxBps = st.NetTxBps
+			item.WebPort = localWebPort
+		} else {
+			if st, ok := statsMap[nodes[i].ID]; ok {
+				item.CPUPct = st.CPUPct
+				item.MemPct = st.MemPct
+				item.DiskPct = st.DiskPct
+				item.Load1 = st.Load1
+				item.NetRxBps = st.NetRxBps
+				item.NetTxBps = st.NetTxBps
+			}
+			if wp := s.hub.NodeWebPort(nodes[i].ID); wp > 0 {
+				item.WebPort = wp
+				if ip := strings.TrimSpace(nodes[i].PublicIP); ip != "" {
+					item.PanelURL = fmt.Sprintf("%s://%s%s", scheme, formatHostPortURL(ip, strconv.Itoa(wp)), entSuffix)
+				}
+			}
 		}
 		out = append(out, item)
 	}

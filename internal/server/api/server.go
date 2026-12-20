@@ -91,9 +91,10 @@ type Server struct {
 	dlMu      sync.Mutex
 	dlTickets map[string]time.Time
 
-	pruneStop chan struct{}
-	closeOnce sync.Once
-	onExit    func()
+	pruneStop   chan struct{}
+	closeOnce   sync.Once
+	onExit      func()
+	isAgentMode bool
 
 	geoMu       sync.Mutex
 	geoCache    map[string]geoCacheEntry
@@ -330,11 +331,18 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 // NewAgentServer initializes a lightweight node-scoped server for panel-agent without master-only schedulers.
 func NewAgentServer(st *store.Store, prov provider.OSProvider) *Server {
 	s := newBaseServer(st, prov)
+	s.isAgentMode = true
 	s.mc.Start()
 	s.trf.Start()
 	s.sshg.Start()
 	s.cm.Start()
 	s.fw.StartAll()
+	s.acmeSvc.StartAutoRenew(func(certID string) {
+		s.onCertReplaced(certID, "auto_renew")
+	}, func(dom string, err error) {
+		s.notifySvc.Broadcast("cert", "[Panel] 证书自动续签失败: "+dom, err.Error())
+		s.st.RecordAlertEvent("local", "cert", "critical", "[Panel] 证书自动续签失败: "+dom, err.Error())
+	})
 	go disk.AutoMountAll(st)
 	return s
 }
@@ -1012,15 +1020,38 @@ func (s *Server) syncNodeConfig(nid string) {
 		return
 	}
 	region := s.st.GetSetting("network_region")
-	if n, err := s.hub.GetNode(nid); err == nil && (n.RegionMode == "global" || n.RegionMode == "cn") {
-		region = n.RegionMode
+	pubIP := ""
+	if n, err := s.hub.GetNode(nid); err == nil {
+		if n.RegionMode == "global" || n.RegionMode == "cn" {
+			region = n.RegionMode
+		}
+		pubIP = strings.TrimSpace(n.PublicIP)
 	}
 	proxyURL := s.st.GetSetting("outbound_proxy")
-	payload, _ := json.Marshal(map[string]string{
-		"network_region": region,
-		"outbound_proxy": proxyURL,
+	var adminHash string
+	_ = s.st.DB.QueryRow(`SELECT password_hash FROM users WHERE username='admin' LIMIT 1`).Scan(&adminHash)
+	entCode := strings.Trim(strings.TrimSpace(s.st.GetSetting("entrance_code")), "/")
+	payload, _ := json.Marshal(map[string]any{
+		"network_region":      region,
+		"outbound_proxy":      proxyURL,
+		"admin_password_hash": adminHash,
+		"entrance_code":       entCode,
+		"public_ip":           pubIP,
 	})
 	_, _ = s.hub.ForwardWithOptions(context.Background(), nid, http.MethodPost, "/api/v1/agent/config-sync", map[string]string{"Content-Type": "application/json"}, payload, 10*time.Second)
+}
+
+func (s *Server) syncAllOnlineNodesConfig() {
+	if s.isAgentMode {
+		return
+	}
+	if nodes, nerr := s.hub.ListNodes(); nerr == nil {
+		for _, n := range nodes {
+			if !n.IsLocal && n.Status == "online" {
+				go s.syncNodeConfig(n.ID)
+			}
+		}
+	}
 }
 
 func isNodeProxyBypass(path string) bool {

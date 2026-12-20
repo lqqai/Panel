@@ -37,7 +37,8 @@ func (s *Server) handleToolQBInstall(w http.ResponseWriter, r *http.Request) {
 		return s.tm.InstallQB(req, appendLog)
 	})
 	uid, uname := s.actor(r)
-	s.st.WriteAudit(uid, uname, "ops", "local", "tools", "qb_install", req.QBVersion+"/"+req.LTVersion, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	auditTarget := fmt.Sprintf("%s/%s (profile=%s,cache=%dMiB,sys_tune=%v)", req.QBVersion, req.LTVersion, req.TuningProfile, req.CacheMiB, req.ApplySystemTuning)
+	s.st.WriteAudit(uid, uname, "ops", "local", "tools", "qb_install", auditTarget, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
 	auth.WriteJSON(w, 200, 0, tsk, "ok")
 }
 

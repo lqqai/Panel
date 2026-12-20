@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
-import { Server, Terminal } from 'lucide-react'
+import { ExternalLink, Server, Terminal } from 'lucide-react'
 import { api, copyText, fmtBps, fmtTime, getActiveNodeId, getCached, setActiveNodeId } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
@@ -43,6 +43,8 @@ interface NodeOverview {
   uptime_text: string
   country_code?: string
   country_name?: string
+  web_port?: number
+  panel_url?: string
 }
 
 interface BatchExecRes {
@@ -327,7 +329,7 @@ export function NodesView({
                       )}
                     </div>
                     <div className="mono text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
-                      {n.public_ip || '-'} · {n.os}/{n.arch} · {n.agent_version || '-'}
+                      {n.public_ip || '-'}{n.web_port ? `:${n.web_port}` : ''} · {n.os}/{n.arch} · {n.agent_version || '-'}
                     </div>
                   </div>
                   <div className="mono text-[11px] text-[var(--text-subtle)] shrink-0">
@@ -378,6 +380,16 @@ export function NodesView({
                   <Button size="sm" variant="outline" onPress={() => switchToNode(n)}>
                     {t('设为当前', 'Use Node')}
                   </Button>
+                  {!n.is_local && n.panel_url && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onPress={() => window.open(n.panel_url, '_blank', 'noopener,noreferrer')}
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>{t('打开面板', 'Open Panel')}</span>
+                    </Button>
+                  )}
                   {!isViewer && (
                     <>
                       <Button
@@ -695,6 +707,12 @@ export function NodesView({
       {addModal && (
         <Modal title={t('接入远程节点 (panel-agent)', 'Enroll Remote Node (panel-agent)')} onClose={() => setAddModal(false)} widthClass="max-w-lg">
           <div className="space-y-3">
+            <div className="panel-surface p-2.5 text-[11px] text-[var(--text-muted)] leading-relaxed">
+              {t(
+                '安装后节点将同时开启独立 Panel 面板（默认 :18888，HTTPS 自动跳转，默认同步主控 admin 密码与安全入口），既可在主控切换管理，也可通过 ip:18888 直接访问。',
+                'Enrolling also starts a standalone Panel Web UI on the node (default :18888, HTTPS, synced with Master admin password & entrance).',
+              )}
+            </div>
             <div>
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('节点名称', 'Node Name')}</Label>
               <Input className="w-full h-8" placeholder="hk-node-01" value={nName} onChange={(e) => setNName(e.target.value)} />
@@ -735,6 +753,12 @@ export function NodesView({
       {sshModal && (
         <Modal title={t('SSH 一键部署节点 Agent', 'SSH Auto Deploy Agent')} onClose={() => setSshModal(false)} widthClass="max-w-md">
           <div className="space-y-3">
+            <div className="panel-surface p-2.5 text-[11px] text-[var(--text-muted)] leading-relaxed">
+              {t(
+                '部署完成后目标节点将同步开放独立 Panel 面板（默认 :18888，同步主控 admin 密码与安全入口），并自动放行防火墙端口。',
+                'After deployment the node also serves a standalone Panel Web UI on :18888 (synced with Master credentials & entrance).',
+              )}
+            </div>
             <Input className="mono w-full h-8" placeholder={t('目标公网 IP', 'Target Public IP')} value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
             <div className="grid grid-cols-2 gap-2">
               <Input className="mono h-8" placeholder="22" value={sshPort} onChange={(e) => setSshPort(e.target.value)} />

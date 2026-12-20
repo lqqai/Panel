@@ -151,7 +151,7 @@ func (s *Store) seedDefaults() error {
 		"audit_retention_days":    "90",
 		"monitor_retention_days":  "30",
 		"alert_node_expire_days":  "7",
-		"appstore_sources":        `["https://raw.githubusercontent.com/hugqq/Panel/main/appstore/index.json"]`,
+		"appstore_sources":        `["https://raw.githubusercontent.com/lqqai/Panel/main/appstore/index.json"]`,
 		"ai_alert_analysis":       "false",
 		"ai_allow_dangerous_exec": "false",
 		"ai_inspect_enabled":      "false",

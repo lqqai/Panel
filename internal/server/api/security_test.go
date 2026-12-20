@@ -82,7 +82,7 @@ func TestSecurityHardening(t *testing.T) {
 
 	// 3. SystemUpdate rejects shell metacharacters in repo or URL
 	for _, bad := range []map[string]string{
-		{"repo": "hugqq/Panel;id"},
+		{"repo": "lqqai/Panel;id"},
 		{"url": "https://example.com/bin;rm -rf /"},
 		{"url": "file:///etc/passwd"},
 	} {

@@ -112,7 +112,7 @@ export function SettingsView({
   const [certs, setCerts] = useState<{ id: string; primary_domain: string }[]>([])
   const updateUploadRef = useRef<HTMLInputElement>(null)
   const [sysVer, setSysVer] = useState<SystemVersionInfo | null>(null)
-  const [updRepo, setUpdRepo] = useState('hugqq/Panel')
+  const [updRepo, setUpdRepo] = useState('lqqai/Panel')
   const [updURL, setUpdURL] = useState('')
   const [updStatus, setUpdStatus] = useState<SystemUpdateStatus>({
     id: '',
@@ -187,7 +187,7 @@ export function SettingsView({
       setUsers(uList || [])
       if (sv) {
         setSysVer(sv)
-        setUpdRepo(sv.update_repo || 'hugqq/Panel')
+        setUpdRepo(sv.update_repo || 'lqqai/Panel')
         setUpdURL(sv.update_url || '')
       }
     } catch (e) {

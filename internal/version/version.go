@@ -1,6 +1,6 @@
 package version
 
-const DefaultRepo = "hugqq/Panel"
+const DefaultRepo = "lqqai/Panel"
 
 var (
 	Version   = "v1.0.0"

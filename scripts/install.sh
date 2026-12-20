@@ -268,7 +268,7 @@ fi
 echo "[Panel] Config: Web Port=${WEB_PORT}, Hub Port=${API_PORT}, Data Dir=${DATA_DIR}"
 
 BASE_URL="${PANEL_RELEASE_URL:-}"
-GH_REPO="${PANEL_GITHUB_REPO:-hugqq/Panel}"
+GH_REPO="${PANEL_GITHUB_REPO:-lqqai/Panel}"
 SKIP_CHECKSUM="${PANEL_SKIP_CHECKSUM:-0}"
 
 if [ -z "$BASE_URL" ] && [ -n "$GH_REPO" ]; then

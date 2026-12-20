@@ -172,7 +172,7 @@ func TestSystemUpdateStatusEndpointAndRBAC(t *testing.T) {
 		ID:        "upd_test123",
 		Mode:      "online",
 		Status:    "running",
-		Target:    "hugqq/Panel",
+		Target:    "lqqai/Panel",
 		StartedAt: time.Now().Unix(),
 	})
 	if err := os.WriteFile(filepath.Join(dir, "panel-update.state"), stateBytes, 0o600); err != nil {
@@ -303,10 +303,10 @@ func TestBuildUpdateRunnerScriptsServerAndAgent(t *testing.T) {
 		return srv, dir
 	}
 
-	updState := systemUpdateState{ID: "upd_abc", Mode: "online", Status: "running", Target: "hugqq/Panel", StartedAt: 100}
+	updState := systemUpdateState{ID: "upd_abc", Mode: "online", Status: "running", Target: "lqqai/Panel", StartedAt: 100}
 
 	masterSrv, _ := makeServer(false)
-	masterOnline := masterSrv.buildOnlineUpdateRunnerScript(updState, "hugqq/Panel", "--repo 'hugqq/Panel'")
+	masterOnline := masterSrv.buildOnlineUpdateRunnerScript(updState, "lqqai/Panel", "--repo 'lqqai/Panel'")
 	for _, want := range []string{
 		"export PANEL_TARGET='server'",
 		"export PANEL_SERVICE_NAME='panel-server'",
@@ -331,7 +331,7 @@ func TestBuildUpdateRunnerScriptsServerAndAgent(t *testing.T) {
 	}
 
 	agentSrv, _ := makeServer(true)
-	agentOnline := agentSrv.buildOnlineUpdateRunnerScript(updState, "hugqq/Panel", "--repo 'hugqq/Panel'")
+	agentOnline := agentSrv.buildOnlineUpdateRunnerScript(updState, "lqqai/Panel", "--repo 'lqqai/Panel'")
 	for _, want := range []string{
 		"export PANEL_TARGET='agent'",
 		"export PANEL_SERVICE_NAME='panel-agent'",

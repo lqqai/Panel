@@ -21,7 +21,7 @@ import (
 var builtinIndexJSON []byte
 
 // DefaultSourceURL points to this repository's community-maintained app store index.
-const DefaultSourceURL = "https://raw.githubusercontent.com/hugqq/Panel/main/appstore/index.json"
+const DefaultSourceURL = "https://raw.githubusercontent.com/lqqai/Panel/main/appstore/index.json"
 
 // Service manages built-in offline templates and remote template repository synchronization.
 type Service struct {

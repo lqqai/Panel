@@ -166,7 +166,7 @@ export function SettingsAboutTab({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <Input className="mono h-8 w-full" placeholder={t('GitHub 仓库 (hugqq/Panel)', 'GitHub Repo (hugqq/Panel)')} value={updRepo} onChange={(e) => setUpdRepo(e.target.value)} />
+          <Input className="mono h-8 w-full" placeholder={t('GitHub 仓库 (lqqai/Panel)', 'GitHub Repo (lqqai/Panel)')} value={updRepo} onChange={(e) => setUpdRepo(e.target.value)} />
           <Input className="mono h-8 w-full" placeholder={t('或自定义二进制 / .gz 直链 URL (可选)', 'Custom binary / .gz URL (optional)')} value={updURL} onChange={(e) => setUpdURL(e.target.value)} />
         </div>
 

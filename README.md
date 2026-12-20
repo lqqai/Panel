@@ -48,10 +48,10 @@
 
 ```bash
 # 默认安装（终端交互模式下可自定义 Web / Hub 端口，回车使用默认 18888 / 19999）
-curl -fsSL https://raw.githubusercontent.com/hugqq/Panel/main/scripts/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/lqqai/Panel/main/scripts/install.sh | sudo bash
 
 # 通过参数自定义端口（加 -y / --non-interactive 可跳过交互提示）
-curl -fsSL https://raw.githubusercontent.com/hugqq/Panel/main/scripts/install.sh | sudo bash -s -- --web-port 28888 --api-port 29999 -y
+curl -fsSL https://raw.githubusercontent.com/lqqai/Panel/main/scripts/install.sh | sudo bash -s -- --web-port 28888 --api-port 29999 -y
 ```
 
 支持环境变量自定义：

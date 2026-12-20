@@ -405,21 +405,22 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 					pv.TrafficLimitBytes = ts.LimitBytes
 					pv.TrafficUsedPct = math.Round(ts.UsedPct*10) / 10
 				}
-			} else if nst, ok := statsMap[n.ID]; ok {
-				pv.CPUPct = math.Round(nst.CPUPct*10) / 10
-				pv.MemPct = math.Round(nst.MemPct*10) / 10
-				pv.DiskPct = math.Round(nst.DiskPct*10) / 10
-				pv.Load1 = math.Round(nst.Load1*100) / 100
-				pv.NetRxBps = nst.NetRxBps
-				pv.NetTxBps = nst.NetTxBps
-				pv.TrafficUsedBytes = nst.TrafficUsedBytes
-				pv.TrafficLimitBytes = nst.TrafficLimitBytes
-				pv.TrafficUsedPct = math.Round(nst.TrafficUsedPct*10) / 10
+			} else {
+				nst, hasStat := statsMap[n.ID]
+				if hasStat {
+					pv.CPUPct = math.Round(nst.CPUPct*10) / 10
+					pv.MemPct = math.Round(nst.MemPct*10) / 10
+					pv.DiskPct = math.Round(nst.DiskPct*10) / 10
+					pv.Load1 = math.Round(nst.Load1*100) / 100
+					pv.NetRxBps = nst.NetRxBps
+					pv.NetTxBps = nst.NetTxBps
+				}
+				pv.TrafficUsedBytes, pv.TrafficLimitBytes, pv.TrafficUsedPct = resolveRemoteNodeTrafficQuota(n, nst, hasStat)
 			}
-			if pv.TrafficLimitBytes <= 0 && n.TrafficLimitGB > 0 {
-				pv.TrafficLimitBytes = int64(n.TrafficLimitGB * 1024 * 1024 * 1024)
+			if n.IsLocal && pv.TrafficLimitBytes <= 0 && n.TrafficLimitGB > 0 {
+				pv.TrafficLimitBytes = int64(math.Round(n.TrafficLimitGB * 1024 * 1024 * 1024))
 			}
-			if pv.TrafficLimitBytes > 0 && pv.TrafficUsedPct <= 0 {
+			if n.IsLocal && pv.TrafficLimitBytes > 0 && pv.TrafficUsedPct <= 0 {
 				pv.TrafficUsedPct = math.Round((float64(pv.TrafficUsedBytes)/float64(pv.TrafficLimitBytes))*1000) / 10
 			}
 			pv.NetRxText = fmtPublicBps(pv.NetRxBps)

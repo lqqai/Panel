@@ -36,10 +36,11 @@ type NodeMetricSnapshot struct {
 	Load1             float64   `json:"load1"`
 	NetRxBps          int64     `json:"net_rx_bps"`
 	NetTxBps          int64     `json:"net_tx_bps"`
-	TrafficUsedBytes  int64     `json:"traffic_used_bytes,omitempty"`
-	TrafficLimitBytes int64     `json:"traffic_limit_bytes,omitempty"`
-	TrafficUsedPct    float64   `json:"traffic_used_pct,omitempty"`
-	TrafficResetDay   int       `json:"traffic_reset_day,omitempty"`
+	TrafficUsedBytes    int64     `json:"traffic_used_bytes,omitempty"`
+	TrafficLimitBytes   int64     `json:"traffic_limit_bytes,omitempty"`
+	TrafficUsedPct      float64   `json:"traffic_used_pct,omitempty"`
+	TrafficQuotaEnabled bool      `json:"traffic_quota_enabled,omitempty"`
+	TrafficResetDay     int       `json:"traffic_reset_day,omitempty"`
 	TrafficCycleStart string    `json:"traffic_cycle_start,omitempty"`
 	TrafficCycleEnd   string    `json:"traffic_cycle_end,omitempty"`
 	UpdatedAt         time.Time `json:"-"`

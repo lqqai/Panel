@@ -64,11 +64,31 @@ func daysUntil(expireAt, nowUnix int64) int {
 
 func applyAssetTrafficQuota(item *NodeOverviewItem) {
 	if item.TrafficLimitBytes <= 0 && item.TrafficLimitGB > 0 {
-		item.TrafficLimitBytes = int64(item.TrafficLimitGB * 1024 * 1024 * 1024)
+		item.TrafficLimitBytes = int64(math.Round(item.TrafficLimitGB * 1024 * 1024 * 1024))
 	}
 	if item.TrafficLimitBytes > 0 {
 		item.TrafficUsedPct = math.Round((float64(item.TrafficUsedBytes)/float64(item.TrafficLimitBytes))*1000) / 10
 	}
+}
+
+// resolveRemoteNodeTrafficQuota determines effective traffic usage/limit for a remote node.
+// Priority:
+// 1) Explicit Master node asset traffic_limit_gb > 0
+// 2) Remote agent heartbeat with TrafficQuotaEnabled == true and TrafficLimitBytes > 0
+// 3) Otherwise unlimited (limit = 0, usedPct = 0), ignoring legacy agents' default 1000 GiB when quota is disabled.
+func resolveRemoteNodeTrafficQuota(n nodehub.NodeInfo, st nodehub.NodeMetricSnapshot, hasStat bool) (usedBytes, limitBytes int64, usedPct float64) {
+	if hasStat {
+		usedBytes = st.TrafficUsedBytes
+	}
+	if n.TrafficLimitGB > 0 {
+		limitBytes = int64(math.Round(n.TrafficLimitGB * 1024 * 1024 * 1024))
+	} else if hasStat && st.TrafficQuotaEnabled && st.TrafficLimitBytes > 0 {
+		limitBytes = st.TrafficLimitBytes
+	}
+	if limitBytes > 0 {
+		usedPct = math.Round((float64(usedBytes)/float64(limitBytes))*1000) / 10
+	}
+	return usedBytes, limitBytes, usedPct
 }
 
 // resolveTargetNodeIDs merges explicit node IDs with optional group and tag filters.
@@ -148,6 +168,7 @@ func (s *Server) handleAssetsSummary(w http.ResponseWriter, r *http.Request) {
 	online := 0
 	totalMonthlyCNY := 0.0
 	var totalUsed, totalLimit int64
+	hasUnlimited := false
 	expiredCount := 0
 
 	for _, n := range nodes {
@@ -185,11 +206,15 @@ func (s *Server) handleAssetsSummary(w http.ResponseWriter, r *http.Request) {
 		used, limit := int64(0), int64(0)
 		if n.IsLocal {
 			used, limit = localUsed, localLimit
-		} else if st, ok := statsMap[n.ID]; ok {
-			used, limit = st.TrafficUsedBytes, st.TrafficLimitBytes
+			if limit <= 0 && n.TrafficLimitGB > 0 {
+				limit = int64(math.Round(n.TrafficLimitGB * 1024 * 1024 * 1024))
+			}
+		} else {
+			st, hasStat := statsMap[n.ID]
+			used, limit, _ = resolveRemoteNodeTrafficQuota(n, st, hasStat)
 		}
-		if limit <= 0 && n.TrafficLimitGB > 0 {
-			limit = int64(n.TrafficLimitGB * 1024 * 1024 * 1024)
+		if limit <= 0 {
+			hasUnlimited = true
 		}
 		totalUsed += used
 		totalLimit += limit
@@ -211,23 +236,26 @@ func (s *Server) handleAssetsSummary(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(expiring, func(i, j int) bool { return expiring[i].DaysLeft < expiring[j].DaysLeft })
 	totalMonthlyCNY = math.Round(totalMonthlyCNY*100) / 100
 	trafficPct := 0.0
-	if totalLimit > 0 {
+	if hasUnlimited {
+		totalLimit = 0
+	} else if totalLimit > 0 {
 		trafficPct = math.Round((float64(totalUsed)/float64(totalLimit))*1000) / 10
 	}
 	auth.WriteJSON(w, 200, 0, map[string]any{
-		"total_nodes":         len(nodes),
-		"online_nodes":        online,
-		"total_monthly_cny":   totalMonthlyCNY,
-		"total_annual_cny":    math.Round(totalMonthlyCNY*12*100) / 100,
-		"monthly_by_currency": monthlyByCurrency,
-		"total_traffic_used":  totalUsed,
-		"total_traffic_limit": totalLimit,
-		"total_traffic_pct":   trafficPct,
-		"expiring_count":      len(expiring),
-		"expired_count":       expiredCount,
-		"expiring_nodes":      expiring,
-		"by_group":            byGroup,
-		"by_provider":         byProvider,
+		"total_nodes":           len(nodes),
+		"online_nodes":          online,
+		"total_monthly_cny":     totalMonthlyCNY,
+		"total_annual_cny":      math.Round(totalMonthlyCNY*12*100) / 100,
+		"monthly_by_currency":   monthlyByCurrency,
+		"total_traffic_used":    totalUsed,
+		"total_traffic_limit":   totalLimit,
+		"total_traffic_pct":     trafficPct,
+		"has_unlimited_traffic": hasUnlimited,
+		"expiring_count":        len(expiring),
+		"expired_count":         expiredCount,
+		"expiring_nodes":        expiring,
+		"by_group":              byGroup,
+		"by_provider":           byProvider,
 	}, "ok")
 }
 

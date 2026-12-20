@@ -109,20 +109,18 @@ func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
 			}
 			applyAssetTrafficQuota(&item)
 		} else {
-			if st, ok := statsMap[nodes[i].ID]; ok {
+			st, hasStat := statsMap[nodes[i].ID]
+			if hasStat {
 				item.CPUPct = st.CPUPct
 				item.MemPct = st.MemPct
 				item.DiskPct = st.DiskPct
 				item.Load1 = st.Load1
 				item.NetRxBps = st.NetRxBps
 				item.NetTxBps = st.NetTxBps
-				item.TrafficUsedBytes = st.TrafficUsedBytes
-				item.TrafficLimitBytes = st.TrafficLimitBytes
-				item.TrafficUsedPct = st.TrafficUsedPct
 				item.TrafficCycleStart = st.TrafficCycleStart
 				item.TrafficCycleEnd = st.TrafficCycleEnd
 			}
-			applyAssetTrafficQuota(&item)
+			item.TrafficUsedBytes, item.TrafficLimitBytes, item.TrafficUsedPct = resolveRemoteNodeTrafficQuota(nodes[i], st, hasStat)
 			if wp := s.hub.NodeWebPort(nodes[i].ID); wp > 0 {
 				item.WebPort = wp
 				if ip := strings.TrimSpace(nodes[i].PublicIP); ip != "" {

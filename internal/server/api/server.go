@@ -194,8 +194,15 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.alertSvc = alerts.NewEngine(st, s.mc, s.notifySvc)
 	s.alertSvc.SetNodeStatsProvider(func() []alerts.NodeMetric {
 		stats := s.hub.NodeStats()
+		nodeMap := make(map[string]nodehub.NodeInfo)
+		if nodes, err := s.hub.ListNodes(); err == nil {
+			for _, ni := range nodes {
+				nodeMap[ni.ID] = ni
+			}
+		}
 		out := make([]alerts.NodeMetric, 0, len(stats))
 		for _, n := range stats {
+			used, limit, pct := resolveRemoteNodeTrafficQuota(nodeMap[n.NodeID], n, true)
 			out = append(out, alerts.NodeMetric{
 				NodeID:            n.NodeID,
 				NodeName:          n.NodeName,
@@ -203,9 +210,9 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 				MemPct:            n.MemPct,
 				DiskPct:           n.DiskPct,
 				Load1:             n.Load1,
-				TrafficUsedBytes:  n.TrafficUsedBytes,
-				TrafficLimitBytes: n.TrafficLimitBytes,
-				TrafficUsedPct:    n.TrafficUsedPct,
+				TrafficUsedBytes:  used,
+				TrafficLimitBytes: limit,
+				TrafficUsedPct:    pct,
 			})
 		}
 		return out
@@ -327,6 +334,7 @@ func (s *Server) MetricsSnapshot() nodehub.NodeMetricSnapshot {
 		snap.TrafficUsedBytes = ts.CountedBytes
 		snap.TrafficLimitBytes = ts.LimitBytes
 		snap.TrafficUsedPct = ts.UsedPct
+		snap.TrafficQuotaEnabled = ts.Config.Enabled && ts.LimitBytes > 0
 		snap.TrafficResetDay = ts.Config.ResetDay
 		snap.TrafficCycleStart = ts.CycleStart
 		snap.TrafficCycleEnd = ts.CycleEnd

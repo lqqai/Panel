@@ -1,7 +1,17 @@
 import { Button, Input, Label, TextArea } from '@heroui/react'
-import { api } from '../../lib/api'
+import { api, copyText } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { HeroCheckbox, Modal } from '../UiPrimitives'
+import {
+  buildHy2ShareURI,
+  buildTsubasaShareURI,
+  buildYamabikoClientConfig,
+  extractHy2Password,
+  extractTsubasaPassword,
+  randomSecret,
+  replaceHy2Password,
+  replaceTsubasaPassword,
+} from './tunnelHelpers'
 
 export interface TunnelToolRef {
   id: string
@@ -13,6 +23,7 @@ export interface TunnelToolRef {
 
 export function TunnelConfigModal({
   tunnel,
+  hostAddr = '',
   tunCfg,
   tunExtraArgs,
   setTunCfg,
@@ -23,6 +34,7 @@ export function TunnelConfigModal({
   toast,
 }: {
   tunnel: TunnelToolRef
+  hostAddr?: string
   tunCfg: string
   tunExtraArgs: string
   setTunCfg: (v: string | ((prev: string) => string)) => void
@@ -33,6 +45,9 @@ export function TunnelConfigModal({
   toast: (m: string, err?: boolean) => void
 }) {
   const { t } = useI18n()
+  const hy2Dir = tunnel.config_path.replace(/[/\\][^/\\]+$/, '') || '/opt/panel/data/tunnels/hysteria2'
+  const hy2Cert = `${hy2Dir}/server.crt`
+  const hy2Key = `${hy2Dir}/server.key`
   return (
     <Modal
       title={`${tunnel.name} · ${tunnel.installed ? t('配置与管理', 'Configure & Manage') : t('部署与初始化配置', 'Deploy & Configure')}`}
@@ -105,7 +120,168 @@ export function TunnelConfigModal({
               {t('Relay 转发模板', 'Relay Template')}
             </Button>
           )}
+          {tunnel.id === 'tsubasa' && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  const pw = extractTsubasaPassword(tunCfg) || randomSecret(24)
+                  setTunCfg(
+                    `# Tsubasa Exit / Full-IP VPN 网关 (tsubasa-tun，适配 Yamabiko)\nmode        = "server"\nlisten      = ":15300"\ntun-addr    = "10.9.0.1/24"\ngateway     = true\nstreams     = true\nfec         = true\nobfs        = true\nobfs-prefix = "tls"\npassword    = "${pw}"\n`,
+                  )
+                }}
+              >
+                {t('Exit / Yamabiko 服务端', 'Exit / Yamabiko')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  const pw = extractTsubasaPassword(tunCfg) || randomSecret(24)
+                  setTunCfg(
+                    `# Tsubasa QUIC HTTP/3 伪装模式 (tsubasa-tun)\nmode      = "server"\nlisten    = ":443"\ntun-addr  = "10.9.0.1/24"\ngateway   = true\nstreams   = true\nfec       = true\nobfs      = false\nlook      = "quic"\nlook-site = "www.bing.com:443"\npassword  = "${pw}"\n`,
+                  )
+                }}
+              >
+                {t('QUIC 伪装 (HTTP/3)', 'QUIC Look')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  const pw = extractTsubasaPassword(tunCfg) || randomSecret(24)
+                  setTunCfg(
+                    `# Tsubasa UDP 隧道 (tsubasa-server，如前置 WireGuard)\nlisten      = ":15300"\nupstream    = "127.0.0.1:51820"\nfec         = true\nharq        = true\nobfs        = true\nobfs-prefix = "tls"\npassword    = "${pw}"\n`,
+                  )
+                }}
+              >
+                {t('UDP 隧道 (WireGuard)', 'UDP Tunnel')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  const pw = extractTsubasaPassword(tunCfg) || randomSecret(24)
+                  setTunCfg(
+                    `# Tsubasa 中继节点 (tsubasa-middle)\nlisten      = ":15300"\nnext        = "landing.example:15300"\nfec         = true\nobfs        = true\nobfs-prefix = "tls"\npassword    = "${pw}"\n`,
+                  )
+                }}
+              >
+                {t('中继节点 (Middle)', 'Middle Relay')}
+              </Button>
+              <Button size="sm" variant="outline" onPress={() => setTunCfg((prev) => replaceTsubasaPassword(prev, randomSecret(24)))}>
+                {t('随机密钥', 'New Secret')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={async () => {
+                  const { uri, error } = buildTsubasaShareURI(tunCfg, hostAddr)
+                  if (error) {
+                    toast(error, true)
+                    return
+                  }
+                  await copyText(uri)
+                  toast(t('已复制 tsubasa:// 分享链接', 'Copied tsubasa:// link'))
+                }}
+              >
+                {t('复制 tsubasa:// 链接', 'Copy tsubasa://')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={async () => {
+                  const { text, error } = buildYamabikoClientConfig(tunCfg, hostAddr)
+                  if (error) {
+                    toast(error, true)
+                    return
+                  }
+                  await copyText(text)
+                  toast(t('已复制 Yamabiko 客户端配置', 'Copied yamabiko.toml'))
+                }}
+              >
+                {t('复制 Yamabiko 配置', 'Copy yamabiko.toml')}
+              </Button>
+            </>
+          )}
+          {tunnel.id === 'hysteria2' && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  const pw = extractHy2Password(tunCfg) || randomSecret(24)
+                  setTunCfg(
+                    `# Hysteria 2 (hy2) 自签证书 (IP 直连)\nlisten: :8443\n\ntls:\n  cert: ${hy2Cert}\n  key: ${hy2Key}\n\nauth:\n  type: password\n  password: "${pw}"\n\nmasquerade:\n  type: proxy\n  proxy:\n    url: https://news.ycombinator.com/\n    rewriteHost: true\n`,
+                  )
+                }}
+              >
+                {t('自签证书 (IP 直连)', 'Self-Signed IP')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  const pw = extractHy2Password(tunCfg) || randomSecret(24)
+                  setTunCfg(
+                    `# Hysteria 2 (hy2) ACME 自动域名证书\nlisten: :443\n\nacme:\n  domains:\n    - your.domain.com\n  email: admin@your.domain.com\n\nauth:\n  type: password\n  password: "${pw}"\n\nmasquerade:\n  type: proxy\n  proxy:\n    url: https://news.ycombinator.com/\n    rewriteHost: true\n`,
+                  )
+                }}
+              >
+                {t('ACME 域名证书', 'ACME Domain')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  setTunCfg((prev) => {
+                    if (/^\s*obfs\s*:/m.test(prev)) return prev
+                    const sep = prev.endsWith('\n') ? '' : '\n'
+                    return `${prev}${sep}\nobfs:\n  type: salamander\n  salamander:\n    password: "${randomSecret(16)}"\n`
+                  })
+                }}
+              >
+                {t('Salamander 混淆', 'Add Salamander')}
+              </Button>
+              <Button size="sm" variant="outline" onPress={() => setTunCfg((prev) => replaceHy2Password(prev, randomSecret(24)))}>
+                {t('随机密码', 'New Password')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={async () => {
+                  const { uri, error } = buildHy2ShareURI(tunCfg, hostAddr)
+                  if (error) {
+                    toast(error, true)
+                    return
+                  }
+                  await copyText(uri)
+                  toast(t('已复制 hysteria2:// 分享链接', 'Copied hysteria2:// link'))
+                }}
+              >
+                {t('复制 hy2:// 链接', 'Copy hy2://')}
+              </Button>
+            </>
+          )}
         </div>
+
+        {tunnel.id === 'tsubasa' && (
+          <div className="panel-surface p-2 text-[11px] text-[var(--text-muted)] leading-relaxed">
+            {t(
+              '一键下载官方 AFK-in-RL/tsubasa 全套二进制（tsubasa-tun / server / client / middle），自动按配置切换启动程序。支持单端口 (:15300) 或端口范围 (:15300-15307)，请在防火墙/安全组放行对应 UDP 端口。',
+              'Downloads official AFK-in-RL/tsubasa binaries and auto-selects the binary by config mode. Supports single port or range; allow the UDP port(s) in your firewall.',
+            )}
+          </div>
+        )}
+        {tunnel.id === 'hysteria2' && (
+          <div className="panel-surface p-2 text-[11px] text-[var(--text-muted)] leading-relaxed">
+            {t(
+              '自签模式安装时自动生成 10 年期 ECDSA TLS 证书（CN=bing.com）。请在防火墙/安全组放行对应 UDP 端口（默认 8443/udp）。',
+              'Self-signed mode auto-generates a 10-year ECDSA TLS cert on install. Allow the UDP port (default 8443/udp) in your firewall.',
+            )}
+          </div>
+        )}
 
         <div>
           <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('配置文件内容', 'Configuration Content')}</Label>

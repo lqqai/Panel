@@ -25,6 +25,7 @@ import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
 import { TunnelConfigModal, TunnelUninstallModal } from '../components/tools/TunnelConfigModal'
+import { ensureClientConfigPassword } from '../components/tools/tunnelHelpers'
 import { NodeQualityModal, NQRunSummary } from '../components/NodeQualityModal'
 import { Iperf3Modal, Iperf3RunSummary, Iperf3ServerStatus } from '../components/Iperf3Modal'
 import { NetDiagModal } from '../components/NetDiagModal'
@@ -1082,7 +1083,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
         subtitle: tn.service_name,
         installed: tn.installed,
         running: tn.running,
-        searchKeywords: `${tn.id} ${tn.name} ${tn.category} tunnel relay 穿透 中转`,
+        searchKeywords: `${tn.id} ${tn.name} ${tn.category} tunnel relay tsubasa yamabiko udp vpn fec quic hysteria hysteria2 hy2 salamander 穿透 中转 协议`,
         summaryLine1: tn.installed ? `${t('版本', 'Ver')}: ${tn.version || 'installed'}` : t('未安装 · 点击部署一键拉取官方二进制', 'Not installed · 1-click official binary deploy'),
         summaryLine2: `${t('配置', 'Cfg')}: ${tn.config_path}`,
         footerTag: tn.id.toUpperCase(),
@@ -1090,12 +1091,12 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
         icon: <Network className="w-[18px] h-[18px]" />,
         onPrimary: () => {
           setTunnelModal(tn)
-          setTunCfg(tn.config_text || '')
+          setTunCfg(!tn.installed ? ensureClientConfigPassword(tn.id, tn.config_text || '') : (tn.config_text || ''))
           setTunExtraArgs(tn.extra_args || '')
         },
         onManage: () => {
           setTunnelModal(tn)
-          setTunCfg(tn.config_text || '')
+          setTunCfg(!tn.installed ? ensureClientConfigPassword(tn.id, tn.config_text || '') : (tn.config_text || ''))
           setTunExtraArgs(tn.extra_args || '')
         },
         onStartStop: async () => {
@@ -1499,7 +1500,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
                   { key: 'all', label: `${t('全部', 'All')} (${tiles.length})` },
                   { key: 'installed', label: `${t('已安装', 'Installed')} (${installedCount})` },
                   { key: 'available', label: `${t('未安装', 'Available')} (${availableCount})` },
-                  ...(isViewer ? [] : [{ key: 'tunnels', label: `${t('穿透 & 中转', 'Tunnels')} (${tunnelTilesCount})` }]),
+                  ...(isViewer ? [] : [{ key: 'tunnels', label: `${t('穿透 & 协议', 'Tunnels & Protocols')} (${tunnelTilesCount})` }]),
                   { key: 'utility', label: `${t('诊断', 'Diagnostics')} (${utilityCount})` },
                 ]}
               />
@@ -1750,6 +1751,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
       {tunnelModal && (
         <TunnelConfigModal
           tunnel={tunnelModal}
+          hostAddr={webHost}
           tunCfg={tunCfg}
           tunExtraArgs={tunExtraArgs}
           setTunCfg={setTunCfg}

@@ -113,3 +113,36 @@ func TestAlertRateLimiter(t *testing.T) {
 		t.Fatal("sig1 should be allowed after hour resets")
 	}
 }
+
+func TestActiveCredsFallbackOnDeletedProvider(t *testing.T) {
+	dir := t.TempDir()
+	v, _ := vault.LoadOrInit(dir)
+	st, err := store.Open(dir, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	svc := NewService(st)
+	if _, _, _, err := svc.activeCreds("ai_deleted"); err == nil {
+		t.Fatal("expected error when no enabled provider exists")
+	}
+	p, err := svc.SaveProvider(Provider{
+		Name:      "openrouter-default",
+		BaseURL:   "https://openrouter.ai/api/v1",
+		APIKey:    "sk-or-test-key",
+		Model:     "deepseek/deepseek-v4.1-flash-1214",
+		IsDefault: true,
+		Enabled:   true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, key, model, err := svc.activeCreds("ai_deleted_stale_id")
+	if err != nil {
+		t.Fatalf("expected fallback to default provider, got err: %v", err)
+	}
+	if base != p.BaseURL || key != "sk-or-test-key" || model != p.Model {
+		t.Fatalf("unexpected fallback creds: base=%q key=%q model=%q", base, key, model)
+	}
+}

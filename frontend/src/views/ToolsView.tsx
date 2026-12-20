@@ -1525,8 +1525,31 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
           <ViewportCard bodyClassName="p-4 flex flex-col">
             {!loaded ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
-                <Skeleton className="h-[164px] rounded-xl" />
-                <Skeleton className="h-[164px] rounded-xl" />
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 flex flex-col justify-between gap-3 h-[172px]"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Skeleton className="w-9 h-9 rounded-xl shrink-0" />
+                        <div className="space-y-1.5 min-w-0">
+                          <Skeleton className="w-24 h-3.5 rounded-md" />
+                          <Skeleton className="w-16 h-2.5 rounded-md" />
+                        </div>
+                      </div>
+                      <Skeleton className="w-14 h-5 rounded-full shrink-0" />
+                    </div>
+                    <div className="space-y-2">
+                      <Skeleton className="w-11/12 h-3 rounded-md" />
+                      <Skeleton className="w-3/4 h-3 rounded-md" />
+                    </div>
+                    <div className="pt-2.5 border-t border-[var(--border)]/60 flex items-center justify-between gap-2">
+                      <Skeleton className="w-20 h-3 rounded-md" />
+                      <Skeleton className="w-16 h-7 rounded-lg" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : filteredTiles.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-12">

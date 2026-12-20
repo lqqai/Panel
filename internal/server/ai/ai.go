@@ -135,15 +135,16 @@ func (s *Service) activeCreds(providerID string) (baseURL, apiKey, model string,
 	if pid := strings.TrimSpace(providerID); pid != "" {
 		err = s.st.DB.QueryRow(`SELECT base_url, api_key_enc, model FROM ai_providers WHERE id=? AND enabled=1 LIMIT 1`, pid).
 			Scan(&baseURL, &keyEnc, &model)
-		if err != nil {
-			return "", "", "", fmt.Errorf("AI provider %q not found or disabled", pid)
+		if err == nil {
+			apiKey, _ = s.st.Vault.Decrypt(keyEnc)
+			return strings.TrimRight(baseURL, "/"), apiKey, model, nil
 		}
-	} else {
-		err = s.st.DB.QueryRow(`SELECT base_url, api_key_enc, model FROM ai_providers WHERE enabled=1 ORDER BY is_default DESC, updated_at DESC LIMIT 1`).
-			Scan(&baseURL, &keyEnc, &model)
-		if err != nil {
-			return "", "", "", errors.New("no enabled AI provider configured in Settings -> AI")
-		}
+		// Fall back to the active default provider if a drawer held a stale/deleted provider ID.
+	}
+	err = s.st.DB.QueryRow(`SELECT base_url, api_key_enc, model FROM ai_providers WHERE enabled=1 ORDER BY is_default DESC, updated_at DESC LIMIT 1`).
+		Scan(&baseURL, &keyEnc, &model)
+	if err != nil {
+		return "", "", "", errors.New("no enabled AI provider configured in Settings -> AI")
 	}
 	apiKey, _ = s.st.Vault.Decrypt(keyEnc)
 	return strings.TrimRight(baseURL, "/"), apiKey, model, nil

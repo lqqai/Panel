@@ -2,7 +2,26 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Button, Card, Chip, Input, TextArea } from '@heroui/react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { ArrowLeft, ArrowRight, Columns2, FileText, Folder, Plus, RefreshCw, Search, Square, Terminal as TermIcon, Trash2, Upload } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Columns2,
+  Download,
+  FileArchive,
+  FileCode2,
+  FileText,
+  Folder,
+  Link2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Square,
+  Terminal as TermIcon,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { api, downloadURL, fmtBytes, fmtTime, getActiveNodeId, wsURL } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import {
@@ -26,6 +45,25 @@ interface FileEntry {
   perm: string
   size: number
   mtime: number
+}
+
+const CODE_EXT_RE = /\.(sh|json|ya?ml|conf|env|tsx?|jsx?|go|py|toml|ini|sql|css|html|md|xml|cfg)$/i
+const ARCHIVE_EXT_RE = /\.(tar|gz|tgz|zip|xz|7z|rar|bz2)$/i
+
+function renderEntryIcon(en: FileEntry) {
+  if (en.is_dir) {
+    return <Folder className="w-4 h-4 shrink-0 text-amber-500/90 fill-amber-500/15" />
+  }
+  if (en.perm === '0777') {
+    return <Link2 className="w-3.5 h-3.5 shrink-0 text-sky-500/90" />
+  }
+  if (CODE_EXT_RE.test(en.name)) {
+    return <FileCode2 className="w-3.5 h-3.5 shrink-0 text-emerald-500/90" />
+  }
+  if (ARCHIVE_EXT_RE.test(en.name)) {
+    return <FileArchive className="w-3.5 h-3.5 shrink-0 text-violet-500/90" />
+  }
+  return <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
 }
 
 interface SearchMatch {
@@ -540,10 +578,15 @@ export function FilesView({
     const uploadRef = paneKey === 'left' ? uploadLeftRef : uploadRightRef
     const crumbs = splitCrumbs(st.cwd)
 
+    const dirCount = st.entries.filter((x) => x.is_dir).length
+    const fileCount = st.entries.length - dirCount
+
     return (
       <Card
-        className={`flex-1 min-h-[320px] md:min-h-0 flex flex-col bg-[var(--bg-elevated)] border rounded-2xl overflow-hidden shadow-xs p-0 gap-0 transition-colors relative ${
-          isActive ? 'border-[var(--text)]' : 'border-[var(--border)]'
+        className={`flex-1 min-h-[320px] md:min-h-0 flex flex-col bg-[var(--bg-elevated)] border rounded-2xl overflow-hidden p-0 gap-0 transition-all relative ${
+          isActive
+            ? 'border-[var(--border-strong)] ring-1 ring-[var(--border-strong)]/50 shadow-sm'
+            : 'border-[var(--border)] shadow-xs'
         }`}
         style={
           isHoverPane
@@ -569,8 +612,13 @@ export function FilesView({
         {/* Pane Header */}
         <div className="shrink-0 px-3 py-2 border-b border-[var(--border)] bg-[var(--surface-2)]/70 flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="mono text-[11px] font-semibold whitespace-nowrap">
-              {isActive ? '●' : '○'} {paneKey === 'left' ? t('本地 / 左侧', 'Left Pane') : t('右侧栏', 'Right Pane')}
+            <span className="mono text-[11px] font-semibold whitespace-nowrap inline-flex items-center gap-1.5">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isActive ? 'bg-[var(--accent-bg)]' : 'bg-[var(--border-strong)]'
+                }`}
+              />
+              {paneKey === 'left' ? t('本地 / 左侧', 'Left Pane') : t('右侧栏', 'Right Pane')}
             </span>
             <div className="w-36 sm:w-44">
               <HeroSelect
@@ -644,17 +692,28 @@ export function FilesView({
         </div>
 
         {/* Breadcrumbs + Path Input */}
-        <div className="shrink-0 px-3 py-1.5 border-b border-[var(--border)] flex flex-wrap items-center gap-1.5 bg-[var(--bg)]">
-          <Button size="sm" variant="outline" className="mono h-6 min-w-0 px-2" onPress={() => loadPane(paneKey, parentOf(st.cwd))}>
-            ..
+        <div className="shrink-0 px-3 py-1.5 border-b border-[var(--border)] flex flex-wrap items-center gap-1.5 bg-[var(--bg)]/60">
+          <Button
+            size="sm"
+            variant="outline"
+            isIconOnly
+            className="h-7 w-7 min-w-7 rounded-lg"
+            aria-label={t('返回上级目录', 'Parent directory')}
+            onPress={() => loadPane(paneKey, parentOf(st.cwd))}
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
           </Button>
           <div className="flex flex-wrap items-center gap-0.5 text-[11px] mono">
             {crumbs.map((c, idx) => (
               <React.Fragment key={c.full}>
-                {idx > 1 && <span className="text-[var(--text-subtle)]">/</span>}
+                {idx > 1 && <span className="text-[var(--text-subtle)] px-0.5">/</span>}
                 <button
-                  className={`px-1.5 py-0.5 rounded hover:bg-[var(--surface-hover)] cursor-pointer ${
-                    dropHover?.pane === paneKey && dropHover.dir === c.full ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : ''
+                  className={`px-1.5 py-0.5 rounded-md transition-colors hover:bg-[var(--surface-hover)] cursor-pointer ${
+                    dropHover?.pane === paneKey && dropHover.dir === c.full
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : idx === crumbs.length - 1
+                        ? 'font-semibold text-[var(--text)]'
+                        : 'text-[var(--text-muted)]'
                   }`}
                   onClick={() => loadPane(paneKey, c.full)}
                   onDragOver={(e) => {
@@ -670,7 +729,7 @@ export function FilesView({
             ))}
           </div>
           <Input
-            className="mono h-6 text-[11px] flex-1 min-w-[120px]"
+            className="mono h-7 text-[11px] flex-1 min-w-[120px] rounded-lg"
             value={st.pathInput}
             onChange={(e) => setPanes((prev) => ({ ...prev, [paneKey]: { ...prev[paneKey], pathInput: e.target.value } }))}
             onKeyDown={(e) => {
@@ -715,9 +774,11 @@ export function FilesView({
           <table className="panel-table">
             <thead>
               <tr>
-                <th className="w-7">
+                <th className="w-8">
                   <input
                     type="checkbox"
+                    aria-label={t('全选', 'Select all')}
+                    className="w-3.5 h-3.5 rounded accent-[var(--accent-bg)] cursor-pointer align-middle"
                     checked={st.entries.length > 0 && st.selected.length === st.entries.length}
                     onChange={(e) =>
                       setPanes((prev) => ({
@@ -729,8 +790,8 @@ export function FilesView({
                 </th>
                 <th>{t('名称', 'Name')}</th>
                 <th className="hidden sm:table-cell">{t('权限', 'Perm')}</th>
-                <th>{t('大小', 'Size')}</th>
-                <th className="text-right">{t('操作')}</th>
+                <th className="text-right">{t('大小', 'Size')}</th>
+                <th className="text-right w-28">{t('操作')}</th>
               </tr>
             </thead>
             <tbody>
@@ -743,10 +804,12 @@ export function FilesView({
               )}
               {st.entries.map((en) => {
                 const isFolderDrop = en.is_dir && dropHover?.pane === paneKey && dropHover.dir === en.path
+                const isSelected = st.selected.includes(en.path)
                 return (
                   <tr
                     key={en.path}
                     draggable
+                    className={`group transition-colors ${isSelected ? 'bg-[var(--surface-2)]/70' : ''}`}
                     style={isFolderDrop ? { outline: '1.5px dashed var(--text)', background: 'var(--surface-hover)' } : undefined}
                     onDragStart={(e) => {
                       const paths = st.selected.includes(en.path) ? st.selected : [en.path]
@@ -775,10 +838,12 @@ export function FilesView({
                       setCtxMenu({ x: e.clientX, y: e.clientY, pane: paneKey, entry: en })
                     }}
                   >
-                    <td>
+                    <td className="w-8">
                       <input
                         type="checkbox"
-                        checked={st.selected.includes(en.path)}
+                        aria-label={en.name}
+                        className="w-3.5 h-3.5 rounded accent-[var(--accent-bg)] cursor-pointer align-middle"
+                        checked={isSelected}
                         onChange={(e) =>
                           setPanes((prev) => ({
                             ...prev,
@@ -794,16 +859,17 @@ export function FilesView({
                     </td>
                     <td>
                       <button
-                        className="flex items-center gap-1.5 mono font-medium hover:underline cursor-pointer text-left"
+                        className="flex items-center gap-2 mono font-medium hover:underline cursor-pointer text-left"
                         onClick={() => openFile(paneKey, en)}
                       >
-                        {en.is_dir ? <Folder className="w-3.5 h-3.5 shrink-0" /> : <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />}
-                        <span className="truncate max-w-[140px] sm:max-w-[220px]">{en.name}</span>
+                        {renderEntryIcon(en)}
+                        <span className="truncate max-w-[140px] sm:max-w-[240px]">{en.name}</span>
                       </button>
                     </td>
                     <td className="hidden sm:table-cell">
                       <button
-                        className="mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+                        className="px-1.5 py-0.5 rounded-md bg-[var(--surface-2)] mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                        title={t('修改权限', 'Change permissions')}
                         onClick={() => {
                           setChmodEntry({ pane: paneKey, entry: en })
                           setChmodVal(en.perm || '0755')
@@ -812,24 +878,38 @@ export function FilesView({
                         {en.perm}
                       </button>
                     </td>
-                    <td className="mono text-[11px] text-[var(--text-muted)]">{en.is_dir ? '-' : fmtBytes(en.size)}</td>
+                    <td className="mono text-[11px] text-[var(--text-muted)] text-right tabular-nums whitespace-nowrap">{en.is_dir ? '-' : fmtBytes(en.size)}</td>
                     <td className="text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <Button size="sm" variant="outline" onPress={() => setRenameModal({ pane: paneKey, entry: en, val: en.name })}>
-                          {t('改名', 'Rename')}
-                        </Button>
+                      <div className="inline-flex items-center justify-end gap-0.5 opacity-75 group-hover:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          title={t('改名', 'Rename')}
+                          aria-label={t('改名', 'Rename')}
+                          className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                          onClick={() => setRenameModal({ pane: paneKey, entry: en, val: en.name })}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
                         {!en.is_dir && (
                           <a
-                            className="panel-btn panel-btn-sm"
+                            title={t('下载', 'Download')}
+                            aria-label={t('下载', 'Download')}
+                            className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
                             href={downloadURL(`/api/v1/files/download?path=${encodeURIComponent(en.path)}`, panes[paneKey].nodeId)}
                             download={en.name}
                           >
-                            {t('下载')}
+                            <Download className="w-3.5 h-3.5" />
                           </a>
                         )}
-                        <Button size="sm" variant="outline" onPress={() => setDelTarget({ pane: paneKey, paths: [en.path], label: en.name })}>
-                          {t('删除')}
-                        </Button>
+                        <button
+                          type="button"
+                          title={t('删除', 'Delete')}
+                          aria-label={t('删除', 'Delete')}
+                          className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-[var(--danger-bg)] cursor-pointer transition-colors"
+                          onClick={() => setDelTarget({ pane: paneKey, paths: [en.path], label: en.name })}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -837,6 +917,18 @@ export function FilesView({
               })}
             </tbody>
           </table>
+        </div>
+
+        {/* Compact Status Footer */}
+        <div className="shrink-0 px-3 py-1.5 border-t border-[var(--border)] bg-[var(--surface-2)]/40 flex items-center justify-between text-[11px] mono text-[var(--text-subtle)]">
+          <span>
+            {t('{d} 个目录 · {f} 个文件', '{d} folders · {f} files', { d: dirCount, f: fileCount })}
+          </span>
+          {st.selected.length > 0 && (
+            <span className="text-[var(--text-muted)] font-medium">
+              {t('已选 {n} 项', '{n} selected', { n: st.selected.length })}
+            </span>
+          )}
         </div>
 
         {dropHover?.pane === paneKey && (
@@ -877,6 +969,7 @@ export function FilesView({
               },
             ]}
           />
+          <span className="hidden sm:block w-px h-5 bg-[var(--border)] mx-0.5" />
           {['/', '/root', '/opt/panel', '/var/log'].map((bm) => (
             <button
               key={bm}

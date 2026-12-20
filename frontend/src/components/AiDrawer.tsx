@@ -85,17 +85,25 @@ export function AiDrawer({
 
   useEffect(() => {
     if (!open || isViewer) return
-    api<AiProviderOpt[]>('/api/v1/ai/providers', { nodeId: 'local', silentError: true })
-      .then((list) => {
-        const enabled = (list || []).filter((p) => p.enabled)
-        setProviders(enabled)
-        setProviderId((prev) => {
-          if (prev && enabled.some((p) => p.id === prev)) return prev
-          const def = enabled.find((p) => p.is_default) || enabled[0]
-          return def?.id || ''
+    const refreshProviders = (preferDefault = false) => {
+      api<AiProviderOpt[]>('/api/v1/ai/providers', { nodeId: 'local', silentError: true })
+        .then((list) => {
+          const enabled = (list || []).filter((p) => p.enabled)
+          setProviders(enabled)
+          setProviderId((prev) => {
+            if (!preferDefault && prev && enabled.some((p) => p.id === prev)) return prev
+            const def = enabled.find((p) => p.is_default) || enabled[0]
+            return def?.id || ''
+          })
         })
-      })
-      .catch(() => {})
+        .catch(() => {})
+    }
+    refreshProviders(false)
+    const onProvidersUpdated = () => refreshProviders(true)
+    window.addEventListener('panel:ai-providers-updated', onProvidersUpdated)
+    return () => {
+      window.removeEventListener('panel:ai-providers-updated', onProvidersUpdated)
+    }
   }, [open, isViewer])
 
   useEffect(() => {

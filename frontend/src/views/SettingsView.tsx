@@ -1277,6 +1277,7 @@ export function SettingsView({
                 })
                 toast(t('AI 服务商已加密保存并设为默认', 'AI provider saved as default'))
                 setAiKey('')
+                window.dispatchEvent(new Event('panel:ai-providers-updated'))
                 load()
               }}
             >
@@ -1335,6 +1336,7 @@ export function SettingsView({
                       danger: true,
                       onConfirm: async () => {
                         await api(`/api/v1/ai/providers/${p.id}`, { method: 'DELETE' })
+                        window.dispatchEvent(new Event('panel:ai-providers-updated'))
                         load()
                       },
                     })

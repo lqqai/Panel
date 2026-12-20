@@ -604,7 +604,7 @@ func RenderSeedboxSysctl(totalMemMiB uint64, linkMbps int, storageClass string, 
 	}
 	tcpMem := fmt.Sprintf("%d %d %d", tcpPage(10), tcpPage(25), tcpPage(50))
 
-	orphans, tw := 65536, 262144
+	var orphans, tw int
 	switch {
 	case memMiB <= 1024:
 		orphans, tw = 8192, 32768

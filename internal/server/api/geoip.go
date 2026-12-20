@@ -53,10 +53,6 @@ func normalizeGeoProvider(raw string) string {
 	}
 }
 
-func isValidGeoProvider(raw string) bool {
-	return normalizeGeoProvider(raw) != ""
-}
-
 func isPublicRoutableIP(raw string) (string, bool) {
 	s := strings.TrimSpace(raw)
 	if s == "" {

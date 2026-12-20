@@ -771,11 +771,3 @@ func (s *Server) handleRollbackSnapshot(w http.ResponseWriter, r *http.Request) 
 	}
 	auth.WriteJSON(w, 200, 0, map[string]string{"path": tp}, "ok")
 }
-
-func parseIntDefault(s string, def int) int {
-	v, err := strconv.Atoi(s)
-	if err != nil {
-		return def
-	}
-	return v
-}

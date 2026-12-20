@@ -1510,9 +1510,7 @@ func decodeBody(r *http.Request, dst any) error {
 		return err
 	}
 	var extra [1]byte
-	if n, _ := dec.Buffered().Read(extra[:]); n > 0 {
-		// buffered bytes exist; ok if trailing whitespace, actual overflow checked below
-	}
+	_, _ = dec.Buffered().Read(extra[:])
 	if n, _ := r.Body.Read(extra[:]); n > 0 {
 		return errors.New("request body too large (max 8 MiB)")
 	}

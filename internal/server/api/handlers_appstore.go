@@ -51,9 +51,9 @@ func (s *Server) handleAppStoreListTemplates(w http.ResponseWriter, r *http.Requ
 	defer rows.Close()
 	out := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, slug, nm, cat, ver, yml, envSchema, desc, icon, hp, tagsRaw, postInst, bakRaw, strat, srcURL string
+		var id, slug, nm, cat, ver, yml, envSchema, desc, icon, hp, tagsRaw, postInst, bakRaw, strategy, srcURL string
 		var builtin int
-		if rows.Scan(&id, &slug, &nm, &cat, &ver, &yml, &envSchema, &desc, &icon, &hp, &tagsRaw, &postInst, &bakRaw, &strat, &srcURL, &builtin) == nil {
+		if rows.Scan(&id, &slug, &nm, &cat, &ver, &yml, &envSchema, &desc, &icon, &hp, &tagsRaw, &postInst, &bakRaw, &strategy, &srcURL, &builtin) == nil {
 			var fields []appstore.Field
 			_ = json.Unmarshal([]byte(envSchema), &fields)
 			if fields == nil {
@@ -77,7 +77,7 @@ func (s *Server) handleAppStoreListTemplates(w http.ResponseWriter, r *http.Requ
 				"tags":             tags,
 				"post_install":     postInst,
 				"backup_paths":     bakPaths,
-				"upgrade_strategy": strat,
+				"upgrade_strategy": strategy,
 				"source_url":       srcURL,
 				"is_builtin":       builtin == 1,
 			})
@@ -509,7 +509,7 @@ func (s *Server) handleAppStoreAction(w http.ResponseWriter, r *http.Request) {
 		payload, _ := json.Marshal(map[string]any{"name": nm, "compose_yaml": yml, "env": envText, "action": action})
 		resp, err := s.hub.ForwardWithOptions(r.Context(), nid, http.MethodPost, "/api/v1/docker/stacks", map[string]string{"Content-Type": "application/json"}, payload, 120*time.Second)
 		if err != nil || resp.Status >= 400 {
-			msg := "remote action failed"
+			var msg string
 			if err != nil {
 				msg = err.Error()
 			} else {

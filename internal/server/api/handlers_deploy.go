@@ -397,7 +397,7 @@ func (s *Server) handleRollbackDeploy(w http.ResponseWriter, r *http.Request) {
 		payload, _ := json.Marshal(map[string]any{"project": p, "rollback_dir": relDir})
 		resp, ferr := s.hub.ForwardWithOptions(r.Context(), p.NodeID, http.MethodPost, "/api/v1/deploys/agent-run", map[string]string{"Content-Type": "application/json"}, payload, 60*time.Second)
 		if ferr != nil || resp.Status >= 400 {
-			msg := "remote rollback failed"
+			var msg string
 			if ferr != nil {
 				msg = ferr.Error()
 			} else {
@@ -447,7 +447,7 @@ func (s *Server) handleBindDeployWebsite(w http.ResponseWriter, r *http.Request)
 		payload, _ := json.Marshal(siteSpec)
 		resp, ferr := s.hub.ForwardWithOptions(r.Context(), p.NodeID, http.MethodPost, "/api/v1/websites", map[string]string{"Content-Type": "application/json"}, payload, 30*time.Second)
 		if ferr != nil || resp.Status >= 400 {
-			msg := "remote website creation failed"
+			var msg string
 			if ferr != nil {
 				msg = ferr.Error()
 			} else {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -26,7 +25,6 @@ import (
 	"panel/internal/server/acme"
 	"panel/internal/server/monitors"
 	"panel/internal/server/nodehub"
-	"panel/internal/server/proxyhttp"
 	"panel/internal/server/storage"
 	"panel/internal/vault"
 )
@@ -544,119 +542,6 @@ func (s *Server) handleSaveAppTemplate(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, 200, 0, map[string]string{"id": id, "slug": req.Slug}, "ok")
 }
 
-func (s *Server) handleSyncAppTemplates(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		URL string `json:"url"`
-	}
-	if err := decodeBody(r, &req); err != nil {
-		auth.WriteJSON(w, 400, 40001, nil, err.Error())
-		return
-	}
-	rawURL := strings.TrimSpace(req.URL)
-	parsed, err := url.Parse(rawURL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		auth.WriteJSON(w, 400, 40001, nil, "valid http(s) template registry URL required")
-		return
-	}
-	if verr := proxyhttp.ValidateOutboundHost(parsed.Hostname(), proxyhttp.BlockPrivateOutbound(s.st)); verr != nil {
-		auth.WriteJSON(w, 400, 40001, nil, verr.Error())
-		return
-	}
-	httpReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, rawURL, nil)
-	if err != nil {
-		auth.WriteJSON(w, 400, 40001, nil, err.Error())
-		return
-	}
-	resp, err := proxyhttp.SafeClient(s.st, 20*time.Second).Do(httpReq)
-	if err != nil {
-		auth.WriteJSON(w, 502, 50201, nil, "fetch template feed failed: "+err.Error())
-		return
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		auth.WriteJSON(w, 400, 40001, nil, fmt.Sprintf("template feed returned HTTP %d", resp.StatusCode))
-		return
-	}
-	const maxFeedBytes = 2 << 20
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFeedBytes+1))
-	if err != nil {
-		auth.WriteJSON(w, 400, 40001, nil, err.Error())
-		return
-	}
-	if len(body) > maxFeedBytes {
-		auth.WriteJSON(w, 400, 40001, nil, "template feed exceeds 2 MiB limit")
-		return
-	}
-	type feedTpl struct {
-		Slug        string          `json:"slug"`
-		Name        string          `json:"name"`
-		Category    string          `json:"category"`
-		Version     string          `json:"version"`
-		ComposeYAML string          `json:"compose_yaml"`
-		EnvSchema   json.RawMessage `json:"env_schema"`
-	}
-	var items []feedTpl
-	if err := json.Unmarshal(body, &items); err != nil {
-		var wrap struct {
-			Templates []feedTpl `json:"templates"`
-		}
-		if err2 := json.Unmarshal(body, &wrap); err2 != nil {
-			auth.WriteJSON(w, 400, 40001, nil, "invalid JSON template feed (expected array or {templates:[...]})")
-			return
-		}
-		items = wrap.Templates
-	}
-	if len(items) == 0 {
-		auth.WriteJSON(w, 400, 40001, nil, "template feed contains no entries")
-		return
-	}
-	imported, updated := 0, 0
-	now := time.Now().Unix()
-	for _, it := range items {
-		slug := strings.TrimSpace(it.Slug)
-		name := strings.TrimSpace(it.Name)
-		yml := strings.TrimSpace(it.ComposeYAML)
-		if slug == "" || name == "" || yml == "" {
-			continue
-		}
-		cat := strings.TrimSpace(it.Category)
-		if cat == "" {
-			cat = "远程模板"
-		}
-		ver := strings.TrimSpace(it.Version)
-		if ver == "" {
-			ver = "remote"
-		}
-		envSchema := "[]"
-		if len(it.EnvSchema) > 0 && json.Valid(it.EnvSchema) && strings.HasPrefix(strings.TrimSpace(string(it.EnvSchema)), "[") {
-			envSchema = strings.TrimSpace(string(it.EnvSchema))
-		}
-		var existingBuiltin int
-		exErr := s.st.DB.QueryRow(`SELECT is_builtin FROM app_templates WHERE slug=?`, slug).Scan(&existingBuiltin)
-		if exErr == nil {
-			if existingBuiltin == 1 {
-				continue
-			}
-			_, uerr := s.st.DB.Exec(`UPDATE app_templates SET name=?, category=?, version=?, compose_yaml=?, env_schema_json=?, source_url=?, updated_at=? WHERE slug=? AND is_builtin=0`,
-				name, cat, ver, yml, envSchema, rawURL, now, slug)
-			if uerr == nil {
-				updated++
-			}
-		} else {
-			_, ierr := s.st.DB.Exec(`INSERT INTO app_templates(id, slug, name, category, version, compose_yaml, env_schema_json, is_builtin, source_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
-				newID("tpl"), slug, name, cat, ver, yml, envSchema, rawURL, now, now)
-			if ierr == nil {
-				imported++
-			}
-		}
-	}
-	auth.WriteJSON(w, 200, 0, map[string]int{
-		"imported": imported,
-		"updated":  updated,
-		"total":    imported + updated,
-	}, "ok")
-}
-
 func (s *Server) handleDeleteAppTemplate(w http.ResponseWriter, r *http.Request) {
 	res, err := s.st.DB.Exec(`DELETE FROM app_templates WHERE id=? AND is_builtin=0`, r.PathValue("id"))
 	if err != nil {
@@ -1010,10 +895,6 @@ func (s *Server) restoreLocalBackupArchive(cat, srcID, archivePath string, appen
 		s.exitFn()
 	}()
 	return nil
-}
-
-func (s *Server) restoreRemoteBackupArchive(nodeID, cat, srcID, localArchive string, appendLog func(string)) error {
-	return s.restoreRemoteBackupArchiveContext(context.Background(), nodeID, cat, srcID, localArchive, appendLog)
 }
 
 func (s *Server) restoreRemoteBackupArchiveContext(ctx context.Context, nodeID, cat, srcID, localArchive string, appendLog func(string)) error {

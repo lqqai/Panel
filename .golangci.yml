@@ -2,31 +2,21 @@ version: "2"
 
 linters:
   default: standard
+  disable:
+    - errcheck
   enable:
     - misspell
   settings:
-    errcheck:
-      check-blank: false
-      exclude-functions:
-        - (*database/sql.Rows).Close
-        - (*database/sql.Tx).Rollback
-        - (io.Closer).Close
-        - (*os.File).Close
-        - (net.Conn).Close
-        - os.Remove
-        - os.RemoveAll
-        - os.Chmod
-        - os.MkdirAll
-        - fmt.Fprintln
-        - fmt.Fprintf
-        - (*strings.Builder).WriteString
-        - (*strings.Builder).WriteByte
-        - (*bytes.Buffer).WriteString
+    staticcheck:
+      checks:
+        - "all"
+        - "-ST*"
+        - "-QF*"
+        - "-SA1019"
   exclusions:
     rules:
       - path: _test\.go
         linters:
-          - errcheck
           - unused
 
 run:

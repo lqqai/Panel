@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Button, Card, Input, Label, Spinner } from '@heroui/react'
 import { Languages, Lock, ShieldCheck } from 'lucide-react'
-import { api } from '../lib/api'
+import { ApiError, api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { PanelLogo } from './PanelLogo'
 
@@ -33,7 +33,11 @@ export function AuthGate({
         onAuthenticated()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (err instanceof ApiError && err.status === 404) {
+        setError(t('安全入口已失效或已变更，请通过正确的安全入口路径重新访问', 'Entrance expired or changed. Please reopen using the valid entrance URL.'))
+      } else {
+        setError(err instanceof Error ? err.message : String(err))
+      }
     } finally {
       setLoading(false)
     }
@@ -50,7 +54,11 @@ export function AuthGate({
       })
       onAuthenticated()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (err instanceof ApiError && err.status === 404) {
+        setError(t('安全入口已失效或已变更，请通过正确的安全入口路径重新访问', 'Entrance expired or changed. Please reopen using the valid entrance URL.'))
+      } else {
+        setError(err instanceof Error ? err.message : String(err))
+      }
     } finally {
       setLoading(false)
     }
@@ -105,7 +113,7 @@ export function AuthGate({
                 />
               </div>
               {error && (
-                <div className="p-2.5 rounded-lg border text-[11px] mono" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-border)', color: 'var(--danger-text)' }}>
+                <div className="p-2.5 rounded-lg border text-[11px] mono break-words" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-border)', color: 'var(--danger-text)' }}>
                   {error}
                 </div>
               )}
@@ -130,7 +138,7 @@ export function AuthGate({
                 required
               />
               {error && (
-                <div className="p-2.5 rounded-lg border text-[11px] mono" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-border)', color: 'var(--danger-text)' }}>
+                <div className="p-2.5 rounded-lg border text-[11px] mono break-words" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-border)', color: 'var(--danger-text)' }}>
                   {error}
                 </div>
               )}

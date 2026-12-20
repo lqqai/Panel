@@ -55,6 +55,39 @@ export interface ApiOptions extends RequestInit {
   silentError?: boolean
 }
 
+export function sanitizeErrorMessage(raw: string, status?: number, statusText?: string): string {
+  const s = (raw || '').trim()
+  const isMarkup =
+    /^<(!doctype|html|head|body|svg|div|script|style|\?xml)\b/i.test(s) ||
+    /<(html|head|body|svg|style|script)\b/i.test(s) ||
+    s.includes('data:image/') ||
+    /[A-Za-z0-9+/]{120,}={0,2}/.test(s)
+
+  if (isMarkup) {
+    const titleMatch = s.match(/<title[^>]*>([^<]+)<\/title>/i)
+    const title = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : ''
+    if (title && title.length <= 80 && !title.includes('data:')) {
+      return status ? `${title} (HTTP ${status})` : title
+    }
+    if (status === 401) return '登录状态已过期，请重新登录'
+    if (status === 403) return '访问被拒绝 (HTTP 403)'
+    if (status === 404) return '接口不存在或安全入口已失效 (HTTP 404)'
+    if (status === 502 || status === 503 || status === 504) {
+      return `服务暂时不可用或正在重启 (HTTP ${status})`
+    }
+    if (status && status >= 400) {
+      return `请求失败，服务返回了异常页面 (HTTP ${status}${statusText ? ` ${statusText}` : ''})`
+    }
+    return '会话已失效或接口返回了异常页面，请刷新或重新登录'
+  }
+
+  const collapsed = s.replace(/\s+/g, ' ').trim()
+  if (!collapsed) {
+    return status ? `请求失败 (HTTP ${status}${statusText ? ` ${statusText}` : ''})` : '请求失败'
+  }
+  return collapsed.length > 220 ? `${collapsed.slice(0, 220)}…` : collapsed
+}
+
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
   const headers = new Headers(opts.headers || {})
   if (!(opts.body instanceof FormData) && opts.body && !headers.has('Content-Type')) {
@@ -65,6 +98,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
   if (opts.confirm) {
     headers.set('X-Confirm-Action', 'true')
   }
+  const isAuthEndpoint = path.startsWith('/api/v1/auth/login') || path.startsWith('/api/v1/auth/2fa')
 
   try {
     const res = await fetch(path, {
@@ -73,30 +107,42 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
       credentials: 'same-origin',
     })
 
-    if (res.status === 401 && !path.startsWith('/api/v1/auth/login') && !path.startsWith('/api/v1/auth/2fa')) {
+    if (res.status === 401 && !isAuthEndpoint) {
       window.dispatchEvent(new CustomEvent('panel:unauthorized'))
+      throw new ApiError('登录状态已过期，请重新登录', 40101, 401)
     }
 
     if (opts.raw) {
       if (!res.ok) {
-        throw new ApiError(await res.text(), res.status, res.status)
+        throw new ApiError(sanitizeErrorMessage(await res.text(), res.status, res.statusText), res.status, res.status)
       }
       return res as unknown as T
     }
 
+    const contentType = (res.headers.get('content-type') || '').toLowerCase()
     const text = await res.text()
     let parsed: ApiEnvelope<T> | null = null
     try {
       parsed = JSON.parse(text) as ApiEnvelope<T>
     } catch {
       if (!res.ok) {
-        throw new ApiError(text || res.statusText, res.status, res.status)
+        throw new ApiError(sanitizeErrorMessage(text, res.status, res.statusText), res.status, res.status)
+      }
+      if (path.startsWith('/api/') && (contentType.includes('text/html') || /^<(!doctype|html|svg)\b/i.test(text.trim()))) {
+        if (!isAuthEndpoint) {
+          window.dispatchEvent(new CustomEvent('panel:unauthorized'))
+        }
+        throw new ApiError(sanitizeErrorMessage(text, res.status, res.statusText), res.status, res.status)
       }
       return text as unknown as T
     }
 
     if (!res.ok || (parsed && parsed.code !== 0)) {
-      throw new ApiError(parsed?.message || res.statusText, parsed?.code ?? res.status, res.status)
+      throw new ApiError(
+        sanitizeErrorMessage(parsed?.message || res.statusText, res.status, res.statusText),
+        parsed?.code ?? res.status,
+        res.status,
+      )
     }
 
     const d = parsed.data as unknown as { id?: unknown } | null
@@ -111,8 +157,10 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
 
     return parsed.data
   } catch (err) {
-    if (!opts.silentError) {
-      const msg = err instanceof Error ? err.message : String(err)
+    const suppressUnauth = err instanceof ApiError && err.status === 401 && !isAuthEndpoint
+    if (!opts.silentError && !suppressUnauth) {
+      const rawMsg = err instanceof Error ? err.message : String(err)
+      const msg = sanitizeErrorMessage(rawMsg)
       if (!path.startsWith('/api/v1/auth/me') || !msg.includes('authentication required')) {
         window.dispatchEvent(new CustomEvent('panel:api-error', { detail: msg }))
       }

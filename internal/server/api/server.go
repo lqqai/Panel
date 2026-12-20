@@ -979,7 +979,11 @@ func (s *Server) Router(withUI bool) http.Handler {
 	if withUI {
 		uiHandler := embedfs.Handler()
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws/") {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				auth.WriteJSON(w, http.StatusNotFound, 40404, nil, "API endpoint not found")
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, "/ws/") {
 				http.NotFound(w, r)
 				return
 			}

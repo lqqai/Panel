@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Spinner } from '@heroui/react'
-import { api, clearApiCache } from './lib/api'
+import { api, clearApiCache, sanitizeErrorMessage } from './lib/api'
 import { translateDynamic, useI18n } from './lib/i18n'
 import { AuthGate } from './components/AuthGate'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -48,6 +48,9 @@ export default function App() {
   langRef.current = lang
   const [skin, setSkin] = useState<'white' | 'black'>(() => (localStorage.getItem('panel-skin') === 'black' ? 'black' : 'white'))
   const [authed, setAuthed] = useState<boolean | null>(null)
+  const authedRef = useRef<boolean | null>(authed)
+  authedRef.current = authed
+  const lastToastRef = useRef<{ msg: string; at: number }>({ msg: '', at: 0 })
   const [me, setMe] = useState<MeData | null>(null)
   const [activeNav, setActiveNav] = useState<NavKey>(() => parseNavFromHash())
   const [toasts, setToasts] = useState<{ id: number; msg: string; isErr?: boolean }[]>([])
@@ -88,8 +91,21 @@ export default function App() {
   }, [skin])
 
   const toast = (msg: string, isErr = false) => {
-    const id = Date.now() + Math.random()
-    const translated = translateDynamic(langRef.current, msg)
+    const clean = isErr ? sanitizeErrorMessage(msg) : msg
+    if (
+      isErr &&
+      authedRef.current === false &&
+      (clean.includes('authentication required') || clean.includes('登录状态已过期') || clean.includes('Session expired'))
+    ) {
+      return
+    }
+    const translated = translateDynamic(langRef.current, clean)
+    const now = Date.now()
+    if (lastToastRef.current.msg === translated && now - lastToastRef.current.at < 1500) {
+      return
+    }
+    lastToastRef.current = { msg: translated, at: now }
+    const id = now + Math.random()
     setToasts((prev) => [...prev.slice(-3), { id, msg: translated, isErr }])
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id))
@@ -109,17 +125,24 @@ export default function App() {
   useEffect(() => {
     checkSession()
     const onUnauth = () => {
+      const wasAuthed = authedRef.current === true
+      authedRef.current = false
       clearApiCache()
       setAuthed(false)
+      setMe(null)
+      if (wasAuthed) {
+        const msg = translateDynamic(langRef.current, '登录状态已过期，请重新登录')
+        const now = Date.now()
+        lastToastRef.current = { msg, at: now }
+        const id = now + Math.random()
+        setToasts([{ id, msg, isErr: true }])
+        setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id))
+        }, 3400)
+      }
     }
-    let lastErr = ''
-    let lastErrAt = 0
     const onApiErr = (ev: Event) => {
       const msg = (ev as CustomEvent<string>).detail || t('请求失败', 'Request failed')
-      const now = Date.now()
-      if (msg === lastErr && now - lastErrAt < 600) return
-      lastErr = msg
-      lastErrAt = now
       toast(msg, true)
     }
     window.addEventListener('panel:unauthorized', onUnauth)
@@ -128,6 +151,7 @@ export default function App() {
       window.removeEventListener('panel:unauthorized', onUnauth)
       window.removeEventListener('panel:api-error', onApiErr)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const handleLogout = async () => {
@@ -219,11 +243,11 @@ export default function App() {
       )}
 
       {/* HeroUI Monochrome Toast Stack */}
-      <div className="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-4 right-4 z-[80] flex flex-col items-end gap-2 max-w-[min(92vw,420px)] pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto px-3.5 py-2.5 rounded-xl border text-[12px] mono shadow-lg backdrop-blur-md"
+            className="pointer-events-auto max-w-full px-3.5 py-2.5 rounded-xl border text-[12px] mono shadow-lg backdrop-blur-md break-words whitespace-pre-wrap line-clamp-4 overflow-hidden"
             style={{
               background: t.isErr ? 'var(--danger-bg)' : 'var(--accent-bg)',
               color: t.isErr ? 'var(--danger-text)' : 'var(--accent-fg)',

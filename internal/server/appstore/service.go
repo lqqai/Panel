@@ -63,9 +63,9 @@ func (s *Service) upsertTemplate(t Template, isBuiltin bool, sourceURL string, n
 	fieldsJSON, _ := json.Marshal(t.Fields)
 	tagsJSON, _ := json.Marshal(t.Tags)
 	backupJSON, _ := json.Marshal(t.BackupPaths)
-	strat := strings.TrimSpace(t.UpgradeStrategy)
-	if strat == "" {
-		strat = "recreate"
+	strategy := strings.TrimSpace(t.UpgradeStrategy)
+	if strategy == "" {
+		strategy = "recreate"
 	}
 	bFlag := 0
 	if isBuiltin {
@@ -95,7 +95,7 @@ func (s *Service) upsertTemplate(t Template, isBuiltin bool, sourceURL string, n
 		updated_at=excluded.updated_at
 	WHERE app_templates.source_url != 'custom'`,
 		"tpl_"+t.Slug, t.Slug, t.Name, t.Category, t.Version, t.ComposeYAML, string(fieldsJSON),
-		t.Description, t.Icon, t.Homepage, string(tagsJSON), t.PostInstall, string(backupJSON), strat,
+		t.Description, t.Icon, t.Homepage, string(tagsJSON), t.PostInstall, string(backupJSON), strategy,
 		bFlag, sourceURL, now, now)
 	if err != nil {
 		return false

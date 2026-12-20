@@ -717,11 +717,11 @@ export function Shell({
       <div className="flex-1 flex min-h-0 relative">
         {/* Left Navigation (Desktop) */}
         <aside
-          className={`hidden md:flex shrink-0 border-r border-[var(--border)] bg-[var(--bg-elevated)] flex-col pt-3 pb-2 relative overflow-visible transition-all ${
-            collapsed ? 'w-14 px-2' : 'w-44 px-2.5'
+          className={`hidden md:flex shrink-0 border-r border-[var(--border)] bg-[var(--bg-elevated)] flex-col pt-2 pb-1.5 relative overflow-visible transition-all ${
+            collapsed ? 'w-14 px-2' : 'w-40 px-2'
           }`}
         >
-          <nav className="space-y-0.5 flex-1 overflow-y-auto">
+          <nav className="space-y-px flex-1 min-h-0 overflow-y-auto no-scrollbar">
             {visibleNavItems.map((item, idx) => {
               const Icon = item.icon
               const active = activeNav === item.key
@@ -734,7 +734,7 @@ export function Shell({
                     <button
                       type="button"
                       onClick={() => toggleNavGroup(item.groupKey)}
-                      className={`w-full flex items-center justify-between px-2.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-subtle)] hover:text-[var(--text)] cursor-pointer ${idx > 0 ? 'pt-3 pb-1' : 'pb-1'}`}
+                      className={`w-full flex items-center justify-between px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--text-subtle)] hover:text-[var(--text)] cursor-pointer ${idx > 0 ? 'pt-2 pb-0.5' : 'pb-0.5'}`}
                     >
                       <span>{t(gMeta.labelZh, gMeta.labelEn)}</span>
                       <span className="text-[9px]">{collapsedGroups[item.groupKey] ? '▸' : '▾'}</span>
@@ -744,13 +744,13 @@ export function Shell({
                     <button
                       onClick={() => onSelectNav(item.key)}
                       title={t(item.label, item.labelEn)}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
+                      className={`w-full flex items-center gap-2 px-2.5 py-1 rounded-lg text-[12px] leading-5 font-medium transition-all cursor-pointer ${
                         active
                           ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
                           : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
                       {!collapsed && <span className="truncate">{t(item.label, item.labelEn)}</span>}
                     </button>
                   )}
@@ -758,7 +758,7 @@ export function Shell({
               )
             })}
           </nav>
-          <div ref={accountMenuRef} className="relative pt-2 border-t border-[var(--border)]">
+          <div ref={accountMenuRef} className="relative pt-1.5 border-t border-[var(--border)]">
             {accountOpen && (
               <div
                 className={`absolute bottom-full mb-1.5 z-50 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] shadow-xl p-1.5 space-y-0.5 ${

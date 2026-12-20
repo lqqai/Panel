@@ -1,0 +1,12 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PG_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pg_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data

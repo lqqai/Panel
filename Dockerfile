@@ -16,6 +16,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
+COPY appstore/ ./appstore/
 COPY --from=frontend-builder /src/internal/embedfs/dist ./internal/embedfs/dist
 RUN BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     && CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH}" \

@@ -1,0 +1,9 @@
+services:
+  navidrome:
+    image: deluan/navidrome:0.55.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ND_PORT:-4533}:4533"
+    volumes:
+      - ./data:/data
+      - ${MUSIC_DIR:-./music}:/music:ro

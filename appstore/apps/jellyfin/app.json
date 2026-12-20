@@ -1,0 +1,36 @@
+{
+  "slug": "jellyfin",
+  "name": "Jellyfin",
+  "category": "影音媒体",
+  "description": "完全免费开源的私有流媒体服务器，支持硬解与多端客户端。",
+  "icon": "🎬",
+  "homepage": "https://jellyfin.org",
+  "tags": [
+    "media",
+    "video"
+  ],
+  "version": "10.10.6",
+  "fields": [
+    {
+      "key": "JF_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8096",
+      "required": true
+    },
+    {
+      "key": "MEDIA_DIR",
+      "label_zh": "媒体库目录",
+      "label_en": "Media Directory",
+      "type": "path",
+      "default": "./media",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./config"
+  ],
+  "post_install": "如需核显硬解，可在高级 YAML 中补充 devices: [/dev/dri:/dev/dri]。",
+  "upgrade_strategy": "recreate"
+}

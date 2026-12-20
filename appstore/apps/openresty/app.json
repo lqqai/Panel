@@ -1,0 +1,37 @@
+{
+  "slug": "openresty",
+  "name": "OpenResty",
+  "category": "Web / 网关",
+  "description": "高性能 Web 平台与反向代理网关，兼容 Nginx 并内置 LuaJIT。",
+  "icon": "🌐",
+  "homepage": "https://openresty.org",
+  "tags": [
+    "proxy",
+    "web",
+    "nginx"
+  ],
+  "version": "1.27.1.1-alpine",
+  "fields": [
+    {
+      "key": "HTTP_PORT",
+      "label_zh": "HTTP 端口",
+      "label_en": "HTTP Port",
+      "type": "port",
+      "default": "80",
+      "required": true
+    },
+    {
+      "key": "HTTPS_PORT",
+      "label_zh": "HTTPS 端口",
+      "label_en": "HTTPS Port",
+      "type": "port",
+      "default": "443",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./conf.d"
+  ],
+  "post_install": "配置目录位于 ./conf.d，可直接挂载站点反代规则。",
+  "upgrade_strategy": "recreate"
+}

@@ -1,0 +1,39 @@
+{
+  "slug": "caddy",
+  "name": "Caddy",
+  "category": "Web / 网关",
+  "description": "自带自动 HTTPS 的现代 Web 服务器。",
+  "icon": "🔒",
+  "homepage": "https://caddyserver.com",
+  "tags": [
+    "proxy",
+    "https",
+    "web"
+  ],
+  "version": "2.9-alpine",
+  "fields": [
+    {
+      "key": "HTTP_PORT",
+      "label_zh": "HTTP 端口",
+      "label_en": "HTTP Port",
+      "type": "port",
+      "default": "80",
+      "required": true
+    },
+    {
+      "key": "HTTPS_PORT",
+      "label_zh": "HTTPS 端口",
+      "label_en": "HTTPS Port",
+      "type": "port",
+      "default": "443",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./Caddyfile",
+    "./data",
+    "./config"
+  ],
+  "post_install": "编辑 ./Caddyfile 后重启容器即可自动签发证书。",
+  "upgrade_strategy": "recreate"
+}

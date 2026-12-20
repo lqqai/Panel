@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Card, Input, Label, Spinner, TextArea } from '@heroui/react'
+import { Button, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Box } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -7,8 +7,9 @@ import { api, getCached, wsURL } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
-import { AppEnvFields, mapToEnvText, parseEnvSchema } from '../components/containers/AppEnvFields'
+import { AppEnvFields, parseEnvSchema } from '../components/containers/AppEnvFields'
 import { DockerImagesTab, DockerNetworksTab, DockerVolumesTab } from '../components/containers/DockerResourcesTabs'
+import { AppStore } from './AppStore'
 import {
   ConfirmDialog,
   EmptyBox,
@@ -311,7 +312,7 @@ export function ContainersView({
   const [installed, setInstalled] = useState(() => cachedC?.installed ?? true)
   const [installingDocker, setInstallingDocker] = useState(false)
   const [containers, setContainers] = useState<ContainerItem[]>(() => cachedC?.items || [])
-  const [templates, setTemplates] = useState<AppTemplate[]>(() => getCached<AppTemplate[]>('/api/v1/apps/templates') || [])
+  const [, setTemplates] = useState<AppTemplate[]>(() => getCached<AppTemplate[]>('/api/v1/apps/templates') || [])
   const [stacks, setStacks] = useState<ComposeStack[]>(() => getCached<ComposeStack[]>('/api/v1/docker/stacks') || [])
   const [images, setImages] = useState<ImageItem[]>(() => getCached<ImageItem[]>('/api/v1/docker/images') || [])
   const [volumes, setVolumes] = useState<VolumeItem[]>([])
@@ -982,62 +983,9 @@ export function ContainersView({
       )}
 
       {tab === 'apps' && (
-        <ViewportCard bodyClassName="p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {templates.map((tpl) => (
-              <Card key={tpl.id} className="bg-[var(--surface-2)]/60 border border-[var(--border)] rounded-xl p-4 flex flex-col justify-between gap-3 shadow-none">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[13px]">{tpl.name}</span>
-                    <span className="mono text-[11px] text-[var(--text-subtle)]">{tpl.version}</span>
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{tpl.category}</div>
-                </div>
-                {!isViewer && (
-                  <div className="flex justify-end gap-1.5">
-                    {tpl.is_builtin === false && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onPress={() => {
-                          confirm({
-                            title: t('删除应用模板', 'Delete Template'),
-                            message: t('确认删除自定义应用模板 {name}？', 'Delete custom app template {name}?', { name: tpl.name }),
-                            danger: true,
-                            onConfirm: async () => {
-                              await api(`/api/v1/apps/templates/${tpl.id}`, { method: 'DELETE' })
-                              toast(t('已删除自定义模板', 'Custom template deleted'))
-                              load()
-                            },
-                          })
-                        }}
-                      >
-                        {t('删除')}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onPress={() => {
-                        setAppInstTpl(tpl)
-                        setAppInstName(`${tpl.slug}-1`)
-                        const schema = parseEnvSchema(tpl.env_schema_json)
-                        const initMap: Record<string, string> = { TZ: 'Asia/Shanghai' }
-                        for (const f of schema) {
-                          initMap[f.key] = f.default ?? ''
-                        }
-                        setAppInstEnv(mapToEnvText(initMap))
-                        setAppInstPurge(false)
-                      }}
-                    >
-                      {t('部署', 'Deploy')}
-                    </Button>
-                  </div>
-                )}
-              </Card>
-            ))}
-          </div>
-        </ViewportCard>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <AppStore toast={toast} isViewer={isViewer} />
+        </div>
       )}
 
       {tab === 'compose' && (

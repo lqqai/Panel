@@ -1,0 +1,28 @@
+{
+  "slug": "uptime-kuma",
+  "name": "Uptime Kuma",
+  "category": "监控",
+  "description": "颜值出众的自托管可用性监控与公开状态页工具。",
+  "icon": "📈",
+  "homepage": "https://uptime.kuma.pet",
+  "tags": [
+    "monitor",
+    "status"
+  ],
+  "version": "1.23.16",
+  "fields": [
+    {
+      "key": "KUMA_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "3001",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./kuma-data"
+  ],
+  "post_install": "首次访问 http://127.0.0.1:<端口>（建议配置域名反代）创建管理员。",
+  "upgrade_strategy": "recreate"
+}

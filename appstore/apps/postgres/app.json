@@ -1,0 +1,53 @@
+{
+  "slug": "postgres",
+  "name": "PostgreSQL",
+  "category": "数据库",
+  "description": "功能强大的开源关系型数据库（Alpine 精简镜像）。",
+  "icon": "🐘",
+  "homepage": "https://www.postgresql.org",
+  "tags": [
+    "database",
+    "sql"
+  ],
+  "version": "17-alpine",
+  "fields": [
+    {
+      "key": "PG_PORT",
+      "label_zh": "监听端口",
+      "label_en": "Port",
+      "type": "port",
+      "default": "5432",
+      "required": true
+    },
+    {
+      "key": "POSTGRES_USER",
+      "label_zh": "管理员用户",
+      "label_en": "Admin User",
+      "type": "text",
+      "default": "postgres",
+      "required": true
+    },
+    {
+      "key": "POSTGRES_PASSWORD",
+      "label_zh": "管理员密码",
+      "label_en": "Admin Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    },
+    {
+      "key": "POSTGRES_DB",
+      "label_zh": "默认数据库",
+      "label_en": "Default DB",
+      "type": "text",
+      "default": "app",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./pgdata"
+  ],
+  "post_install": "仅绑定 127.0.0.1；密码留空时由服务端自动生成。",
+  "upgrade_strategy": "recreate"
+}

@@ -1,0 +1,28 @@
+{
+  "slug": "memos",
+  "name": "Memos",
+  "category": "笔记 / 知识库",
+  "description": "极简隐私优先的碎片化笔记与微博客平台。",
+  "icon": "📝",
+  "homepage": "https://usememos.com",
+  "tags": [
+    "notes",
+    "wiki"
+  ],
+  "version": "0.24",
+  "fields": [
+    {
+      "key": "MEMOS_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "5230",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./memos-data"
+  ],
+  "post_install": "使用反代绑定域名访问即可。",
+  "upgrade_strategy": "recreate"
+}

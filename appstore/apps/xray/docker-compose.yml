@@ -1,0 +1,8 @@
+services:
+  xray:
+    image: ghcr.io/xtls/xray-core:25.3.6
+    restart: unless-stopped
+    network_mode: ${NET_MODE:-host}
+    command: run -c /etc/xray/${CONFIG_FILE:-config.json}
+    volumes:
+      - ./config:/etc/xray

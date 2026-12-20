@@ -1,0 +1,10 @@
+services:
+  halo:
+    image: halohub/halo:2.20
+    restart: unless-stopped
+    command:
+      - --halo.external-url=${HALO_EXTERNAL_URL:-http://localhost:8090}
+    ports:
+      - "127.0.0.1:${HALO_PORT:-8090}:8090"
+    volumes:
+      - ./halo2-data:/root/.halo2

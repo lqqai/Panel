@@ -1,0 +1,44 @@
+{
+  "slug": "syncthing",
+  "name": "Syncthing",
+  "category": "文件 / 网盘",
+  "description": "去中心化点对点持续文件同步工具，多设备加密互传。",
+  "icon": "🔁",
+  "homepage": "https://syncthing.net",
+  "tags": [
+    "sync",
+    "file"
+  ],
+  "version": "1.29.3",
+  "fields": [
+    {
+      "key": "ST_GUI_PORT",
+      "label_zh": "WebUI 端口",
+      "label_en": "WebUI Port",
+      "type": "port",
+      "default": "8384",
+      "required": true
+    },
+    {
+      "key": "ST_SYNC_PORT",
+      "label_zh": "同步端口",
+      "label_en": "Sync Port",
+      "type": "port",
+      "default": "22000",
+      "required": true
+    },
+    {
+      "key": "SYNC_DIR",
+      "label_zh": "同步数据目录",
+      "label_en": "Sync Directory",
+      "type": "path",
+      "default": "./sync",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./config"
+  ],
+  "post_install": "首次访问请在设置中开启 GUI 认证密码。",
+  "upgrade_strategy": "recreate"
+}

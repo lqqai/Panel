@@ -1,0 +1,64 @@
+{
+  "slug": "wordpress",
+  "name": "WordPress",
+  "category": "建站 / CMS",
+  "description": "WordPress + MariaDB 一体化容器编排（Panel 推荐通过此模板运行 PHP 建站）。",
+  "icon": "📰",
+  "homepage": "https://wordpress.org",
+  "tags": [
+    "php",
+    "blog",
+    "cms"
+  ],
+  "version": "6.7-apache",
+  "fields": [
+    {
+      "key": "WP_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8085",
+      "required": true
+    },
+    {
+      "key": "DB_NAME",
+      "label_zh": "数据库名",
+      "label_en": "DB Name",
+      "type": "text",
+      "default": "wordpress",
+      "required": true
+    },
+    {
+      "key": "DB_USER",
+      "label_zh": "数据库用户",
+      "label_en": "DB User",
+      "type": "text",
+      "default": "wpuser",
+      "required": true
+    },
+    {
+      "key": "DB_PASSWORD",
+      "label_zh": "数据库密码",
+      "label_en": "DB Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    },
+    {
+      "key": "MYSQL_ROOT_PASSWORD",
+      "label_zh": "MariaDB Root 密码",
+      "label_en": "Root Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    }
+  ],
+  "backup_paths": [
+    "./wp-content",
+    "./mariadb"
+  ],
+  "post_install": "通过「网站」创建反向代理指向 127.0.0.1:<端口> 即可完成域名与 HTTPS 绑定。",
+  "upgrade_strategy": "recreate"
+}

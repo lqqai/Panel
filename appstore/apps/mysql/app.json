@@ -1,0 +1,45 @@
+{
+  "slug": "mysql",
+  "name": "MySQL",
+  "category": "数据库",
+  "description": "广泛使用的开源关系型数据库（8.4 LTS）。",
+  "icon": "🐬",
+  "homepage": "https://www.mysql.com",
+  "tags": [
+    "database",
+    "sql"
+  ],
+  "version": "8.4",
+  "fields": [
+    {
+      "key": "MYSQL_PORT",
+      "label_zh": "监听端口",
+      "label_en": "Port",
+      "type": "port",
+      "default": "3306",
+      "required": true
+    },
+    {
+      "key": "MYSQL_ROOT_PASSWORD",
+      "label_zh": "Root 密码",
+      "label_en": "Root Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    },
+    {
+      "key": "MYSQL_DATABASE",
+      "label_zh": "默认数据库",
+      "label_en": "Default DB",
+      "type": "text",
+      "default": "app",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./mysqldata"
+  ],
+  "post_install": "仅绑定 127.0.0.1；Root 密码留空自动生成。",
+  "upgrade_strategy": "recreate"
+}

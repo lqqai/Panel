@@ -1,0 +1,12 @@
+services:
+  freshrss:
+    image: freshrss/freshrss:1.25.0
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      CRON_MIN: "${CRON_MIN:-15,45}"
+    ports:
+      - "127.0.0.1:${FRSS_PORT:-8087}:80"
+    volumes:
+      - ./data:/var/www/FreshRSS/data
+      - ./extensions:/var/www/FreshRSS/extensions

@@ -1,0 +1,9 @@
+services:
+  portainer:
+    image: portainer/portainer-ce:2.27.3
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORTAINER_PORT:-9443}:9443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/data

@@ -1,0 +1,17 @@
+services:
+  transmission:
+    image: lscr.io/linuxserver/transmission:4.0.6
+    restart: unless-stopped
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: ${TZ:-Asia/Shanghai}
+      USER: ${TR_USER:-admin}
+      PASS: ${TR_PASS:-panel_tr_pass}
+    ports:
+      - "127.0.0.1:${TR_WEB_PORT:-9091}:9091"
+      - "${TR_PEER_PORT:-51413}:51413"
+      - "${TR_PEER_PORT:-51413}:51413/udp"
+    volumes:
+      - ./config:/config
+      - ${DOWNLOAD_DIR:-./downloads}:/downloads

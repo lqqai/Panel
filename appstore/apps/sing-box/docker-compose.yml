@@ -1,0 +1,8 @@
+services:
+  sing-box:
+    image: ghcr.io/sagernet/sing-box:v1.11.4
+    restart: unless-stopped
+    network_mode: ${NET_MODE:-host}
+    command: run -c /etc/sing-box/${CONFIG_FILE:-config.json}
+    volumes:
+      - ./config:/etc/sing-box

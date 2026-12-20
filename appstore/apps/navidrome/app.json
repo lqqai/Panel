@@ -1,0 +1,36 @@
+{
+  "slug": "navidrome",
+  "name": "Navidrome",
+  "category": "影音媒体",
+  "description": "兼容 Subsonic 协议的轻量自托管音乐服务器。",
+  "icon": "🎵",
+  "homepage": "https://www.navidrome.org",
+  "tags": [
+    "music",
+    "media"
+  ],
+  "version": "0.55.1",
+  "fields": [
+    {
+      "key": "ND_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "4533",
+      "required": true
+    },
+    {
+      "key": "MUSIC_DIR",
+      "label_zh": "音乐目录",
+      "label_en": "Music Directory",
+      "type": "path",
+      "default": "./music",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "手机端可使用 Symfonium / 音流等 Subsonic 客户端连接。",
+  "upgrade_strategy": "recreate"
+}

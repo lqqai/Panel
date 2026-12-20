@@ -1,0 +1,25 @@
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-wordpress}
+      MARIADB_USER: ${DB_USER:-wpuser}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-wp_pass}
+      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-wp_root_pass}
+    volumes:
+      - ./mariadb:/var/lib/mysql
+  wordpress:
+    image: wordpress:6.7-apache
+    restart: unless-stopped
+    depends_on:
+      - db
+    ports:
+      - "127.0.0.1:${WP_PORT:-8085}:80"
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: ${DB_NAME:-wordpress}
+      WORDPRESS_DB_USER: ${DB_USER:-wpuser}
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:-wp_pass}
+    volumes:
+      - ./wp-content:/var/www/html/wp-content

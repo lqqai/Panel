@@ -1,0 +1,40 @@
+{
+  "slug": "xray",
+  "name": "Xray-core",
+  "category": "网络 / 代理",
+  "description": "高性能可扩展网络代理核心，支持自定义 config.json。",
+  "icon": "🛡️",
+  "homepage": "https://xtls.github.io",
+  "tags": [
+    "proxy",
+    "network",
+    "vps"
+  ],
+  "version": "25.3.6",
+  "fields": [
+    {
+      "key": "NET_MODE",
+      "label_zh": "网络模式",
+      "label_en": "Network Mode",
+      "type": "select",
+      "options": [
+        "host",
+        "bridge"
+      ],
+      "default": "host"
+    },
+    {
+      "key": "CONFIG_FILE",
+      "label_zh": "配置文件名",
+      "label_en": "Config File",
+      "type": "text",
+      "default": "config.json",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./config"
+  ],
+  "post_install": "请将 config.json 放入实例目录 ./config/ 后重启。",
+  "upgrade_strategy": "recreate"
+}

@@ -1,0 +1,44 @@
+{
+  "slug": "vaultwarden",
+  "name": "Vaultwarden",
+  "category": "密码库",
+  "description": "轻量级 Bitwarden 兼容服务端，Rust 编写低内存占用。",
+  "icon": "🔑",
+  "homepage": "https://github.com/dani-garcia/vaultwarden",
+  "tags": [
+    "password",
+    "security"
+  ],
+  "version": "1.33.2",
+  "fields": [
+    {
+      "key": "VW_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8088",
+      "required": true
+    },
+    {
+      "key": "SIGNUPS_ALLOWED",
+      "label_zh": "允许注册",
+      "label_en": "Allow Signups",
+      "type": "bool",
+      "default": "true"
+    },
+    {
+      "key": "ADMIN_TOKEN",
+      "label_zh": "管理后台 Token",
+      "label_en": "Admin Token",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    }
+  ],
+  "backup_paths": [
+    "./vw-data"
+  ],
+  "post_install": "Bitwarden 客户端要求 HTTPS，请通过「网站」添加反向代理并签发证书；注册完毕建议关闭 SIGNUPS_ALLOWED。",
+  "upgrade_strategy": "recreate"
+}

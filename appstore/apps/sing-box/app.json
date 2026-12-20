@@ -1,0 +1,40 @@
+{
+  "slug": "sing-box",
+  "name": "sing-box",
+  "category": "网络 / 代理",
+  "description": "通用高性能多协议网络代理平台，配置目录挂载 ./config。",
+  "icon": "🔀",
+  "homepage": "https://sing-box.sagernet.org",
+  "tags": [
+    "proxy",
+    "network",
+    "vps"
+  ],
+  "version": "v1.11.4",
+  "fields": [
+    {
+      "key": "NET_MODE",
+      "label_zh": "网络模式",
+      "label_en": "Network Mode",
+      "type": "select",
+      "options": [
+        "host",
+        "bridge"
+      ],
+      "default": "host"
+    },
+    {
+      "key": "CONFIG_FILE",
+      "label_zh": "配置文件名",
+      "label_en": "Config File",
+      "type": "text",
+      "default": "config.json",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./config"
+  ],
+  "post_install": "安装前或安装后请将有效的 config.json 放入实例目录 ./config/。",
+  "upgrade_strategy": "recreate"
+}

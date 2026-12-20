@@ -1,0 +1,61 @@
+{
+  "slug": "qbittorrent",
+  "name": "qBittorrent",
+  "category": "PT / 下载",
+  "description": "LinuxServer 版 qBittorrent，适合 Seedbox 刷流与日常 BT/PT 下载。",
+  "icon": "📥",
+  "homepage": "https://www.qbittorrent.org",
+  "tags": [
+    "pt",
+    "seedbox",
+    "torrent"
+  ],
+  "version": "5.0.4",
+  "fields": [
+    {
+      "key": "QB_WEB_PORT",
+      "label_zh": "WebUI 端口",
+      "label_en": "WebUI Port",
+      "type": "port",
+      "default": "8080",
+      "required": true
+    },
+    {
+      "key": "QB_PEER_PORT",
+      "label_zh": "BT 监听端口",
+      "label_en": "Peer Port",
+      "type": "port",
+      "default": "6881",
+      "required": true
+    },
+    {
+      "key": "DOWNLOAD_DIR",
+      "label_zh": "下载目录",
+      "label_en": "Downloads Path",
+      "type": "path",
+      "default": "./downloads",
+      "required": true
+    },
+    {
+      "key": "PUID",
+      "label_zh": "PUID",
+      "label_en": "PUID",
+      "type": "text",
+      "default": "1000",
+      "required": false
+    },
+    {
+      "key": "PGID",
+      "label_zh": "PGID",
+      "label_en": "PGID",
+      "type": "text",
+      "default": "1000",
+      "required": false
+    }
+  ],
+  "backup_paths": [
+    "./config"
+  ],
+  "post_install": "安装后在容器日志中获取临时管理员密码，登录后立即修改。",
+  "upgrade_strategy": "recreate"
+}

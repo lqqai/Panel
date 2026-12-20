@@ -1,0 +1,54 @@
+{
+  "slug": "minio",
+  "name": "MinIO S3",
+  "category": "对象存储",
+  "description": "兼容 AWS S3 协议的高性能私有对象存储。",
+  "icon": "🪣",
+  "homepage": "https://min.io",
+  "tags": [
+    "s3",
+    "storage",
+    "backup"
+  ],
+  "version": "RELEASE.2025-04-22T22-12-26Z",
+  "fields": [
+    {
+      "key": "MINIO_API_PORT",
+      "label_zh": "S3 API 端口",
+      "label_en": "API Port",
+      "type": "port",
+      "default": "9000",
+      "required": true
+    },
+    {
+      "key": "MINIO_CONSOLE_PORT",
+      "label_zh": "控制台端口",
+      "label_en": "Console Port",
+      "type": "port",
+      "default": "9001",
+      "required": true
+    },
+    {
+      "key": "MINIO_ROOT_USER",
+      "label_zh": "Root 账号",
+      "label_en": "Root User",
+      "type": "text",
+      "default": "minioadmin",
+      "required": true
+    },
+    {
+      "key": "MINIO_ROOT_PASSWORD",
+      "label_zh": "Root 密码",
+      "label_en": "Root Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可通过反代暴露控制台端口，并在「备份 → 存储目标」中接入。",
+  "upgrade_strategy": "recreate"
+}

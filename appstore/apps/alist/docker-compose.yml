@@ -1,0 +1,11 @@
+services:
+  alist:
+    image: xhofe/alist:v3.44.0
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-0}
+      PGID: ${PGID:-0}
+    ports:
+      - "127.0.0.1:${ALIST_PORT:-5244}:5244"
+    volumes:
+      - ./alist-data:/opt/alist/data

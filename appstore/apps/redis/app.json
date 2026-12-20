@@ -1,0 +1,37 @@
+{
+  "slug": "redis",
+  "name": "Redis",
+  "category": "缓存",
+  "description": "高速内存键值数据库与消息队列（默认开启 AOF 持久化）。",
+  "icon": "⚡",
+  "homepage": "https://redis.io",
+  "tags": [
+    "cache",
+    "kv"
+  ],
+  "version": "7.4-alpine",
+  "fields": [
+    {
+      "key": "REDIS_PORT",
+      "label_zh": "监听端口",
+      "label_en": "Port",
+      "type": "port",
+      "default": "6379",
+      "required": true
+    },
+    {
+      "key": "REDIS_PASSWORD",
+      "label_zh": "访问密码",
+      "label_en": "Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    }
+  ],
+  "backup_paths": [
+    "./redisdata"
+  ],
+  "post_install": "仅绑定 127.0.0.1；密码留空自动生成。",
+  "upgrade_strategy": "recreate"
+}

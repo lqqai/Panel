@@ -1,0 +1,10 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:10.10.6
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${JF_PORT:-8096}:8096"
+    volumes:
+      - ./config:/config
+      - ./cache:/cache
+      - ${MEDIA_DIR:-./media}:/media:ro

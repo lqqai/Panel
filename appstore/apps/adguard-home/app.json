@@ -1,0 +1,45 @@
+{
+  "slug": "adguard-home",
+  "name": "AdGuard Home",
+  "category": "网络 / DNS",
+  "description": "全网去广告、DNS 过滤与加密 DNS（DoH/DoT）服务器。",
+  "icon": "🛑",
+  "homepage": "https://adguard.com/adguard-home.html",
+  "tags": [
+    "dns",
+    "network"
+  ],
+  "version": "v0.107.57",
+  "fields": [
+    {
+      "key": "AGH_INIT_PORT",
+      "label_zh": "初始化向导端口",
+      "label_en": "Setup Port",
+      "type": "port",
+      "default": "3000",
+      "required": true
+    },
+    {
+      "key": "AGH_WEB_PORT",
+      "label_zh": "管理端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8083",
+      "required": true
+    },
+    {
+      "key": "AGH_DNS_PORT",
+      "label_zh": "DNS 端口",
+      "label_en": "DNS Port",
+      "type": "port",
+      "default": "53",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./work",
+    "./conf"
+  ],
+  "post_install": "首次访问 :3000 完成初始化；若宿主机 53 端口被 systemd-resolved 占用可修改 DNS 端口。",
+  "upgrade_strategy": "recreate"
+}

@@ -1,0 +1,38 @@
+{
+  "slug": "gitea",
+  "name": "Gitea",
+  "category": "开发工具",
+  "description": "轻量自托管 Git 代码托管与 CI/CD 平台，可配合 Panel Git 部署使用。",
+  "icon": "🍵",
+  "homepage": "https://about.gitea.com",
+  "tags": [
+    "git",
+    "ci",
+    "dev"
+  ],
+  "version": "1.23-rootless",
+  "fields": [
+    {
+      "key": "GITEA_HTTP_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "HTTP Port",
+      "type": "port",
+      "default": "3000",
+      "required": true
+    },
+    {
+      "key": "GITEA_SSH_PORT",
+      "label_zh": "Git SSH 端口",
+      "label_en": "SSH Port",
+      "type": "port",
+      "default": "2222",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data",
+    "./config"
+  ],
+  "post_install": "首次打开完成初始化向导；Push Webhook 可直接对接 Panel 的 Git 部署。",
+  "upgrade_strategy": "recreate"
+}

@@ -1,0 +1,45 @@
+{
+  "slug": "alist",
+  "name": "AList / OpenList",
+  "category": "文件 / 网盘",
+  "description": "支持 115、阿里云盘、OneDrive、WebDAV 等多存储挂载的文件列表程序。",
+  "icon": "🗂️",
+  "homepage": "https://alist.nn.ci",
+  "tags": [
+    "storage",
+    "webdav",
+    "115"
+  ],
+  "version": "v3.44.0",
+  "fields": [
+    {
+      "key": "ALIST_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "5244",
+      "required": true
+    },
+    {
+      "key": "PUID",
+      "label_zh": "运行 UID",
+      "label_en": "PUID",
+      "type": "text",
+      "default": "0",
+      "required": false
+    },
+    {
+      "key": "PGID",
+      "label_zh": "运行 GID",
+      "label_en": "PGID",
+      "type": "text",
+      "default": "0",
+      "required": false
+    }
+  ],
+  "backup_paths": [
+    "./alist-data"
+  ],
+  "post_install": "安装后在容器日志查看初始 admin 密码，或执行 alist admin set <密码>。",
+  "upgrade_strategy": "recreate"
+}

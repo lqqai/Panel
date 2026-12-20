@@ -1,0 +1,37 @@
+{
+  "slug": "freshrss",
+  "name": "FreshRSS",
+  "category": "效率 / 阅读",
+  "description": "轻量高速的自托管 RSS 阅读器，支持 Fever / Google Reader API。",
+  "icon": "📡",
+  "homepage": "https://freshrss.org",
+  "tags": [
+    "rss",
+    "reader"
+  ],
+  "version": "1.25.0",
+  "fields": [
+    {
+      "key": "FRSS_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8087",
+      "required": true
+    },
+    {
+      "key": "CRON_MIN",
+      "label_zh": "抓取间隔(分钟cron)",
+      "label_en": "Cron Minutes",
+      "type": "text",
+      "default": "15,45",
+      "required": false
+    }
+  ],
+  "backup_paths": [
+    "./data",
+    "./extensions"
+  ],
+  "post_install": "使用反代绑定域名后完成向导即可。",
+  "upgrade_strategy": "recreate"
+}

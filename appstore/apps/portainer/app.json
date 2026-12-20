@@ -1,0 +1,28 @@
+{
+  "slug": "portainer",
+  "name": "Portainer CE",
+  "category": "容器工具",
+  "description": "经典 Docker 可视化管理界面，支持多环境与 Compose 栈。",
+  "icon": "🐳",
+  "homepage": "https://www.portainer.io",
+  "tags": [
+    "docker",
+    "admin"
+  ],
+  "version": "2.27.3",
+  "fields": [
+    {
+      "key": "PORTAINER_PORT",
+      "label_zh": "HTTPS 管理端口",
+      "label_en": "HTTPS Port",
+      "type": "port",
+      "default": "9443",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "访问 https://127.0.0.1:9443（或反代域名）设置管理员密码。",
+  "upgrade_strategy": "recreate"
+}

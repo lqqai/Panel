@@ -1,0 +1,29 @@
+{
+  "slug": "nezha",
+  "name": "哪吒监控 (Nezha v1)",
+  "category": "监控",
+  "description": "轻量多服务器探针与状态展示面板（v1 架构单容器 Dashboard）。",
+  "icon": "🛰️",
+  "homepage": "https://nezha.wiki",
+  "tags": [
+    "monitor",
+    "vps",
+    "probe"
+  ],
+  "version": "v1.11.0",
+  "fields": [
+    {
+      "key": "NZ_PORT",
+      "label_zh": "Dashboard/Agent 端口",
+      "label_en": "Dashboard Port",
+      "type": "port",
+      "default": "8008",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "默认账密 admin/admin，登录后立即修改并配置反代（支持 gRPC）。",
+  "upgrade_strategy": "recreate"
+}

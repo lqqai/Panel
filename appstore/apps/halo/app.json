@@ -1,0 +1,36 @@
+{
+  "slug": "halo",
+  "name": "Halo",
+  "category": "建站 / CMS",
+  "description": "开源现代化的博客与内容管理系统（内嵌 H2 数据库开箱即用）。",
+  "icon": "✨",
+  "homepage": "https://halo.run",
+  "tags": [
+    "blog",
+    "cms"
+  ],
+  "version": "2.20",
+  "fields": [
+    {
+      "key": "HALO_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8090",
+      "required": true
+    },
+    {
+      "key": "HALO_EXTERNAL_URL",
+      "label_zh": "外部访问地址",
+      "label_en": "External URL",
+      "type": "text",
+      "default": "http://localhost:8090",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./halo2-data"
+  ],
+  "post_install": "生产环境建议将外部访问地址改为你的 HTTPS 域名并配置反代。",
+  "upgrade_strategy": "recreate"
+}

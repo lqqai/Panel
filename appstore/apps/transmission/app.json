@@ -1,0 +1,61 @@
+{
+  "slug": "transmission",
+  "name": "Transmission",
+  "category": "PT / 下载",
+  "description": "极低内存占用的轻量 BT/PT 下载客户端。",
+  "icon": "🔽",
+  "homepage": "https://transmissionbt.com",
+  "tags": [
+    "pt",
+    "torrent"
+  ],
+  "version": "4.0.6",
+  "fields": [
+    {
+      "key": "TR_WEB_PORT",
+      "label_zh": "WebUI 端口",
+      "label_en": "WebUI Port",
+      "type": "port",
+      "default": "9091",
+      "required": true
+    },
+    {
+      "key": "TR_PEER_PORT",
+      "label_zh": "Peer 端口",
+      "label_en": "Peer Port",
+      "type": "port",
+      "default": "51413",
+      "required": true
+    },
+    {
+      "key": "TR_USER",
+      "label_zh": "管理员账号",
+      "label_en": "Username",
+      "type": "text",
+      "default": "admin",
+      "required": true
+    },
+    {
+      "key": "TR_PASS",
+      "label_zh": "管理员密码",
+      "label_en": "Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    },
+    {
+      "key": "DOWNLOAD_DIR",
+      "label_zh": "下载目录",
+      "label_en": "Downloads Path",
+      "type": "path",
+      "default": "./downloads",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./config"
+  ],
+  "post_install": "密码留空自动生成。",
+  "upgrade_strategy": "recreate"
+}

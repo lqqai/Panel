@@ -1,0 +1,56 @@
+{
+  "slug": "n8n",
+  "name": "n8n",
+  "category": "自动化",
+  "description": "强大的开源工作流自动化平台，支持数百个 API 与 Webhook 节点。",
+  "icon": "🔄",
+  "homepage": "https://n8n.io",
+  "tags": [
+    "automation",
+    "workflow"
+  ],
+  "version": "1.82.3",
+  "fields": [
+    {
+      "key": "N8N_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "5678",
+      "required": true
+    },
+    {
+      "key": "N8N_HOST",
+      "label_zh": "访问域名或 IP",
+      "label_en": "Host / Domain",
+      "type": "text",
+      "default": "localhost",
+      "required": true
+    },
+    {
+      "key": "N8N_PROTOCOL",
+      "label_zh": "协议",
+      "label_en": "Protocol",
+      "type": "select",
+      "options": [
+        "https",
+        "http"
+      ],
+      "default": "https"
+    },
+    {
+      "key": "N8N_ENCRYPTION_KEY",
+      "label_zh": "加密密钥",
+      "label_en": "Encryption Key",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    }
+  ],
+  "backup_paths": [
+    "./n8n-data"
+  ],
+  "post_install": "建议配合 HTTPS 反向代理使用；N8N_ENCRYPTION_KEY 请妥善备份。",
+  "upgrade_strategy": "recreate"
+}

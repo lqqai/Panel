@@ -1,0 +1,11 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.33.2
+    restart: unless-stopped
+    environment:
+      SIGNUPS_ALLOWED: ${SIGNUPS_ALLOWED:-true}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    ports:
+      - "127.0.0.1:${VW_PORT:-8088}:80"
+    volumes:
+      - ./vw-data:/data

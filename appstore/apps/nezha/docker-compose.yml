@@ -1,0 +1,8 @@
+services:
+  nezha-dashboard:
+    image: ghcr.io/nezhahq/nezha:v1.11.0
+    restart: unless-stopped
+    ports:
+      - "${NZ_PORT:-8008}:8008"
+    volumes:
+      - ./data:/dashboard/data

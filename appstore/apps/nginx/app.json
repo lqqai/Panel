@@ -1,0 +1,30 @@
+{
+  "slug": "nginx",
+  "name": "Nginx",
+  "category": "Web / 反代",
+  "description": "轻量稳定的静态文件服务器与反向代理。",
+  "icon": "🧱",
+  "homepage": "https://nginx.org",
+  "tags": [
+    "proxy",
+    "web",
+    "static"
+  ],
+  "version": "1.27-alpine",
+  "fields": [
+    {
+      "key": "HTTP_PORT",
+      "label_zh": "HTTP 端口",
+      "label_en": "HTTP Port",
+      "type": "port",
+      "default": "8080",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./html",
+    "./conf.d"
+  ],
+  "post_install": "静态文件目录 ./html。",
+  "upgrade_strategy": "recreate"
+}

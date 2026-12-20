@@ -1,0 +1,14 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.82.3
+    restart: unless-stopped
+    environment:
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-https}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-panel_n8n_key}
+      GENERIC_TIMEZONE: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    volumes:
+      - ./n8n-data:/home/node/.n8n

@@ -1,0 +1,12 @@
+services:
+  adguardhome:
+    image: adguard/adguardhome:v0.107.57
+    restart: unless-stopped
+    ports:
+      - "${AGH_DNS_PORT:-53}:53/tcp"
+      - "${AGH_DNS_PORT:-53}:53/udp"
+      - "127.0.0.1:${AGH_INIT_PORT:-3000}:3000/tcp"
+      - "127.0.0.1:${AGH_WEB_PORT:-8083}:80/tcp"
+    volumes:
+      - ./work:/opt/adguardhome/work
+      - ./conf:/opt/adguardhome/conf

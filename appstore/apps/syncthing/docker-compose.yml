@@ -1,0 +1,15 @@
+services:
+  syncthing:
+    image: lscr.io/linuxserver/syncthing:1.29.3
+    restart: unless-stopped
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${ST_GUI_PORT:-8384}:8384"
+      - "${ST_SYNC_PORT:-22000}:22000/tcp"
+      - "${ST_SYNC_PORT:-22000}:22000/udp"
+    volumes:
+      - ./config:/config
+      - ${SYNC_DIR:-./sync}:/data1

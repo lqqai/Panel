@@ -1,0 +1,8 @@
+services:
+  memos:
+    image: neosmemo/memos:0.24
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MEMOS_PORT:-5230}:5230"
+    volumes:
+      - ./memos-data:/var/opt/memos

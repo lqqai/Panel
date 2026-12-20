@@ -32,6 +32,7 @@ import (
 
 	"panel/internal/agentcore/docker"
 	toolsmgr "panel/internal/agentcore/tools"
+	"panel/internal/embedfs"
 	"panel/internal/provider"
 	"panel/internal/server/api"
 	"panel/internal/server/nodehub"
@@ -392,8 +393,14 @@ func main() {
 		}()
 	})
 
-	// Start standalone Panel Web UI (default :18888; gracefully skipped if already occupied)
+	// Start standalone Panel Web UI (default :18888; gracefully skipped if already occupied or agent_lite build)
 	effectiveWebPort := resolveAgentWebPort(*webPort, st.GetSetting("web_port"))
+	if embedfs.LiteBuild {
+		if effectiveWebPort != "" {
+			log.Printf("[agent] agent_lite build: standalone Web UI disabled")
+		}
+		effectiveWebPort = ""
+	}
 	activeWebPort := ""
 	var webSrv *http.Server
 	if effectiveWebPort != "" {
@@ -540,6 +547,25 @@ func main() {
 		})
 	}
 
+	var eventSendMu sync.RWMutex
+	var activeEventSend func(nodehub.RPCResponse) error
+	agentSrv.SetOnAgentEvent(func(event, category, level, title, msg string) {
+		eventSendMu.RLock()
+		fn := activeEventSend
+		eventSendMu.RUnlock()
+		if fn == nil {
+			return
+		}
+		body, _ := json.Marshal(nodehub.AgentEvent{
+			Event:    event,
+			Category: category,
+			Level:    level,
+			Title:    title,
+			Message:  msg,
+		})
+		_ = fn(nodehub.RPCResponse{ReqID: "agent_event", Status: 200, Body: body})
+	})
+
 	backoff := 2 * time.Second
 	for {
 		if sigCtx.Err() != nil {
@@ -552,7 +578,11 @@ func main() {
 			}
 		}
 		startConn := time.Now()
-		err := runAgentLoop(sigCtx, u.String(), authTok, secretFile, dialer, localMux, prov, agentSrv.MetricsSnapshot, onConnected)
+		err := runAgentLoop(sigCtx, u.String(), authTok, secretFile, dialer, localMux, prov, agentSrv.MetricsSnapshot, agentSrv.StackComposeFile, onConnected, func(fn func(nodehub.RPCResponse) error) {
+			eventSendMu.Lock()
+			activeEventSend = fn
+			eventSendMu.Unlock()
+		})
 		if sigCtx.Err() != nil {
 			return
 		}
@@ -635,7 +665,7 @@ func (w *streamHTTPWriter) Write(p []byte) (int, error) {
 	return total, nil
 }
 
-func runAgentLoop(ctx context.Context, wsURL, authToken, secretFile string, dialer websocket.Dialer, handler http.Handler, prov provider.OSProvider, metricsFn func() nodehub.NodeMetricSnapshot, onConnected func()) error {
+func runAgentLoop(ctx context.Context, wsURL, authToken, secretFile string, dialer websocket.Dialer, handler http.Handler, prov provider.OSProvider, metricsFn func() nodehub.NodeMetricSnapshot, stackFileFn func(string) (string, error), onConnected func(), setEventSender func(func(nodehub.RPCResponse) error)) error {
 	hdr := http.Header{"X-Enroll-Token": []string{authToken}}
 	conn, _, err := dialer.DialContext(ctx, wsURL, hdr)
 	if err != nil {
@@ -667,6 +697,10 @@ func runAgentLoop(ctx context.Context, wsURL, authToken, secretFile string, dial
 		defer wmu.Unlock()
 		_ = conn.SetWriteDeadline(time.Now().Add(15 * time.Second))
 		return conn.WriteJSON(v)
+	}
+	if setEventSender != nil {
+		setEventSender(func(r nodehub.RPCResponse) error { return sendJSON(r) })
+		defer setEventSender(nil)
 	}
 	conn.SetPingHandler(func(appData string) error {
 		_ = conn.SetReadDeadline(time.Now().Add(45 * time.Second))
@@ -742,6 +776,53 @@ func runAgentLoop(ctx context.Context, wsURL, authToken, secretFile string, dial
 			if serr := cmd.Start(); serr != nil {
 				cancel()
 				sendData([]byte("logs error: " + serr.Error() + "\n"))
+				sendClosed()
+				return
+			}
+			smu.Lock()
+			streams[sid] = &agentStreamHandle{closeFn: cancel}
+			smu.Unlock()
+			go func() {
+				defer cancel()
+				defer sendClosed()
+				buf := make([]byte, 4096)
+				for {
+					n, rerr := stdout.Read(buf)
+					if n > 0 {
+						sendData(buf[:n])
+					}
+					if rerr != nil {
+						break
+					}
+				}
+				_ = cmd.Wait()
+			}()
+
+		case "docker_stack_logs":
+			if stackFileFn == nil {
+				sendData([]byte("compose logs unsupported\n"))
+				sendClosed()
+				return
+			}
+			composeFile, cerr := stackFileFn(rq.Target)
+			if cerr != nil {
+				sendData([]byte("compose stack error: " + cerr.Error() + "\n"))
+				sendClosed()
+				return
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cmd := exec.CommandContext(ctx, "docker", "compose", "-f", composeFile, "logs", "-f", "--tail", "200", "--no-color")
+			stdout, perr := cmd.StdoutPipe()
+			if perr != nil {
+				cancel()
+				sendData([]byte("compose logs error: " + perr.Error() + "\n"))
+				sendClosed()
+				return
+			}
+			cmd.Stderr = cmd.Stdout
+			if serr := cmd.Start(); serr != nil {
+				cancel()
+				sendData([]byte("compose logs error: " + serr.Error() + "\n"))
 				sendClosed()
 				return
 			}

@@ -1688,7 +1688,21 @@ func (m *Manager) extractRestoreZip(zipPath, destDir, zipPass string, appendLog 
 	}
 
 	if _, err := exec.LookPath("unzip"); err != nil {
-		if err := tasks.RunShellStream("export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq unzip", appendLog); err != nil {
+		installUnzip := `set -e
+if command -v apt-get >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get -o DPkg::Lock::Timeout=60 update -qq && apt-get -o DPkg::Lock::Timeout=60 install -y -qq unzip
+elif command -v dnf >/dev/null 2>&1; then
+  dnf install -y unzip
+elif command -v yum >/dev/null 2>&1; then
+  yum install -y unzip
+elif command -v apk >/dev/null 2>&1; then
+  apk add --no-cache unzip
+else
+  echo "unsupported package manager (apt-get/dnf/yum/apk required)" >&2
+  exit 1
+fi`
+		if err := tasks.RunShellStream(installUnzip, appendLog); err != nil {
 			return err
 		}
 	}

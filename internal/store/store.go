@@ -98,6 +98,8 @@ func Open(dataDir string, v *vault.Vault) (*Store, error) {
 		{"uptime_monitors", "headers_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"uptime_monitors", "body", "TEXT NOT NULL DEFAULT ''"},
 		{"uptime_monitors", "expect_codes", "TEXT NOT NULL DEFAULT ''"},
+		{"uptime_monitors", "probe_node_id", "TEXT NOT NULL DEFAULT 'local'"},
+		{"certificates", "issue_node_id", "TEXT NOT NULL DEFAULT 'local'"},
 	}
 	for _, m := range migrations {
 		if err := ensureColumn(db, m.table, m.col, m.ddl); err != nil {
@@ -267,12 +269,16 @@ func (s *Store) seedDefaults() error {
 	_, _ = s.DB.Exec(`INSERT OR IGNORE INTO storage_targets(id, name, type, config_enc, is_default, status, created_at, updated_at)
 		VALUES ('st_local', '本地备份目录', 'local', ?, 1, 'ok', ?, ?)`, encCfg, now, now)
 
-	// 6. Seed curated app templates (verified tags)
+	// 6. Seed curated app templates (pinned tags + env schemas)
 	for _, tpl := range builtinAppTemplates {
+		envSchema := tpl.EnvSchemaJSON
+		if strings.TrimSpace(envSchema) == "" {
+			envSchema = "[]"
+		}
 		_, _ = s.DB.Exec(`INSERT INTO app_templates(id, slug, name, category, version, compose_yaml, env_schema_json, is_builtin, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, '[]', 1, ?, ?)
-			ON CONFLICT(id) DO UPDATE SET version=excluded.version, compose_yaml=excluded.compose_yaml, updated_at=excluded.updated_at WHERE app_templates.is_builtin=1`,
-			"tpl_"+tpl.Slug, tpl.Slug, tpl.Name, tpl.Category, tpl.Version, tpl.ComposeYAML, now, now)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+			ON CONFLICT(id) DO UPDATE SET version=excluded.version, compose_yaml=excluded.compose_yaml, env_schema_json=excluded.env_schema_json, updated_at=excluded.updated_at WHERE app_templates.is_builtin=1`,
+			"tpl_"+tpl.Slug, tpl.Slug, tpl.Name, tpl.Category, tpl.Version, tpl.ComposeYAML, envSchema, now, now)
 	}
 
 	return nil
@@ -527,44 +533,73 @@ func (s *Store) RecordAlertEvent(nodeID, category, level, title, message string)
 }
 
 type builtinTemplate struct {
-	Slug        string
-	Name        string
-	Category    string
-	Version     string
-	ComposeYAML string
+	Slug          string
+	Name          string
+	Category      string
+	Version       string
+	ComposeYAML   string
+	EnvSchemaJSON string
 }
 
 var builtinAppTemplates = []builtinTemplate{
 	{
-		Slug: "openresty", Name: "OpenResty", Category: "Web / 网关", Version: "1.29.2.2",
-		ComposeYAML: "services:\n  openresty:\n    image: openresty/openresty:alpine\n    restart: unless-stopped\n    ports:\n      - \"80:80\"\n      - \"443:443\"\n    volumes:\n      - ./conf.d:/etc/nginx/conf.d\n",
+		Slug: "openresty", Name: "OpenResty", Category: "Web / 网关", Version: "1.27.1.1-alpine",
+		ComposeYAML:   "services:\n  openresty:\n    image: openresty/openresty:1.27.1.1-alpine\n    restart: unless-stopped\n    ports:\n      - \"${HTTP_PORT:-80}:80\"\n      - \"${HTTPS_PORT:-443}:443\"\n    volumes:\n      - ./conf.d:/etc/nginx/conf.d\n",
+		EnvSchemaJSON: `[{"key":"HTTP_PORT","label":"HTTP 端口","default":"80","required":true},{"key":"HTTPS_PORT","label":"HTTPS 端口","default":"443","required":true}]`,
 	},
 	{
-		Slug: "nginx", Name: "Nginx", Category: "Web / 反代", Version: "1.29.6",
-		ComposeYAML: "services:\n  nginx:\n    image: nginx:stable-alpine\n    restart: unless-stopped\n    ports:\n      - \"80:80\"\n    volumes:\n      - ./html:/usr/share/nginx/html\n",
+		Slug: "nginx", Name: "Nginx", Category: "Web / 反代", Version: "1.27-alpine",
+		ComposeYAML:   "services:\n  nginx:\n    image: nginx:1.27-alpine\n    restart: unless-stopped\n    ports:\n      - \"${HTTP_PORT:-80}:80\"\n    volumes:\n      - ./html:/usr/share/nginx/html\n",
+		EnvSchemaJSON: `[{"key":"HTTP_PORT","label":"HTTP 端口","default":"80","required":true}]`,
+	},
+	{
+		Slug: "caddy", Name: "Caddy", Category: "Web / 网关", Version: "2.9-alpine",
+		ComposeYAML:   "services:\n  caddy:\n    image: caddy:2.9-alpine\n    restart: unless-stopped\n    ports:\n      - \"${HTTP_PORT:-80}:80\"\n      - \"${HTTPS_PORT:-443}:443\"\n    volumes:\n      - ./Caddyfile:/etc/caddy/Caddyfile\n      - ./data:/data\n      - ./config:/config\n",
+		EnvSchemaJSON: `[{"key":"HTTP_PORT","label":"HTTP 端口","default":"80","required":true},{"key":"HTTPS_PORT","label":"HTTPS 端口","default":"443","required":true}]`,
 	},
 	{
 		Slug: "postgres", Name: "PostgreSQL", Category: "数据库", Version: "17-alpine",
-		ComposeYAML: "services:\n  postgres:\n    image: postgres:17-alpine\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:5432:5432\"\n    environment:\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pg_pass}\n    volumes:\n      - ./pgdata:/var/lib/postgresql/data\n",
+		ComposeYAML:   "services:\n  postgres:\n    image: postgres:17-alpine\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PG_PORT:-5432}:5432\"\n    environment:\n      POSTGRES_USER: ${POSTGRES_USER:-postgres}\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pg_pass}\n      POSTGRES_DB: ${POSTGRES_DB:-app}\n    volumes:\n      - ./pgdata:/var/lib/postgresql/data\n",
+		EnvSchemaJSON: `[{"key":"PG_PORT","label":"监听端口","default":"5432","required":true},{"key":"POSTGRES_USER","label":"管理员用户","default":"postgres"},{"key":"POSTGRES_PASSWORD","label":"管理员密码","default":"panel_pg_pass","secret":true,"required":true},{"key":"POSTGRES_DB","label":"默认数据库","default":"app"}]`,
 	},
 	{
 		Slug: "mysql", Name: "MySQL", Category: "数据库", Version: "8.4",
-		ComposeYAML: "services:\n  mysql:\n    image: mysql:8.4\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:3306:3306\"\n    environment:\n      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-panel_mysql_pass}\n    volumes:\n      - ./mysqldata:/var/lib/mysql\n",
+		ComposeYAML:   "services:\n  mysql:\n    image: mysql:8.4\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${MYSQL_PORT:-3306}:3306\"\n    environment:\n      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-panel_mysql_pass}\n      MYSQL_DATABASE: ${MYSQL_DATABASE:-app}\n    volumes:\n      - ./mysqldata:/var/lib/mysql\n",
+		EnvSchemaJSON: `[{"key":"MYSQL_PORT","label":"监听端口","default":"3306","required":true},{"key":"MYSQL_ROOT_PASSWORD","label":"Root 密码","default":"panel_mysql_pass","secret":true,"required":true},{"key":"MYSQL_DATABASE","label":"默认数据库","default":"app"}]`,
 	},
 	{
 		Slug: "redis", Name: "Redis", Category: "缓存", Version: "7.4-alpine",
-		ComposeYAML: "services:\n  redis:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n    command: redis-server --appendonly yes\n    ports:\n      - \"127.0.0.1:6379:6379\"\n    volumes:\n      - ./redisdata:/data\n",
+		ComposeYAML:   "services:\n  redis:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-panel_redis_pass}\n    ports:\n      - \"127.0.0.1:${REDIS_PORT:-6379}:6379\"\n    volumes:\n      - ./redisdata:/data\n",
+		EnvSchemaJSON: `[{"key":"REDIS_PORT","label":"监听端口","default":"6379","required":true},{"key":"REDIS_PASSWORD","label":"访问密码","default":"panel_redis_pass","secret":true,"required":true}]`,
 	},
 	{
-		Slug: "minio", Name: "MinIO S3", Category: "对象存储", Version: "latest",
-		ComposeYAML: "services:\n  minio:\n    image: quay.io/minio/minio:latest\n    restart: unless-stopped\n    command: server /data --console-address \":9001\"\n    ports:\n      - \"127.0.0.1:9000:9000\"\n      - \"127.0.0.1:9001:9001\"\n    volumes:\n      - ./data:/data\n",
+		Slug: "minio", Name: "MinIO S3", Category: "对象存储", Version: "RELEASE.2025-04-22T22-12-26Z",
+		ComposeYAML:   "services:\n  minio:\n    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z\n    restart: unless-stopped\n    command: server /data --console-address \":9001\"\n    environment:\n      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}\n      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-panel_minio_pass}\n    ports:\n      - \"127.0.0.1:${MINIO_API_PORT:-9000}:9000\"\n      - \"127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001\"\n    volumes:\n      - ./data:/data\n",
+		EnvSchemaJSON: `[{"key":"MINIO_API_PORT","label":"S3 API 端口","default":"9000","required":true},{"key":"MINIO_CONSOLE_PORT","label":"控制台端口","default":"9001","required":true},{"key":"MINIO_ROOT_USER","label":"Root 账号","default":"minioadmin","required":true},{"key":"MINIO_ROOT_PASSWORD","label":"Root 密码","default":"panel_minio_pass","secret":true,"required":true}]`,
 	},
 	{
-		Slug: "vaultwarden", Name: "Vaultwarden", Category: "密码库", Version: "latest",
-		ComposeYAML: "services:\n  vaultwarden:\n    image: vaultwarden/server:latest\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:8088:80\"\n    volumes:\n      - ./vw-data:/data\n",
+		Slug: "vaultwarden", Name: "Vaultwarden", Category: "密码库", Version: "1.33.2",
+		ComposeYAML:   "services:\n  vaultwarden:\n    image: vaultwarden/server:1.33.2\n    restart: unless-stopped\n    environment:\n      SIGNUPS_ALLOWED: ${SIGNUPS_ALLOWED:-true}\n      ADMIN_TOKEN: ${ADMIN_TOKEN:-}\n    ports:\n      - \"127.0.0.1:${VW_PORT:-8088}:80\"\n    volumes:\n      - ./vw-data:/data\n",
+		EnvSchemaJSON: `[{"key":"VW_PORT","label":"访问端口","default":"8088","required":true},{"key":"SIGNUPS_ALLOWED","label":"允许注册 (true/false)","default":"true"},{"key":"ADMIN_TOKEN","label":"管理后台 Token","default":"","secret":true}]`,
 	},
 	{
-		Slug: "uptime-kuma", Name: "Uptime Kuma", Category: "可用性监控", Version: "1",
-		ComposeYAML: "services:\n  uptime-kuma:\n    image: louislam/uptime-kuma:1\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:3001:3001\"\n    volumes:\n      - ./kuma-data:/app/data\n",
+		Slug: "uptime-kuma", Name: "Uptime Kuma", Category: "可用性监控", Version: "1.23.16",
+		ComposeYAML:   "services:\n  uptime-kuma:\n    image: louislam/uptime-kuma:1.23.16\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${KUMA_PORT:-3001}:3001\"\n    volumes:\n      - ./kuma-data:/app/data\n",
+		EnvSchemaJSON: `[{"key":"KUMA_PORT","label":"访问端口","default":"3001","required":true}]`,
+	},
+	{
+		Slug: "gitea", Name: "Gitea", Category: "代码托管", Version: "1.23-rootless",
+		ComposeYAML:   "services:\n  gitea:\n    image: gitea/gitea:1.23-rootless\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${GITEA_HTTP_PORT:-3000}:3000\"\n      - \"${GITEA_SSH_PORT:-2222}:2222\"\n    volumes:\n      - ./data:/var/lib/gitea\n      - ./config:/etc/gitea\n",
+		EnvSchemaJSON: `[{"key":"GITEA_HTTP_PORT","label":"Web 端口","default":"3000","required":true},{"key":"GITEA_SSH_PORT","label":"Git SSH 端口","default":"2222","required":true}]`,
+	},
+	{
+		Slug: "memos", Name: "Memos", Category: "笔记 / 知识库", Version: "0.24",
+		ComposeYAML:   "services:\n  memos:\n    image: neosmemo/memos:0.24\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${MEMOS_PORT:-5230}:5230\"\n    volumes:\n      - ./memos-data:/var/opt/memos\n",
+		EnvSchemaJSON: `[{"key":"MEMOS_PORT","label":"访问端口","default":"5230","required":true}]`,
+	},
+	{
+		Slug: "alist", Name: "AList", Category: "文件 / 网盘", Version: "v3.44.0",
+		ComposeYAML:   "services:\n  alist:\n    image: xhofe/alist:v3.44.0\n    restart: unless-stopped\n    environment:\n      PUID: ${PUID:-0}\n      PGID: ${PGID:-0}\n    ports:\n      - \"127.0.0.1:${ALIST_PORT:-5244}:5244\"\n    volumes:\n      - ./alist-data:/opt/alist/data\n",
+		EnvSchemaJSON: `[{"key":"ALIST_PORT","label":"访问端口","default":"5244","required":true},{"key":"PUID","label":"运行 UID","default":"0"},{"key":"PGID","label":"运行 GID","default":"0"}]`,
 	},
 }

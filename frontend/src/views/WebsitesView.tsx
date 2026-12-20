@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Button, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Globe } from 'lucide-react'
-import { api, fmtTime, getCached } from '../lib/api'
+import { api, fmtTime, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
+import { EditableSiteOptions, SiteEditModal } from '../components/websites/SiteEditModal'
+import { DNS_PROVIDER_OPTIONS, getDNSCredentialTemplate } from '../components/websites/dnsTemplates'
+import { SiteDdnsModal, SiteDdnsTab } from '../components/websites/SiteDdnsSection'
 import {
   ConfirmDialog,
   EmptyBox,
@@ -36,6 +39,8 @@ interface Site {
   vhost_path?: string
   extra_conf?: string
   extra_conf_path?: string
+  conf_customized?: boolean
+  options?: EditableSiteOptions
 }
 
 interface CertItem {
@@ -290,9 +295,12 @@ export function WebsitesView({
   const [acmeModal, setAcmeModal] = useState(false)
   const [aDomains, setADomains] = useState('')
   const [aChalType, setAChalType] = useState<'http-01' | 'dns-01'>('http-01')
+  const [aNodeId, setANodeId] = useState(() => getActiveNodeId())
   const [aDnsId, setADnsId] = useState('')
   const [aEmail, setAEmail] = useState('')
   const [aAutoRenew, setAAutoRenew] = useState(true)
+  const [editSite, setEditSite] = useState<Site | null>(null)
+  const [nodes, setNodes] = useState<{ id: string; name: string }[]>([])
 
   // DNS modal
   const [dnsModal, setDnsModal] = useState(false)
@@ -315,6 +323,7 @@ export function WebsitesView({
 
       if (!isViewer) {
         api<CertItem[]>('/api/v1/certs', { silentError: true }).then((d) => setCerts(d || [])).catch(() => {})
+        api<{ id: string; name: string }[]>('/api/v1/nodes', { nodeId: 'local', silentError: true }).then((d) => setNodes(d || [])).catch(() => {})
         api<DNSAcc[]>('/api/v1/dns/accounts', { silentError: true }).then((d) => {
           setDnsAccounts(d || [])
           if (d && d.length > 0 && !selDnsId) setSelDnsId(d[0].id)
@@ -471,7 +480,7 @@ export function WebsitesView({
               <Button size="sm" variant="outline" onPress={() => setCertModal(true)}>
                 {t('+ 上传证书 (PEM)', '+ Upload Cert (PEM)')}
               </Button>
-              <Button size="sm" variant="primary" onPress={() => setAcmeModal(true)}>
+              <Button size="sm" variant="primary" onPress={() => { setANodeId(getActiveNodeId()); setAcmeModal(true) }}>
                 {t('+ ACME 自动申请证书', '+ Issue ACME Cert')}
               </Button>
             </div>
@@ -606,7 +615,14 @@ export function WebsitesView({
                 {sites.map((s) => (
                   <tr key={s.id}>
                     <td className="mono font-medium">
-                      <div>{s.name}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span>{s.name}</span>
+                        {s.conf_customized && (
+                          <span className="px-1.5 py-0.5 text-[9px] uppercase rounded border border-amber-500/40 text-amber-600 dark:text-amber-400">
+                            Custom
+                          </span>
+                        )}
+                      </div>
                       {s.vhost_path && (
                         <div className="text-[10px] text-[var(--text-subtle)]">{s.vhost_path.split(/[/\\]/).pop()}</div>
                       )}
@@ -619,6 +635,11 @@ export function WebsitesView({
                     </td>
                     <td className="text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
+                        {!isViewer && (
+                          <Button size="sm" variant="outline" onPress={() => setEditSite(s)}>
+                            {t('编辑', 'Edit')}
+                          </Button>
+                        )}
                         {!isViewer && (
                           <Button
                             size="sm"
@@ -869,7 +890,7 @@ export function WebsitesView({
                   {dnsAccounts.length === 0 && (
                     <tr>
                       <td colSpan={3} className="text-center text-[var(--text-subtle)] py-10">
-                        {t('暂无 DNS 凭据 (Cloudflare / DNSPod / 阿里云)', 'No DNS accounts')}
+                        {t('暂无 DNS 凭据 (支持 Cloudflare / DNSPod / 腾讯云 API 3.0 / 阿里云 / 华为云 / Porkbun / AWS Route 53)', 'No DNS accounts')}
                       </td>
                     </tr>
                   )}
@@ -1309,6 +1330,14 @@ export function WebsitesView({
       {sslSite && (
         <Modal title={`${t('SSL 证书绑定', 'Bind SSL Cert')} · ${sslSite.name}`} onClose={() => setSslSite(null)} widthClass="max-w-md">
           <div className="space-y-3">
+            {sslSite.conf_customized && (
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px]">
+                {t(
+                  '该站点主 .conf 已被手动修改，保存将重新渲染主配置（自动留存最近 5 版快照）。',
+                  'This main .conf was manually edited. Saving re-renders it (with snapshot backup).',
+                )}
+              </div>
+            )}
             <div>
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('选择已申请/上传的证书', 'Select Certificate')}</Label>
               <HeroSelect
@@ -1361,6 +1390,19 @@ export function WebsitesView({
                 { key: 'dns-01', label: t('DNS-01 (API 验证)', 'DNS-01 (DNS API)') },
               ]}
             />
+            {aChalType === 'http-01' && (
+              <div>
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('HTTP-01 验证节点', 'Verification Node')}</Label>
+                <HeroSelect
+                  value={aNodeId || 'local'}
+                  onChange={setANodeId}
+                  options={[
+                    { value: 'local', label: t('主控本机 (local)', 'Master Local (local)') },
+                    ...nodes.filter((n) => n.id !== 'local').map((n) => ({ value: n.id, label: `${n.name} (${n.id})` })),
+                  ]}
+                />
+              </div>
+            )}
             {aChalType === 'dns-01' && (
               <div>
                 <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('选择 DNS API 凭据', 'Select DNS Credential')}</Label>
@@ -1390,6 +1432,7 @@ export function WebsitesView({
                     body: JSON.stringify({
                       domains,
                       challenge_type: aChalType,
+                      node_id: aChalType === 'http-01' ? (aNodeId || 'local') : 'local',
                       dns_account_id: aDnsId,
                       email: aEmail.trim(),
                       auto_renew: aAutoRenew,
@@ -1442,12 +1485,11 @@ export function WebsitesView({
             <Input className="h-8 w-full" placeholder={t('名称 e.g. 主域名 CF', 'Label e.g. Main CF')} value={dName} onChange={(e) => setDName(e.target.value)} />
             <HeroSelect
               value={dProvider}
-              onChange={setDProvider}
-              options={[
-                { value: 'cloudflare', label: 'Cloudflare' },
-                { value: 'dnspod', label: 'DNSPod' },
-                { value: 'alidns', label: 'AliDNS' },
-              ]}
+              onChange={(v) => {
+                setDProvider(v)
+                setDCreds(getDNSCredentialTemplate(v))
+              }}
+              options={DNS_PROVIDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
             />
             <TextArea spellCheck={false} className="mono w-full min-h-[170px] text-[12px] leading-relaxed resize-y" value={dCreds} onChange={(e) => setDCreds(e.target.value)} />
             <div className="flex justify-end gap-2">
@@ -1510,6 +1552,14 @@ export function WebsitesView({
       {secSite && (
         <Modal title={`${t('站点防护与常用规则', 'Site Guard & Rules')} · ${secSite.name}`} onClose={() => setSecSite(null)} widthClass="max-w-xl">
           <div className="space-y-4">
+            {secSite.conf_customized && (
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px]">
+                {t(
+                  '该站点主 .conf 已被手动修改，保存将重新渲染主配置（自动留存最近 5 版快照）。',
+                  'This main .conf was manually edited. Saving re-renders it (with snapshot backup).',
+                )}
+              </div>
+            )}
             <div className="panel-surface p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[12px] font-semibold">{t('Basic Auth 访问密码保护', 'Basic Auth Protection')}</span>
@@ -1678,191 +1728,62 @@ export function WebsitesView({
       )}
 
       {tab === 'ddns' && !isViewer && (
-        <ViewportCard>
-          <div className="table-wrap">
-            <table className="panel-table">
-              <thead>
-                <tr>
-                  <th>{t('名称')}</th>
-                  <th>{t('域名记录', 'Record')}</th>
-                  <th>{t('类型')}</th>
-                  <th>{t('IP 来源', 'IP Source')}</th>
-                  <th>{t('最近 IP', 'Last IP')}</th>
-                  <th>{t('周期', 'Interval')}</th>
-                  <th>{t('状态')}</th>
-                  <th>{t('最近同步', 'Last Sync')}</th>
-                  <th className="text-right">{t('操作')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ddnsList.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="text-center text-[var(--text-subtle)] py-12">
-                      {dnsAccounts.length === 0
-                        ? t('请先在「DNS 解析与接口」添加 DNS API 凭据', 'Add a DNS provider account in DNS tab first')
-                        : t('暂无 DDNS 动态域名任务', 'No DDNS tasks yet')}
-                    </td>
-                  </tr>
-                )}
-                {ddnsList.map((d) => (
-                  <tr key={d.id}>
-                    <td className="font-medium">{d.name}</td>
-                    <td className="mono">{d.record_name === '@' ? d.domain : `${d.record_name}.${d.domain}`}</td>
-                    <td className="mono">{d.record_type}</td>
-                    <td className="mono text-[var(--text-muted)]">{d.ip_source}</td>
-                    <td className="mono">{d.last_ip || '-'}</td>
-                    <td className="mono">{d.interval_sec}s</td>
-                    <td className="mono" title={d.last_error || ''}>
-                      <StatusDot ok={d.enabled && d.last_status === 'ok'} warn={d.enabled && d.last_status === 'error'} />{' '}
-                      {!d.enabled ? t('已暂停', 'Paused') : d.last_status}
-                    </td>
-                    <td className="mono text-[var(--text-muted)]">{fmtTime(d.last_run_at)}</td>
-                    <td className="text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onPress={async () => {
-                            const updated = await api<DDNSTask>(`/api/v1/ddns/${d.id}/run`, { method: 'POST', nodeId: 'local' })
-                            if (updated.last_status === 'error') {
-                              toast(updated.last_error || t('DDNS 同步失败', 'DDNS sync failed'), true)
-                            } else {
-                              toast(t('DDNS 已同步: {ip}', 'DDNS synced: {ip}', { ip: updated.last_ip }))
-                            }
-                            load()
-                          }}
-                        >
-                          {t('立即同步', 'Sync Now')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            setDdnsEditId(d.id)
-                            setDdnsName(d.name)
-                            setDdnsAccId(d.dns_account_id)
-                            setDdnsDomain(d.domain)
-                            setDdnsRecName(d.record_name)
-                            setDdnsRecType(d.record_type)
-                            setDdnsIPSource(d.ip_source)
-                            setDdnsInterval(String(d.interval_sec))
-                            setDdnsTTL(String(d.ttl))
-                            setDdnsProxied(d.proxied)
-                            setDdnsModal(true)
-                          }}
-                        >
-                          {t('编辑', 'Edit')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={async () => {
-                            await api(`/api/v1/ddns/${d.id}/toggle`, { method: 'POST', nodeId: 'local' })
-                            load()
-                          }}
-                        >
-                          {d.enabled ? t('暂停') : t('启用')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            confirm({
-                              title: t('删除 DDNS 任务', 'Delete DDNS Task'),
-                              message: t('确认删除 DDNS 动态域名任务 {rec}.{dom}？', 'Delete DDNS task {rec}.{dom}?', { rec: d.record_name, dom: d.domain }),
-                              danger: true,
-                              onConfirm: async () => {
-                                await api(`/api/v1/ddns/${d.id}`, { method: 'DELETE', nodeId: 'local' })
-                                toast(t('已删除 DDNS 任务', 'DDNS task deleted'))
-                                load()
-                              },
-                            })
-                          }}
-                        >
-                          {t('删除')}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </ViewportCard>
+        <SiteDdnsTab
+          ddnsList={ddnsList}
+          dnsAccounts={dnsAccounts}
+          toast={toast}
+          confirm={confirm}
+          onReload={load}
+          onEdit={(d) => {
+            setDdnsEditId(d.id)
+            setDdnsName(d.name)
+            setDdnsAccId(d.dns_account_id)
+            setDdnsDomain(d.domain)
+            setDdnsRecName(d.record_name)
+            setDdnsRecType(d.record_type)
+            setDdnsIPSource(d.ip_source)
+            setDdnsInterval(String(d.interval_sec))
+            setDdnsTTL(String(d.ttl))
+            setDdnsProxied(d.proxied)
+            setDdnsModal(true)
+          }}
+        />
       )}
 
       {ddnsModal && (
-        <Modal title={ddnsEditId ? t('编辑 DDNS 任务', 'Edit DDNS Task') : t('新建 DDNS 动态域名任务', 'New DDNS Task')} onClose={() => setDdnsModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <Input className="h-8 w-full" placeholder={t('任务名称 e.g. 家宽入口', 'Name e.g. Home Gateway')} value={ddnsName} onChange={(e) => setDdnsName(e.target.value)} />
-            <HeroSelect
-              value={ddnsAccId}
-              onChange={setDdnsAccId}
-              options={dnsAccounts.map((a) => ({ value: a.id, label: `${a.name} (${a.provider})` }))}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <Input className="mono h-8 w-full" placeholder={t('主域名 example.com', 'Domain example.com')} value={ddnsDomain} onChange={(e) => setDdnsDomain(e.target.value)} />
-              <Input className="mono h-8 w-full" placeholder={t('主机记录 @ / ddns', 'Subdomain @ / ddns')} value={ddnsRecName} onChange={(e) => setDdnsRecName(e.target.value)} />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <HeroSelect
-                value={ddnsRecType}
-                onChange={(v) => {
-                  const next = v as 'A' | 'AAAA'
-                  setDdnsRecType(next)
-                  setDdnsIPSource(next === 'AAAA' ? 'public_v6' : 'public_v4')
-                }}
-                options={[
-                  { value: 'A', label: 'A (IPv4)' },
-                  { value: 'AAAA', label: 'AAAA (IPv6)' },
-                ]}
-              />
-              <HeroSelect
-                value={ddnsIPSource}
-                onChange={setDdnsIPSource}
-                options={[
-                  { value: 'public_v4', label: t('本机公网 IPv4', 'Public IPv4') },
-                  { value: 'public_v6', label: t('本机公网 IPv6', 'Public IPv6') },
-                ]}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Input type="number" className="mono h-8 w-full" placeholder={t('间隔秒数 (300)', 'Interval sec (300)')} value={ddnsInterval} onChange={(e) => setDdnsInterval(e.target.value)} />
-              <Input type="number" className="mono h-8 w-full" placeholder="TTL (600)" value={ddnsTTL} onChange={(e) => setDdnsTTL(e.target.value)} />
-            </div>
-            <HeroSwitch checked={ddnsProxied} onChange={setDdnsProxied} label={t('Cloudflare CDN 代理', 'Cloudflare Proxied')} />
-            <Button
-              size="sm"
-              variant="primary"
-              fullWidth
-              isDisabled={!ddnsName.trim() || !ddnsAccId || !ddnsDomain.trim()}
-              onPress={async () => {
-                await api('/api/v1/ddns', {
-                  method: 'POST',
-                  nodeId: 'local',
-                  body: JSON.stringify({
-                    id: ddnsEditId,
-                    name: ddnsName.trim(),
-                    dns_account_id: ddnsAccId,
-                    domain: ddnsDomain.trim(),
-                    record_name: ddnsRecName.trim() || '@',
-                    record_type: ddnsRecType,
-                    ip_source: ddnsIPSource,
-                    interval_sec: Number(ddnsInterval) || 300,
-                    ttl: Number(ddnsTTL) || 600,
-                    proxied: ddnsProxied,
-                    enabled: true,
-                  }),
-                })
-                toast(t('DDNS 任务已保存', 'DDNS task saved'))
-                setDdnsModal(false)
-                load()
-              }}
-            >
-              {t('保存 DDNS 任务', 'Save DDNS Task')}
-            </Button>
-          </div>
-        </Modal>
+        <SiteDdnsModal
+          editId={ddnsEditId}
+          name={ddnsName}
+          accId={ddnsAccId}
+          domain={ddnsDomain}
+          recName={ddnsRecName}
+          recType={ddnsRecType}
+          ipSource={ddnsIPSource}
+          interval={ddnsInterval}
+          ttl={ddnsTTL}
+          proxied={ddnsProxied}
+          dnsAccounts={dnsAccounts}
+          setName={setDdnsName}
+          setAccId={setDdnsAccId}
+          setDomain={setDdnsDomain}
+          setRecName={setDdnsRecName}
+          setRecType={setDdnsRecType}
+          setIPSource={setDdnsIPSource}
+          setInterval={setDdnsInterval}
+          setTTL={setDdnsTTL}
+          setProxied={setDdnsProxied}
+          onClose={() => setDdnsModal(false)}
+          onSaved={load}
+          toast={toast}
+        />
+      )}
+      {editSite && (
+        <SiteEditModal
+          site={editSite}
+          onClose={() => setEditSite(null)}
+          onSaved={load}
+          toast={toast}
+        />
       )}
       {confirmDialog}
     </PageShell>

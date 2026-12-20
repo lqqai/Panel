@@ -1402,6 +1402,24 @@ func (m *Manager) ContainerStats() ([]ContainerStatItem, error) {
 	return res, nil
 }
 
+func (m *Manager) StackComposeFile(idOrName string) (string, error) {
+	var workDir string
+	if err := m.st.DB.QueryRow(`SELECT work_dir FROM compose_stacks WHERE node_id='local' AND (id=? OR name=?) LIMIT 1`, idOrName, idOrName).Scan(&workDir); err != nil {
+		return "", err
+	}
+	stacksRoot := filepath.Clean(filepath.Join(m.st.DataDir, "stacks"))
+	cleanDir := filepath.Clean(workDir)
+	rel, err := filepath.Rel(stacksRoot, cleanDir)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return "", errors.New("invalid stack work directory")
+	}
+	composeFile := filepath.Join(cleanDir, "docker-compose.yml")
+	if _, statErr := os.Stat(composeFile); statErr != nil {
+		return "", fmt.Errorf("docker-compose.yml not found: %w", statErr)
+	}
+	return composeFile, nil
+}
+
 func (m *Manager) DeleteStack(idOrName string) error {
 	var id, name, workDir string
 	if err := m.st.DB.QueryRow(`SELECT id, name, work_dir FROM compose_stacks WHERE node_id='local' AND (id=? OR name=?) LIMIT 1`, idOrName, idOrName).Scan(&id, &name, &workDir); err != nil {

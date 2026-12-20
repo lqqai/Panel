@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Panel
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Panel Version
+      placeholder: v1.0.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Host OS & Architecture
+      placeholder: Debian 12 (amd64) / Rocky 9 (arm64)
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Deployment Mode
+      options:
+        - Master (local)
+        - Remote Agent (with WebUI)
+        - Remote Agent (agent-only / agent_lite)
+        - Docker Compose
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: 1. Go to ...\n2. Click ...\n3. Observe error
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs (redact secrets/tokens)
+      render: shell

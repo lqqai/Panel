@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, Chip, Input, Label, Skeleton, Spinner, TextArea } from '@heroui/react'
+import { Button, Card, Chip, Input, Label, Skeleton, Spinner } from '@heroui/react'
 import {
   Activity,
   ArrowLeft,
@@ -27,6 +27,7 @@ import { api, copyText, fmtBps, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
+import { TunnelConfigModal, TunnelUninstallModal } from '../components/tools/TunnelConfigModal'
 import { NodeQualityModal, NQRunSummary } from '../components/NodeQualityModal'
 import { Iperf3Modal, Iperf3RunSummary, Iperf3ServerStatus } from '../components/Iperf3Modal'
 import { NetDiagModal } from '../components/NetDiagModal'
@@ -2385,175 +2386,35 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
       />
 
       {tunnelModal && (
-        <Modal
-          title={`${tunnelModal.name} · ${tunnelModal.installed ? t('配置与管理', 'Configure & Manage') : t('部署与初始化配置', 'Deploy & Configure')}`}
+        <TunnelConfigModal
+          tunnel={tunnelModal}
+          tunCfg={tunCfg}
+          tunExtraArgs={tunExtraArgs}
+          setTunCfg={setTunCfg}
+          setTunExtraArgs={setTunExtraArgs}
           onClose={() => setTunnelModal(null)}
-          widthClass="max-w-2xl"
-        >
-          <div className="space-y-3">
-            <div className="panel-surface p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] mono">
-              <span>{tunnelModal.config_path}</span>
-              <span className="text-[var(--text-muted)]">{tunnelModal.service_name}</span>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {tunnelModal.id === 'cloudflared' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => setTunCfg('# Cloudflare Zero Trust Tunnel Token\nTUNNEL_TOKEN=eyJhIjoi...\n')}
-                >
-                  {t('填入 Token 模板', 'Token Template')}
-                </Button>
-              )}
-              {tunnelModal.id === 'frpc' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() =>
-                    setTunCfg(
-                      'serverAddr = "1.2.3.4"\nserverPort = 7000\nauth.token = "panel_frp_token"\n\n[[proxies]]\nname = "ssh"\ntype = "tcp"\nlocalIP = "127.0.0.1"\nlocalPort = 22\nremotePort = 6022\n',
-                    )
-                  }
-                >
-                  {t('SSH/TCP 穿透模板', 'TCP Tunnel Template')}
-                </Button>
-              )}
-              {tunnelModal.id === 'frps' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() =>
-                    setTunCfg(
-                      'bindPort = 7000\nauth.token = "panel_frp_token"\nvhostHTTPPort = 8080\nwebServer.addr = "127.0.0.1"\nwebServer.port = 7500\nwebServer.user = "admin"\nwebServer.password = "admin"\n',
-                    )
-                  }
-                >
-                  {t('标准服务端模板', 'Server Template')}
-                </Button>
-              )}
-              {tunnelModal.id === 'realm' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() =>
-                    setTunCfg((prev) =>
-                      `${prev.trimEnd()}\n\n[[endpoints]]\nlisten = "0.0.0.0:20080"\nremote = "10.66.0.2:80"\n`,
-                    )
-                  }
-                >
-                  {t('+ 追加转发端点', '+ Append Endpoint')}
-                </Button>
-              )}
-              {tunnelModal.id === 'gost' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() =>
-                    setTunCfg(
-                      'services:\n  - name: relay-0\n    addr: ":18080"\n    handler:\n      type: relay\n    listener:\n      type: tcp\n    forwarder:\n      nodes:\n        - name: target-0\n          addr: "127.0.0.1:80"\n',
-                    )
-                  }
-                >
-                  {t('Relay 转发模板', 'Relay Template')}
-                </Button>
-              )}
-            </div>
-
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('配置文件内容', 'Configuration Content')}</Label>
-              <TextArea
-                aria-label="Tunnel Config"
-                spellCheck={false}
-                className="mono w-full min-h-[220px] text-[12px]"
-                value={tunCfg}
-                onChange={(e) => setTunCfg(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('额外启动参数 (可选)', 'Extra CLI Args (optional)')}</Label>
-              <Input className="mono w-full h-8" value={tunExtraArgs} onChange={(e) => setTunExtraArgs(e.target.value)} />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              {tunnelModal.installed ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => {
-                    setTunPurge(false)
-                    setTunUninstallConfirm(tunnelModal)
-                  }}
-                >
-                  {t('卸载', 'Uninstall')}
-                </Button>
-              ) : (
-                <span />
-              )}
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onPress={() => setTunnelModal(null)}>
-                  {t('取消')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onPress={async () => {
-                    if (tunnelModal.installed) {
-                      await api(`/api/v1/tools/tunnels/${tunnelModal.id}/config`, {
-                        method: 'PUT',
-                        body: JSON.stringify({ config_text: tunCfg, extra_args: tunExtraArgs }),
-                      })
-                      toast(t('{name} 配置已保存并重启', '{name} config saved & restarted', { name: tunnelModal.name }))
-                    } else {
-                      await api(`/api/v1/tools/tunnels/${tunnelModal.id}/install`, {
-                        method: 'POST',
-                        body: JSON.stringify({ config_text: tunCfg, extra_args: tunExtraArgs }),
-                      })
-                      toast(t('已发起 {name} 安装部署任务', 'Install started for {name}', { name: tunnelModal.name }))
-                    }
-                    setTunnelModal(null)
-                    loadAll(true)
-                  }}
-                >
-                  {tunnelModal.installed ? t('保存配置并重启', 'Save & Restart') : t('立即安装并启动', 'Install & Start')}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </Modal>
+          onRequestUninstall={() => {
+            setTunPurge(false)
+            setTunUninstallConfirm(tunnelModal)
+          }}
+          onSaved={() => loadAll(true)}
+          toast={toast}
+        />
       )}
 
       {tunUninstallConfirm && (
-        <Modal title={`${t('确认卸载', 'Confirm Uninstall')} · ${tunUninstallConfirm.name}`} onClose={() => setTunUninstallConfirm(null)} widthClass="max-w-md">
-          <div className="space-y-4">
-            <p className="text-[12px] text-[var(--text-muted)]">
-              {t('将停止并移除 systemd 服务 {svc} 与二进制文件。', 'Stops and removes systemd unit {svc} and binary.', {
-                svc: tunUninstallConfirm.service_name,
-              })}
-            </p>
-            <HeroCheckbox checked={tunPurge} onChange={setTunPurge} label={t('同时删除配置文件目录', 'Also delete config directory')} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setTunUninstallConfirm(null)}>{t('取消')}</Button>
-              <Button
-                size="sm"
-                variant="danger"
-                onPress={async () => {
-                  await api(`/api/v1/tools/tunnels/${tunUninstallConfirm.id}?purge=${tunPurge ? '1' : '0'}`, {
-                    method: 'DELETE',
-                    confirm: true,
-                  })
-                  toast(t('已卸载 {name}', 'Uninstalled {name}', { name: tunUninstallConfirm.name }))
-                  setTunUninstallConfirm(null)
-                  setTunnelModal(null)
-                  loadAll(true)
-                }}
-              >
-                {t('确认卸载', 'Confirm Uninstall')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
+        <TunnelUninstallModal
+          tunnel={tunUninstallConfirm}
+          purge={tunPurge}
+          setPurge={setTunPurge}
+          onClose={() => setTunUninstallConfirm(null)}
+          onDone={() => {
+            setTunUninstallConfirm(null)
+            setTunnelModal(null)
+            loadAll(true)
+          }}
+          toast={toast}
+        />
       )}
       {confirmDialog}
     </PageShell>

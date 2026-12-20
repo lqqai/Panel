@@ -197,6 +197,9 @@ func (m *Manager) SaveSiteSecurity(siteID string, cfg SiteSecurityConfig) (SiteS
 		targetVP = vp + ".disabled"
 	}
 	prevConf, _ := os.ReadFile(targetVP)
+	if len(prevConf) > 0 {
+		m.snapshotConfigFile(targetVP, string(prevConf), "admin")
+	}
 	if err := os.WriteFile(targetVP, []byte(conf), 0o644); err != nil {
 		return cfg, err
 	}

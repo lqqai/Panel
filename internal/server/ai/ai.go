@@ -168,7 +168,7 @@ func (s *Service) FetchModelsContext(ctx context.Context, providerID string) ([]
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	resp, err := proxyhttp.Client(s.st, 12*time.Second).Do(req)
+	resp, err := proxyhttp.SafeClient(s.st, 12*time.Second).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +230,7 @@ func (s *Service) StreamChatContext(ctx context.Context, w http.ResponseWriter, 
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	resp, err := proxyhttp.Client(s.st, 90*time.Second).Do(req)
+	resp, err := proxyhttp.SafeClient(s.st, 90*time.Second).Do(req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return

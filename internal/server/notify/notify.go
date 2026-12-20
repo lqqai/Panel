@@ -26,7 +26,7 @@ import (
 type Channel struct {
 	ID      string            `json:"id"`
 	Name    string            `json:"name"`
-	Type    string            `json:"channel_type"` // telegram | bark | email | webhook
+	Type    string            `json:"channel_type"` // see SupportedChannelTypes
 	Config  map[string]string `json:"config"`
 	Events  []string          `json:"subscribed_events"`
 	Enabled bool              `json:"enabled"`
@@ -68,6 +68,12 @@ func (s *Service) SaveChannel(c Channel) (Channel, error) {
 	if c.Type == "" {
 		return c, errors.New("channel_type required")
 	}
+	if !IsSupportedChannelType(c.Type) {
+		return c, fmt.Errorf("unsupported channel_type: %s", c.Type)
+	}
+	if c.Config == nil {
+		c.Config = map[string]string{}
+	}
 	if c.Name == "" {
 		c.Name = c.Type
 	}
@@ -108,6 +114,57 @@ func (s *Service) SaveChannel(c Channel) (Channel, error) {
 func (s *Service) DeleteChannel(id string) error {
 	_, err := s.st.DB.Exec(`DELETE FROM notify_channels WHERE id=?`, id)
 	return err
+}
+
+// TelegramBotChannel is the decrypted interactive-bot configuration of a Telegram channel.
+type TelegramBotChannel struct {
+	ID             string
+	Token          string
+	Endpoint       string
+	ChatID         string
+	AllowedUserIDs string
+	AllowWrite     bool
+}
+
+func truthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// TelegramBotChannels returns enabled Telegram channels that opted in to two-way bot control.
+func (s *Service) TelegramBotChannels() ([]TelegramBotChannel, error) {
+	rows, err := s.st.DB.Query(`SELECT id, config_enc FROM notify_channels WHERE channel_type='telegram' AND enabled=1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TelegramBotChannel
+	for rows.Next() {
+		var id, cfgEnc string
+		if rows.Scan(&id, &cfgEnc) != nil {
+			continue
+		}
+		dec, err := s.st.Vault.Decrypt(cfgEnc)
+		if err != nil {
+			continue
+		}
+		var cfg map[string]string
+		if json.Unmarshal([]byte(dec), &cfg) != nil || !truthy(cfg["bot_control"]) {
+			continue
+		}
+		out = append(out, TelegramBotChannel{
+			ID:             id,
+			Token:          firstNonEmpty(cfg, "token", "bot_token"),
+			Endpoint:       strings.TrimSpace(cfg["endpoint"]),
+			ChatID:         strings.TrimSpace(cfg["chat_id"]),
+			AllowedUserIDs: cfg["allowed_user_ids"],
+			AllowWrite:     truthy(cfg["allow_write"]),
+		})
+	}
+	return out, nil
 }
 
 func (s *Service) SendTest(id, title, body string) error {
@@ -192,7 +249,10 @@ func firstNonEmpty(m map[string]string, keys ...string) string {
 }
 
 func (s *Service) dispatch(ctype string, cfg map[string]string, title, body string) error {
-	client := proxyhttp.Client(s.st, 12*time.Second)
+	client := proxyhttp.SafeClient(s.st, 12*time.Second)
+	if handled, err := dispatchCN(client, ctype, cfg, title, body); handled {
+		return err
+	}
 	switch ctype {
 	case "telegram":
 		base := strings.TrimRight(cfg["endpoint"], "/")
@@ -367,7 +427,7 @@ func (s *Service) dispatch(ctype string, cfg map[string]string, title, body stri
 func maskConfig(ctype string, in map[string]string) map[string]string {
 	out := make(map[string]string, len(in))
 	for k, v := range in {
-		if k == "token" || k == "bot_token" || k == "device_key" || k == "pass" || k == "password" || k == "secret" || (ctype == "bark" && k == "url") {
+		if isSecretKey(ctype, k) {
 			out[k] = vault.Mask(v)
 		} else {
 			out[k] = v

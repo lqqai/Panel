@@ -1,8 +1,8 @@
 # Panel 架构、数据库 Schema 与 API 接口规范
 
 > **定位**：极简黑白、零文案噪音、单二进制高性能运维面板。  
-> **技术栈**：前端 `React 19 + TypeScript + Vite + Tailwind CSS + shadcn/ui`（默认 `:18888`）｜后端 `Go 1.27+ + modernc.org/sqlite (CGO_ENABLED=0)`（默认 `:19999`）。  
-> **已锁定核心决策**：默认纯白（其次纯黑）极简交互；主控 + 轻量 Go Agent 多节点架构；原生内核 WireGuard 自动组网 (`wg0`)；极简端口转发（无缝复用 `wg0` 内网）；纳入安全鉴权保险箱（P0）、防火墙闭环（P0）、异地备份存储源（P1）与四通道推送（Telegram / Bark / 邮箱 / 私有 Webhook，P1）。
+> **技术栈**：前端 `React 19 + TypeScript + Vite + Tailwind CSS v4 + HeroUI v3`（默认 `:18888`）｜后端 `Go 1.26 + modernc.org/sqlite (CGO_ENABLED=0)`（默认 `:19999`）。  
+> **已锁定核心决策**：默认纯白（其次纯黑）极简交互；主控 + 轻量 Go Agent 多节点架构（支持独立 WebUI 与 `--web-port=0` / `-tags agent_lite` 纯受控轻量模式）；原生内核 WireGuard 自动组网 (`wg0`)；极简端口转发（无缝复用 `wg0` 内网）；纳入安全鉴权保险箱（P0）、防火墙闭环（P0）、异地备份存储源（P1）、10 大通知渠道 + 双向 Telegram Bot（P1）及 Prometheus 指标导出。
 
 ---
 
@@ -42,51 +42,42 @@
 
 ```text
 Panel/
-├── go.mod                          # 单一 Go Module，零 CGO 依赖 (CGO_ENABLED=0)
+├── go.mod                          # 单一 Go Module (Go 1.26)，零 CGO 依赖 (CGO_ENABLED=0)
+├── Makefile / Dockerfile / docker-compose.yml / SECURITY.md
 ├── cmd/
 │   ├── panel-server/               # 主控端入口 (embed 前端 + 内置 local agentcore)
-│   └── panel-agent/                # 被控节点极简二进制 (无前端、无 SQLite，纯执行器)
+│   └── panel-agent/                # 被控节点二进制 (默认含独立 WebUI :18888；--web-port=0 / -tags agent_lite 关闭前端)
 ├── internal/
+│   ├── auth/                       # 安全入口、Argon2id、Session、TOTP 2FA、防爆破锁定、RBAC、API Token 作用域
+│   ├── store/                      # pure-Go SQLite 连接、WAL 初始化、41 张表 Schema 与增量迁移
+│   ├── vault/                      # Master Key 管理、AES-256-GCM 加解密、TLS 热重载与离线 SVG 二维码
+│   ├── version/                    # 版本与构建元数据注入
+│   ├── embedfs/                    # go:embed frontend/dist (含 embedfs_lite.go 支持 agent_lite build tag)
+│   ├── provider/                   # 跨平台 OS 抽象接口 (provider_linux.go / provider_windows.go / mock.go)
 │   ├── server/
-│   │   ├── api/                    # HTTP/WS 路由、鉴权与节点路由网关 (X-Node-ID)
-│   │   ├── auth/                   # 安全入口、Argon2id、Session、TOTP 2FA、防爆破锁定
-│   │   ├── vault/                  # Master Key 管理与 AES-256-GCM 加解密核心
-│   │   ├── store/                  # pure-Go SQLite 连接、WAL 初始化、迁移与 DAO
-│   │   ├── nodehub/                # Agent 令牌/轮换密钥注册、WebSocket 会话池、http_stream 代理与心跳调度
-│   │   ├── acme/                   # lego ACME 签发/自动续签 + Cloudflare/DNSPod/AliDNS
-│   │   ├── backup/                 # 备份调度与异地存储客户端 (Local/S3/SFTP/WebDAV)
-│   │   ├── cron/                   # robfig/cron/v3 调度引擎与执行日志落库
-│   │   ├── notify/                 # 阈值告警引擎与多通道通知推送
-│   │   ├── cve/                    # 面板 Go BuildInfo + 宿主机软件包 OSV.dev CVE 扫描
-│   │   ├── ai/                     # OpenAI API 兼容代理与模块上下文 Prompt 构建器
-│   │   └── catalog/                # 实时上游版本目录抓取与缓存 (Docker Hub/GitHub/Node/uv/Go)
-│   ├── agentcore/                  # Master 本机与远程 Agent 100% 共用的节点执行内核
-│   │   ├── metrics/                # CPU/内存/负载/磁盘IO/网卡吞吐采集 (2s 采样)
-│   │   ├── docker/                 # Docker Engine SDK、docker run 解析器、Compose 栈
-│   │   ├── website/                # Nginx / OpenResty vhost 配置渲染、语法校验、重载
-│   │   ├── dbclient/               # PostgreSQL / MySQL / Redis 管理与 dump/restore
-│   │   ├── runtime/                # Node.js / Python (uv) / Go 多版本秒装、软链切换与 .venv
-│   │   ├── files/                  # 高级文件管理（多标签编辑/双栏跨节点直传/Grep/远程拉取/回收站）
-│   │   ├── forward/                # 极简 TCP/UDP 端口转发 (本机映射 + 复用 wg0 跨节点内网转发)
-│   │   ├── wireguard/              # 原生内核 WireGuard 自动组网 (wgctrl-go + Netlink wg0)
-│   │   ├── firewall/               # ufw / firewalld / nftables 统一规则适配器
-│   │   ├── process/                # 进程列表/信号控制 + systemd 服务管理
-│   │   ├── disk/                   # 挂载点、目录占用分析、垃圾扫描与安全清理
-│   │   └── ssh/                    # 本地 PTY、authorized_keys、sshd_config 校验与修改
-│   ├── provider/                   # 跨平台 OS 抽象接口
-│   │   ├── provider_linux.go       # Linux 真实系统调用/CLI 适配器
-│   │   └── provider_windows.go     # Windows 本地开发兼容与 Mock 实现
-│   └── embedfs/                    # go:embed frontend/dist 静态资源挂载
-├── pkg/
-│   └── protocol/                   # Master <-> Agent 控制帧、RPC 请求/响应、流头定义
-├── frontend/                       # React + Vite + Tailwind + shadcn/ui
-├── deploy/
-│   ├── install.sh                  # 一键安装/升级脚本
-│   ├── panel-server.service        # systemd 服务单元
-│   ├── panel-agent.service         # Agent systemd 服务单元
-│   └── templates/                  # 内置容器应用模板 (YAML)
+│   │   ├── api/                    # 按子域拆分的 HTTP/WS 路由、节点网关与 tgbot 胶水层 (handlers_*.go)
+│   │   ├── nodehub/                # Agent WSS 会话池、http_stream 流式代理、事件回传 (agent_event) 与心跳调度
+│   │   ├── proxyhttp/              # 出站代理池 + SafeClient/SafeDialContext 防 DNS Rebinding 与云 Metadata SSRF
+│   │   ├── acme/                   # x/crypto/acme 自动签发/续签 (含远程 HTTP-01) + 7 家 DNS 服务商
+│   │   ├── storage/                # Local / S3 / 纯 Go SFTP v3 / WebDAV + AES-256-GCM 分块加密
+│   │   ├── alerts/                 # 主机/远程节点/容器崩溃/证书到期告警引擎 (持久化 alert_events)
+│   │   ├── monitors/               # HTTP/TCP/Ping 多节点 Uptime 拨测引擎与历史记录
+│   │   ├── ddns/                   # 动态域名更新调度器 (复用 7 家 DNS 服务商)
+│   │   ├── notify/                 # 10 大通道推送 (TG/Bark/Email/Webhook/企微/钉钉/飞书/Server酱/PushPlus/ntfy)
+│   │   ├── tgbot/                  # 双向 Telegram Bot 运维控制引擎
+│   │   ├── cve/                    # Go BuildInfo + 宿主机多包管理器 (apt/dnf/yum/apk) OSV.dev CVE 扫描与修复
+│   │   ├── ai/                     # OpenAI 兼容 SSE 流式代理
+│   │   ├── tasks/                  # 可取消异步任务管理器 (Unix 进程组 SIGKILL)
+│   │   └── catalog/                # 上游版本目录缓存
+│   └── agentcore/                  # Master 与远程 Agent 共用的执行内核 (metrics/docker/website/dbclient/runtime/files/forward/wireguard/process/disk/ssh/sshguard/hostsys/traffic/tools/cron)
+├── frontend/                       # React 19 + TypeScript + Vite + Tailwind CSS v4 + HeroUI v3
+│   └── src/
+│       ├── views/                  # 18 个路由视图
+│       └── components/             # 公共组件及按子域拆分模块 (websites/containers/settings/network/tools)
+├── scripts/                        # install.sh / update.sh / uninstall.sh (SHA-256 + SPKI 钉扎)
 └── docs/
-    └── ARCHITECTURE.md             # 本架构规范文档
+    ├── ARCHITECTURE.md             # 本架构规范文档
+    └── assets/                     # 黑白双主题矢量预览图 (preview-light.svg / preview-dark.svg)
 ```
 
 ---
@@ -178,9 +169,9 @@ flowchart LR
 
 ---
 
-## 4. 完整 SQLite 数据库 Schema（34 张表，`PRAGMA user_version = 2`）
+## 4. 完整 SQLite 数据库 Schema（41 张表，`PRAGMA user_version = 2`）
 
-连接启动强制开启：`PRAGMA journal_mode=WAL;`、`PRAGMA busy_timeout=5000;`、`PRAGMA foreign_keys=ON;`、`PRAGMA synchronous=NORMAL;`，并包含升级前 WAL 安全备份与 `monitor_checks` 历史拨测记录表。标有 `[AES-GCM]` 的列必须经过 Vault 加密存储。
+连接启动强制开启：`PRAGMA journal_mode=WAL;`、`PRAGMA busy_timeout=5000;`、`PRAGMA foreign_keys=ON;`、`PRAGMA synchronous=NORMAL;`。除下方核心表外，当前 `internal/store/schema.go` 还包含 `ip_blacklist`、`node_quality_runs`、`iperf3_runs`、`ssh_known_hosts`、`traffic_daily`、`ssh_bans`、`remote_mounts`、`uptime_monitors`（含 `probe_node_id`）、`monitor_checks`、`alert_events`、`ddns_tasks`、`script_snippets`、`status_pages`；`certificates` 新增 `issue_node_id` 支持远程 HTTP-01 验证与续签。标有 `[AES-GCM]` 的列必须经过 Vault 加密存储。
 
 ### 4.1 鉴权与全局配置域（4 张）
 
@@ -1023,3 +1014,23 @@ CREATE TABLE ai_providers (
   - 实现 Nginx/OpenResty vhost 管理、Cloudflare/DNSPod/阿里云 DNS 集成、`lego` ACME 自动签发与续签；完成 PG/MySQL/Redis 纳管与容器部署，以及 S3/SFTP/WebDAV 异地定时备份与恢复。
 - **阶段 4（远程多节点 Agent + WireGuard 自动组网 + 端口转发 + 告警推送闭环 + 前端工程化）**：
   - 实现 `panel-agent` 一键安装脚本（含 SHA-256 与证书钉扎）、WebSocket `http_stream` / 流式终端接入、自升级失败自动回滚与顶部切节点全模块复用；接入内核态 WireGuard (`wg0`) 自动 Mesh 组网与客户端 `.conf`/离线 SVG 二维码导出、极简端口转发、页面可见性感知轮询、分页审计与任务取消、以及 TypeScript `noUnusedLocals`/`noUnusedParameters` 严格类型检查。
+
+---
+
+## 7. v1.x 增量增强能力索引
+
+| 能力 | 端点 / 开关 | 说明 |
+| :--- | :--- | :--- |
+| **Agent 轻量模式** | `--web-port=0` / `-tags agent_lite` | 关闭独立 `:18888` WebUI；`agent_lite` build tag 不嵌入前端 `dist` 资源 |
+| **Agent 事件回传** | WS `agent_event` | 远程 Agent 将 Cron 失败、SSH 防爆破封禁、月流量配额告警回传至主控统一推送并落库 `alert_events` |
+| **多节点任务聚合** | `GET /api/v1/tasks` / `POST /api/v1/tasks/{id}/cancel?node_id=` | 主控合并本机与所有在线远程节点任务并按所属节点路由取消 |
+| **远程备份 Cron** | `cron_jobs.node_id` | 远程节点备份类计划任务由主控统一调度并通过 `fetchRemoteBackupArchive` 拉取上传 |
+| **远程 ACME HTTP-01** | `POST/DELETE /api/v1/agent/acme-challenge` | 签发与续签 `certificates.issue_node_id` 对应远程节点 challenge 文件；重连自动 `syncNodeCerts` |
+| **网站结构化编辑** | `PUT /api/v1/websites/{id}` | 检测主 `.conf` 手改（`409`/`40902` 提示，传 `force_overwrite=true` 先留快照再覆写） |
+| **Compose 实时聚合日志** | `GET /ws/v1/docker/stacks/{id}/logs` | 支持本机与远程 Agent `docker compose logs -f` 实时流 |
+| **应用模板源同步** | `POST /api/v1/apps/templates/sync` | 从远程 JSON 源增量导入模板（不覆盖内置模板）；内置 12 个锁版本模板及 `env_schema_json` |
+| **7 家 DNS 服务商** | `dns_accounts.provider` | `cloudflare` / `dnspod` / `tencentcloud` (API 3.0) / `alidns` / `huaweicloud` / `porkbun` / `route53` |
+| **多节点拨测** | `POST /api/v1/agent/monitor-probe` | 支持为 `uptime_monitors` 指定 `probe_node_id` 从远程节点发起 HTTP/TCP/Ping 探测 |
+| **Prometheus 导出** | `GET /api/v1/metrics/prometheus` | 导出构建信息、节点指标、拨测状态、证书剩余天数与月流量（支持 API Token `read`/`*`） |
+| **10 大通知渠道 + TG Bot** | `internal/server/notify` & `tgbot` | 新增企业微信/钉钉/飞书/Server酱/PushPlus/ntfy 与双向 Telegram Bot 运维控制 |
+| **SSRF 防护** | `proxyhttp.SafeClient` / `block_private_outbound` | `DialContext` 建连前拦截云 Metadata/Link-Local/Unspecified/Multicast（防 DNS Rebinding） |

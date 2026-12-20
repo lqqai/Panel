@@ -51,6 +51,7 @@ jobs:
           for arch in amd64 arm64; do
             GOOS=linux GOARCH=$arch go build -ldflags="$LDFLAGS" -o release/panel-server-linux-$arch ./cmd/panel-server
             GOOS=linux GOARCH=$arch go build -ldflags="$LDFLAGS" -o release/panel-agent-linux-$arch ./cmd/panel-agent
+            GOOS=linux GOARCH=$arch go build -tags agent_lite -ldflags="$LDFLAGS" -o release/panel-agent-lite-linux-$arch ./cmd/panel-agent
           done
           cp scripts/install.sh release/install.sh
           cp scripts/update.sh release/update.sh

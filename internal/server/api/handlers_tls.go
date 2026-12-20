@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"panel/internal/auth"
+	"panel/internal/server/monitors"
 	"panel/internal/store"
 	"panel/internal/vault"
 )
@@ -198,12 +199,133 @@ func (s *Server) handleAgentCertSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	certDir := filepath.Join(s.st.DataDir, "certs", req.CertID)
-	if _, err := vault.WriteCertKeyPair(filepath.Join(certDir, "fullchain.pem"), filepath.Join(certDir, "privkey.pem"), []byte(strings.TrimSpace(req.CertPEM)+"\n"), []byte(strings.TrimSpace(req.KeyPEM)+"\n")); err != nil {
+	crtPath := filepath.Join(certDir, "fullchain.pem")
+	keyPath := filepath.Join(certDir, "privkey.pem")
+	wantCrt := strings.TrimSpace(req.CertPEM) + "\n"
+	wantKey := strings.TrimSpace(req.KeyPEM) + "\n"
+	if curCrt, e1 := os.ReadFile(crtPath); e1 == nil {
+		if curKey, e2 := os.ReadFile(keyPath); e2 == nil {
+			if string(curCrt) == wantCrt && string(curKey) == wantKey {
+				auth.WriteJSON(w, 200, 0, map[string]bool{"changed": false}, "ok")
+				return
+			}
+		}
+	}
+	if _, err := vault.WriteCertKeyPair(crtPath, keyPath, []byte(wantCrt), []byte(wantKey)); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
 	}
 	_, _ = s.wm.Reload()
+	auth.WriteJSON(w, 200, 0, map[string]bool{"changed": true}, "ok")
+}
+
+// syncNodeCerts pushes all certificates bound by websites on a reconnecting remote node.
+func (s *Server) syncNodeCerts(nodeID string) {
+	if s.isAgentMode || nodeID == "" || nodeID == "local" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	resp, err := s.hub.ForwardWithOptions(ctx, nodeID, http.MethodGet, "/api/v1/websites", nil, nil, 15*time.Second)
+	if err != nil || resp.Status >= 400 {
+		return
+	}
+	var env struct {
+		Data struct {
+			Items []struct {
+				CertID string `json:"cert_id"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(resp.Body, &env) != nil {
+		return
+	}
+	seen := make(map[string]bool)
+	var certIDs []string
+	for _, it := range env.Data.Items {
+		cid := strings.TrimSpace(it.CertID)
+		if cid != "" && !seen[cid] {
+			seen[cid] = true
+			certIDs = append(certIDs, cid)
+		}
+	}
+	if len(certIDs) == 0 {
+		return
+	}
+	type certPair struct{ id, crt, keyEnc string }
+	var pairs []certPair
+	for _, cid := range certIDs {
+		var cp certPair
+		cp.id = cid
+		if s.st.DB.QueryRow(`SELECT cert_pem, key_pem_enc FROM certificates WHERE id=?`, cid).Scan(&cp.crt, &cp.keyEnc) == nil && cp.crt != "" {
+			pairs = append(pairs, cp)
+		}
+	}
+	for _, cp := range pairs {
+		kPEM, derr := s.st.Vault.Decrypt(cp.keyEnc)
+		if derr != nil || kPEM == "" {
+			continue
+		}
+		payload, _ := json.Marshal(map[string]string{
+			"cert_id":  cp.id,
+			"cert_pem": cp.crt,
+			"key_pem":  kPEM,
+		})
+		_, _ = s.hub.ForwardWithOptions(context.Background(), nodeID, http.MethodPost, "/api/v1/agent/cert-sync",
+			map[string]string{"Content-Type": "application/json"}, payload, 15*time.Second)
+	}
+}
+
+var reACMEToken = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+
+func (s *Server) handleAgentACMEChallengeWrite(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token   string `json:"token"`
+		Content string `json:"content"`
+	}
+	if err := decodeBody(r, &req); err != nil || !reACMEToken.MatchString(req.Token) || strings.TrimSpace(req.Content) == "" {
+		auth.WriteJSON(w, 400, 40001, nil, "invalid acme challenge token or content")
+		return
+	}
+	dir := filepath.Join(s.acmeSvc.WebrootDir(), ".well-known", "acme-challenge")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, req.Token), []byte(req.Content), 0o644); err != nil {
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]string{"token": req.Token}, "ok")
+}
+
+func (s *Server) handleAgentACMEChallengeDelete(w http.ResponseWriter, r *http.Request) {
+	tok := strings.TrimSpace(r.PathValue("token"))
+	if !reACMEToken.MatchString(tok) {
+		auth.WriteJSON(w, 400, 40001, nil, "invalid token")
+		return
+	}
+	_ = os.Remove(filepath.Join(s.acmeSvc.WebrootDir(), ".well-known", "acme-challenge", tok))
 	auth.WriteJSON(w, 200, 0, nil, "ok")
+}
+
+func (s *Server) handleAgentMonitorProbe(w http.ResponseWriter, r *http.Request) {
+	var m monitors.UptimeMonitor
+	if err := decodeBody(r, &m); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	latMs, statusCode, certDays, perr := monitors.ProbeTarget(s.st, m)
+	errMsg := ""
+	if perr != nil {
+		errMsg = perr.Error()
+	}
+	auth.WriteJSON(w, 200, 0, map[string]any{
+		"latency_ms":  latMs,
+		"status_code": statusCode,
+		"cert_days":   certDays,
+		"error":       errMsg,
+	}, "ok")
 }
 
 func (s *Server) handleGetPanelTLS(w http.ResponseWriter, r *http.Request) {

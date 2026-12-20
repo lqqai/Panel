@@ -88,7 +88,7 @@ func (m *Manager) Stop() {
 }
 
 func (m *Manager) Reload() {
-	jobs, err := m.listJobs(false)
+	jobs, err := m.listJobs(false, "")
 	if err != nil {
 		return
 	}
@@ -121,12 +121,37 @@ func (m *Manager) Reload() {
 	}
 }
 
-func (m *Manager) List() ([]Job, error) {
-	return m.listJobs(true)
+// IsBackupJobType reports whether raw is a master-managed backup cron job type.
+func IsBackupJobType(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "db_backup", "site_backup", "dir_backup", "panel_backup", "backup":
+		return true
+	}
+	return false
 }
 
-func (m *Manager) listJobs(withNext bool) ([]Job, error) {
-	rows, err := m.st.DB.Query(`SELECT id, node_id, name, job_type, cron_expr, payload_json, COALESCE(storage_id,''), retention_count, timeout_sec, alert_on_fail, enabled, last_run_at, last_status, next_run_at FROM cron_jobs ORDER BY created_at DESC`)
+func (m *Manager) List() ([]Job, error) {
+	return m.listJobs(true, "")
+}
+
+// ListForNode returns cron jobs belonging to nodeID (all jobs when nodeID is empty).
+func (m *Manager) ListForNode(nodeID string) ([]Job, error) {
+	return m.listJobs(true, strings.TrimSpace(nodeID))
+}
+
+func (m *Manager) Exists(id string) bool {
+	var one int
+	return m.st.DB.QueryRow(`SELECT 1 FROM cron_jobs WHERE id=? LIMIT 1`, id).Scan(&one) == nil
+}
+
+func (m *Manager) listJobs(withNext bool, nodeID string) ([]Job, error) {
+	var rows *sql.Rows
+	var err error
+	if nodeID != "" {
+		rows, err = m.st.DB.Query(`SELECT id, node_id, name, job_type, cron_expr, payload_json, COALESCE(storage_id,''), retention_count, timeout_sec, alert_on_fail, enabled, last_run_at, last_status, next_run_at FROM cron_jobs WHERE node_id=? ORDER BY created_at DESC`, nodeID)
+	} else {
+		rows, err = m.st.DB.Query(`SELECT id, node_id, name, job_type, cron_expr, payload_json, COALESCE(storage_id,''), retention_count, timeout_sec, alert_on_fail, enabled, last_run_at, last_status, next_run_at FROM cron_jobs ORDER BY created_at DESC`)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -175,11 +200,20 @@ func normalizeAndValidateJobType(raw string) (string, error) {
 }
 
 func (m *Manager) Create(j Job) (Job, error) {
+	return m.CreateForNode("local", j)
+}
+
+func (m *Manager) CreateForNode(nodeID string, j Job) (Job, error) {
+	nodeID = strings.TrimSpace(nodeID)
+	if nodeID == "" {
+		nodeID = "local"
+	}
 	normType, terr := normalizeAndValidateJobType(j.JobType)
 	if terr != nil {
 		return j, terr
 	}
 	j.JobType = normType
+	j.NodeID = nodeID
 	sched, err := cron.ParseStandard(j.CronExpr)
 	if err != nil {
 		return j, err
@@ -205,8 +239,8 @@ func (m *Manager) Create(j Job) (Job, error) {
 	}
 	nextAt := sched.Next(time.Now()).Unix()
 	_, err = m.st.DB.Exec(`INSERT INTO cron_jobs(id, node_id, name, job_type, cron_expr, payload_json, storage_id, retention_count, timeout_sec, alert_on_fail, enabled, next_run_at, created_at, updated_at)
-		VALUES (?, 'local', ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-		j.ID, j.Name, j.JobType, j.CronExpr, j.PayloadJSON, storageArg, j.RetentionCount, j.TimeoutSec, aof, nextAt, now, now)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+		j.ID, nodeID, j.Name, j.JobType, j.CronExpr, j.PayloadJSON, storageArg, j.RetentionCount, j.TimeoutSec, aof, nextAt, now, now)
 	if err == nil {
 		j.Enabled = true
 		j.NextRunAt = nextAt
@@ -372,8 +406,12 @@ func (m *Manager) RunNowContext(parentCtx context.Context, id, trigger string) (
 			status = "failed"
 			exitCode = 1
 			outText = "invalid url_check target (http/https required)"
+		} else if verr := proxyhttp.ValidateOutboundHost(u.Hostname(), proxyhttp.BlockPrivateOutbound(m.st)); verr != nil {
+			status = "failed"
+			exitCode = 1
+			outText = verr.Error()
 		} else {
-			client := proxyhttp.Client(m.st, timeout)
+			client := proxyhttp.SafeClient(m.st, timeout)
 			ctx, cancel := context.WithTimeout(parentCtx, timeout)
 			req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 			if rerr != nil {
@@ -428,7 +466,16 @@ func (m *Manager) RunNowContext(parentCtx context.Context, id, trigger string) (
 			exitCode = 1
 			outText = "backup handler not configured on this node"
 		} else {
-			out, berr := m.OnBackupJob(j.JobType, j.StorageID, payload)
+			jobPayload := make(map[string]any, len(payload)+1)
+			for k, v := range payload {
+				jobPayload[k] = v
+			}
+			if _, hasNode := jobPayload["node_id"]; !hasNode || strings.TrimSpace(payloadStr(jobPayload, "node_id")) == "" {
+				if strings.TrimSpace(j.NodeID) != "" {
+					jobPayload["node_id"] = j.NodeID
+				}
+			}
+			out, berr := m.OnBackupJob(j.JobType, j.StorageID, jobPayload)
 			outText = out
 			if berr != nil {
 				status = "failed"

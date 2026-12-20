@@ -37,6 +37,7 @@ type Site struct {
 	ExtraConfPath    string             `json:"extra_conf_path,omitempty"`
 	MainConfPath     string             `json:"main_conf_path,omitempty"`
 	AutoIncluded     bool               `json:"auto_included,omitempty"`
+	ConfCustomized   bool               `json:"conf_customized,omitempty"`
 	Options          SiteOptions        `json:"options"`
 	Security         SiteSecurityConfig `json:"security"`
 }
@@ -193,15 +194,31 @@ func (m *Manager) UninstallEngineStreamContext(ctx context.Context, logf func(st
 		return nil
 	}
 	script := `set -e
-export DEBIAN_FRONTEND=noninteractive
-APT="apt-get -o DPkg::Lock::Timeout=120"
-systemctl disable --now nginx openresty 2>/dev/null || true
-pkgs=$(dpkg-query -W -f='${Package} ' 'nginx*' 'openresty*' 2>/dev/null || true)
-if [ -n "$(echo "$pkgs" | tr -d ' ')" ]; then
-  $APT purge -y $pkgs
-  $APT autoremove -y
+if command -v apt-get >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  APT="apt-get -o DPkg::Lock::Timeout=120"
+  systemctl disable --now nginx openresty 2>/dev/null || true
+  pkgs=$(dpkg-query -W -f='${Package} ' 'nginx*' 'openresty*' 2>/dev/null || true)
+  if [ -n "$(echo "$pkgs" | tr -d ' ')" ]; then
+    $APT purge -y $pkgs
+    $APT autoremove -y
+  fi
+  rm -f /etc/apt/sources.list.d/nginx.list /etc/apt/sources.list.d/openresty.list /etc/apt/preferences.d/99nginx
+elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+  PM=$(command -v dnf || command -v yum)
+  systemctl disable --now nginx openresty 2>/dev/null || true
+  $PM remove -y nginx openresty 2>/dev/null || true
+  rm -f /etc/yum.repos.d/openresty.repo /etc/yum.repos.d/nginx.repo
+elif command -v apk >/dev/null 2>&1; then
+  rc-service nginx stop 2>/dev/null || true
+  rc-service openresty stop 2>/dev/null || true
+  rc-update del nginx default 2>/dev/null || true
+  rc-update del openresty default 2>/dev/null || true
+  apk del --no-cache nginx openresty 2>/dev/null || true
+else
+  echo "unsupported package manager (apt-get/dnf/yum/apk required)" >&2
+  exit 1
 fi
-rm -f /etc/apt/sources.list.d/nginx.list /etc/apt/sources.list.d/openresty.list /etc/apt/preferences.d/99nginx
 `
 	return tasks.RunShellStreamContext(ctx, script, logf)
 }
@@ -456,6 +473,10 @@ func (m *Manager) List() ([]Site, error) {
 			out = append(out, s)
 		}
 	}
+	_ = rows.Close()
+	for i := range out {
+		out[i].ConfCustomized = m.IsMainConfCustomized(out[i])
+	}
 	return out, nil
 }
 
@@ -601,7 +622,13 @@ func (m *Manager) Reload() (string, error) {
 	if _, err := exec.LookPath("openresty"); err == nil {
 		svc = "openresty"
 	}
-	script := fmt.Sprintf("if systemctl is-active --quiet %s; then systemctl reload %s; else systemctl start %s; fi", svc, svc, svc)
+	script := fmt.Sprintf(`if command -v systemctl >/dev/null 2>&1; then
+  if systemctl is-active --quiet %s; then systemctl reload %s; else systemctl start %s; fi
+elif command -v rc-service >/dev/null 2>&1; then
+  if rc-service %s status >/dev/null 2>&1; then rc-service %s reload; else rc-service %s start; fi
+else
+  %s -s reload
+fi`, svc, svc, svc, svc, svc, svc, svc)
 	out, err := exec.Command("sh", "-c", script).CombinedOutput()
 	return string(out), err
 }

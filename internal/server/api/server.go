@@ -44,6 +44,7 @@ import (
 	"panel/internal/server/nodehub"
 	"panel/internal/server/notify"
 	"panel/internal/server/tasks"
+	"panel/internal/server/tgbot"
 	"panel/internal/store"
 	"panel/internal/vault"
 )
@@ -75,6 +76,7 @@ type Server struct {
 	alertSvc  *alerts.Engine
 	monSvc    *monitors.Service
 	ddnsSvc   *ddns.Service
+	tgBot     *tgbot.Manager
 
 	tlsMu          sync.RWMutex
 	tlsEnabled     bool
@@ -95,6 +97,9 @@ type Server struct {
 	closeOnce   sync.Once
 	onExit      func()
 	isAgentMode bool
+
+	agentEventMu sync.RWMutex
+	onAgentEvent func(event, category, level, title, msg string)
 
 	geoMu       sync.Mutex
 	geoCache    map[string]geoCacheEntry
@@ -147,6 +152,7 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 			msg := "本周期流量已使用 " + formatGB(usedGiB) + " / " + formatGB(limitGiB)
 			s.notifySvc.Broadcast("alert", title, msg)
 			s.st.RecordAlertEvent("local", "traffic", "warn", title, msg)
+			s.emitAgentEvent("alert", "traffic", "warn", title, msg)
 			return
 		}
 		if stage == "protect_95" {
@@ -164,6 +170,7 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 			}
 			s.notifySvc.Broadcast("alert", title, msg)
 			s.st.RecordAlertEvent("local", "traffic", "critical", title, msg)
+			s.emitAgentEvent("alert", "traffic", "critical", title, msg)
 		}
 	}
 	s.sshg.OnBan = func(ip, user string, count, banHours int) {
@@ -171,6 +178,7 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 		msg := "检测到异常 SSH 登录尝试（用户 " + user + "），已通过防火墙拦截"
 		s.notifySvc.Broadcast("security", title, msg)
 		s.st.RecordAlertEvent("local", "ssh_guard", "warn", title, msg)
+		s.emitAgentEvent("security", "ssh_guard", "warn", title, msg)
 		s.st.WriteAudit("system", "sshguard", "security", "local", "sshguard", "ban_ip", ip, ip, "sshguard", 200, 0, "{}")
 	}
 	s.authSvc.OnIPBanned = func(ip, reason string) {
@@ -198,22 +206,104 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 		return out
 	})
 	s.alertSvc.SetContainerProvider(func() ([]alerts.ContainerState, error) {
-		list, err := s.dm.ListContainers()
-		if err != nil {
-			return nil, err
+		out := make([]alerts.ContainerState, 0)
+		localName := "local"
+		_ = s.st.DB.QueryRow(`SELECT name FROM nodes WHERE is_local=1 LIMIT 1`).Scan(&localName)
+		if list, err := s.dm.ListContainers(); err == nil {
+			for _, c := range list {
+				out = append(out, alerts.ContainerState{
+					NodeID:   "local",
+					NodeName: localName,
+					ID:       c.ID,
+					Name:     c.Name,
+					State:    c.State,
+					Status:   c.Status,
+				})
+			}
 		}
-		out := make([]alerts.ContainerState, 0, len(list))
-		for _, c := range list {
-			out = append(out, alerts.ContainerState{
-				ID:     c.ID,
-				Name:   c.Name,
-				State:  c.State,
-				Status: c.Status,
-			})
+		if !s.isAgentMode {
+			onlineIDs := s.hub.OnlineNodeIDs()
+			if len(onlineIDs) > 0 {
+				nameMap := make(map[string]string)
+				if nodes, nerr := s.hub.ListNodes(); nerr == nil {
+					for _, n := range nodes {
+						nameMap[n.ID] = n.Name
+					}
+				}
+				var mu sync.Mutex
+				var wg sync.WaitGroup
+				for _, nid := range onlineIDs {
+					wg.Add(1)
+					go func(id string) {
+						defer wg.Done()
+						ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+						defer cancel()
+						resp, ferr := s.hub.ForwardWithOptions(ctx, id, http.MethodGet, "/api/v1/docker/containers", nil, nil, 3*time.Second)
+						if ferr != nil || resp.Status >= 400 {
+							return
+						}
+						var env struct {
+							Data struct {
+								Installed bool `json:"installed"`
+								Items     []struct {
+									ID     string `json:"id"`
+									Name   string `json:"name"`
+									State  string `json:"state"`
+									Status string `json:"status"`
+								} `json:"items"`
+							} `json:"data"`
+						}
+						if json.Unmarshal(resp.Body, &env) != nil || !env.Data.Installed {
+							return
+						}
+						nName := nameMap[id]
+						if nName == "" {
+							nName = id
+						}
+						mu.Lock()
+						for _, c := range env.Data.Items {
+							out = append(out, alerts.ContainerState{
+								NodeID:   id,
+								NodeName: nName,
+								ID:       c.ID,
+								Name:     c.Name,
+								State:    c.State,
+								Status:   c.Status,
+							})
+						}
+						mu.Unlock()
+					}(nid)
+				}
+				wg.Wait()
+			}
 		}
 		return out, nil
 	})
 	return s
+}
+
+// SetOnAgentEvent registers a callback used in agent mode to forward local alerts back to Master.
+func (s *Server) SetOnAgentEvent(fn func(event, category, level, title, msg string)) {
+	s.agentEventMu.Lock()
+	s.onAgentEvent = fn
+	s.agentEventMu.Unlock()
+}
+
+func (s *Server) emitAgentEvent(event, category, level, title, msg string) {
+	if !s.isAgentMode {
+		return
+	}
+	s.agentEventMu.RLock()
+	fn := s.onAgentEvent
+	s.agentEventMu.RUnlock()
+	if fn != nil {
+		fn(event, category, level, title, msg)
+	}
+}
+
+// StackComposeFile returns the validated docker-compose.yml path for a local compose stack.
+func (s *Server) StackComposeFile(idOrName string) (string, error) {
+	return s.dm.StackComposeFile(idOrName)
 }
 
 // MetricsSnapshot returns current host resource utilization for agent heartbeat reporting.
@@ -258,7 +348,78 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.hub.SetOnAgentConnected(func(nid string) {
 		s.syncNodeForwards(nid)
 		s.syncNodeConfig(nid)
+		s.syncNodeCerts(nid)
 	})
+	s.hub.SetOnAgentEvent(func(nid string, ev nodehub.AgentEvent) {
+		nodeName := nid
+		if n, err := s.hub.GetNode(nid); err == nil && strings.TrimSpace(n.Name) != "" {
+			nodeName = n.Name
+		}
+		evType := strings.TrimSpace(ev.Event)
+		if evType == "" {
+			evType = "alert"
+		}
+		cat := strings.TrimSpace(ev.Category)
+		if cat == "" {
+			cat = evType
+		}
+		lvl := strings.TrimSpace(ev.Level)
+		if lvl == "" {
+			lvl = "warn"
+		}
+		title := fmt.Sprintf("[%s] %s", nodeName, ev.Title)
+		s.notifySvc.Broadcast(evType, title, ev.Message)
+		s.st.RecordAlertEvent(nid, cat, lvl, title, ev.Message)
+	})
+	s.acmeSvc.WriteRemoteHTTP01 = func(nodeID, token, content string) (func(), error) {
+		payload, _ := json.Marshal(map[string]string{
+			"token":   token,
+			"content": content,
+		})
+		resp, err := s.hub.ForwardWithOptions(context.Background(), nodeID, http.MethodPost, "/api/v1/agent/acme-challenge",
+			map[string]string{"Content-Type": "application/json"}, payload, 15*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		if resp.Status >= 400 {
+			return nil, fmt.Errorf("agent HTTP %d: %s", resp.Status, strings.TrimSpace(string(resp.Body)))
+		}
+		cleanTok := url.PathEscape(token)
+		return func() {
+			_, _ = s.hub.ForwardWithOptions(context.Background(), nodeID, http.MethodDelete, "/api/v1/agent/acme-challenge/"+cleanTok, nil, nil, 10*time.Second)
+		}, nil
+	}
+	s.monSvc.RemoteProbeFn = func(nodeID string, m monitors.UptimeMonitor) (int, int, *int, error) {
+		payload, _ := json.Marshal(m)
+		to := time.Duration(m.TimeoutSec+5) * time.Second
+		if to < 10*time.Second {
+			to = 10 * time.Second
+		}
+		resp, err := s.hub.ForwardWithOptions(context.Background(), nodeID, http.MethodPost, "/api/v1/agent/monitor-probe",
+			map[string]string{"Content-Type": "application/json"}, payload, to)
+		if err != nil {
+			return 0, 0, nil, fmt.Errorf("remote probe node %s unavailable: %w", nodeID, err)
+		}
+		if resp.Status >= 400 {
+			return 0, 0, nil, fmt.Errorf("remote probe HTTP %d: %s", resp.Status, strings.TrimSpace(string(resp.Body)))
+		}
+		var env struct {
+			Data struct {
+				LatencyMs  int    `json:"latency_ms"`
+				StatusCode int    `json:"status_code"`
+				CertDays   *int   `json:"cert_days"`
+				Error      string `json:"error"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(resp.Body, &env); err != nil {
+			return 0, 0, nil, fmt.Errorf("decode remote probe response: %w", err)
+		}
+		var perr error
+		if env.Data.Error != "" {
+			perr = errors.New(env.Data.Error)
+		}
+		return env.Data.LatencyMs, env.Data.StatusCode, env.Data.CertDays, perr
+	}
 	s.ddnsSvc.OnFail = func(t ddns.Task, errMsg string) {
 		title := "[Panel DDNS] 解析更新失败: " + t.Name
 		msg := fmt.Sprintf("域名 %s.%s (%s) 更新失败: %s", t.RecordName, t.Domain, t.RecordType, errMsg)
@@ -319,6 +480,7 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.monSvc.Start()
 	s.ddnsSvc.Start()
 	s.tm.StartIperf3PublicNodeScheduler()
+	s.initTGBot()
 	s.acmeSvc.StartAutoRenew(func(certID string) {
 		s.onCertReplaced(certID, "auto_renew")
 	}, func(dom string, err error) {
@@ -332,6 +494,13 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 func NewAgentServer(st *store.Store, prov provider.OSProvider) *Server {
 	s := newBaseServer(st, prov)
 	s.isAgentMode = true
+	s.cm.OnJobFail = func(j cronmgr.Job, rec cronmgr.RunRecord) {
+		title := "[Panel Cron] 计划任务失败: " + j.Name
+		msg := fmt.Sprintf("任务 %s (%s) 退出码 %d\n%s", j.Name, j.JobType, rec.ExitCode, rec.OutputLog)
+		s.notifySvc.Broadcast("cron", title, msg)
+		s.st.RecordAlertEvent("local", "cron", "warn", title, msg)
+		s.emitAgentEvent("cron", "cron", "warn", title, msg)
+	}
 	s.mc.Start()
 	s.trf.Start()
 	s.sshg.Start()
@@ -394,6 +563,9 @@ func (s *Server) Close() {
 	s.closeOnce.Do(func() {
 		if s.pruneStop != nil {
 			close(s.pruneStop)
+		}
+		if s.tgBot != nil {
+			s.tgBot.Stop()
 		}
 		s.fwMu.Lock()
 		if s.fwTimer != nil {
@@ -543,6 +715,9 @@ func (s *Server) AgentLocalRouter() http.Handler {
 	reg("POST /api/v1/backups/agent-restore", s.handleAgentBackupRestore)
 	reg("POST /api/v1/agent/cert-sync", s.handleAgentCertSync)
 	reg("POST /api/v1/agent/wg-apply", s.handleAgentWGApply)
+	reg("POST /api/v1/agent/acme-challenge", s.handleAgentACMEChallengeWrite)
+	reg("DELETE /api/v1/agent/acme-challenge/{token}", s.handleAgentACMEChallengeDelete)
+	reg("POST /api/v1/agent/monitor-probe", s.handleAgentMonitorProbe)
 	return mux
 }
 
@@ -585,6 +760,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("DELETE /api/v1/docker/stacks/{id}", s.handleDeleteStack)
 	reg("GET /api/v1/apps/templates", s.handleListAppTemplates)
 	reg("POST /api/v1/apps/templates", s.handleSaveAppTemplate)
+	reg("POST /api/v1/apps/templates/sync", s.handleSyncAppTemplates)
 	reg("DELETE /api/v1/apps/templates/{id}", s.handleDeleteAppTemplate)
 	reg("POST /api/v1/apps/install", s.handleInstallApp)
 
@@ -594,6 +770,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("POST /api/v1/websites/engine/uninstall", s.handleUninstallWebEngine)
 	reg("POST /api/v1/websites/default-block", s.handleDefaultBlock)
 	reg("POST /api/v1/websites", s.handleCreateWebsite)
+	reg("PUT /api/v1/websites/{id}", s.handleUpdateWebsite)
 	reg("POST /api/v1/websites/{id}/toggle", s.handleToggleWebsite)
 	reg("DELETE /api/v1/websites/{id}", s.handleDeleteWebsite)
 	reg("POST /api/v1/websites/{id}/ssl", s.handleWebsiteSSL)
@@ -877,7 +1054,9 @@ func (s *Server) Router(withUI bool) http.Handler {
 	mux.HandleFunc("GET /ws/v1/metrics/live", s.authSvc.RequireAuth(s.handleMetricsWS))
 	mux.HandleFunc("GET /ws/v1/docker/containers/{id}/logs", s.authSvc.RequireAuth(s.handleDockerLogsWS))
 	mux.HandleFunc("GET /ws/v1/docker/containers/{id}/exec", s.authSvc.RequireAuth(s.handleDockerExecWS))
+	mux.HandleFunc("GET /ws/v1/docker/stacks/{id}/logs", s.authSvc.RequireAuth(s.handleDockerStackLogsWS))
 	mux.HandleFunc("GET /ws/v1/ssh/terminal", s.authSvc.RequireAuth(s.handleSSHTerminalWS))
+	reg("GET /api/v1/metrics/prometheus", s.handlePrometheusMetrics)
 
 	// Master-coordinated Tools (NodeQuality & iperf3)
 	reg("GET /api/v1/tools/nodequality/runs", s.handleNQListRuns)
@@ -1094,6 +1273,9 @@ func isNodeProxyBypass(path string) bool {
 		"/api/v1/ssh/keys",
 		"/api/v1/ssh/hosts",
 		"/api/v1/files/transfer-node",
+		"/api/v1/tasks",
+		"/api/v1/crons",
+		"/api/v1/metrics/prometheus",
 	}
 	for _, pre := range prefixes {
 		if strings.HasPrefix(path, pre) {
@@ -1182,8 +1364,25 @@ func (s *Server) withNodeProxy(next http.HandlerFunc) http.HandlerFunc {
 		if status == 0 {
 			status = http.StatusOK
 		}
+		outBody := resp.Body
+		if status == http.StatusOK && len(outBody) > 0 && strings.Contains(string(outBody), `"tsk_"`) {
+			var env map[string]any
+			if json.Unmarshal(outBody, &env) == nil {
+				if dm, ok := env["data"].(map[string]any); ok {
+					if tid, _ := dm["id"].(string); strings.HasPrefix(tid, "tsk_") {
+						if curNode, _ := dm["node_id"].(string); curNode == "" || curNode == "local" {
+							dm["node_id"] = nodeID
+							if patched, merr := json.Marshal(env); merr == nil {
+								outBody = patched
+								w.Header().Del("Content-Length")
+							}
+						}
+					}
+				}
+			}
+		}
 		w.WriteHeader(status)
-		_, _ = w.Write(resp.Body)
+		_, _ = w.Write(outBody)
 	}
 }
 

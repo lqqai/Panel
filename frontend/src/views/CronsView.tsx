@@ -484,19 +484,15 @@ export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
                 { value: 'url_check', label: t('URL 健康探测', 'URL Health Check') },
                 { value: 'disk_clean', label: t('垃圾回收', 'Disk Cleanup') },
                 { value: 'log_rotate', label: t('日志轮转切割', 'Log Rotate') },
-                ...(isLocalNode
-                  ? [
-                      { value: 'panel_backup', label: t('面板核心备份', 'Panel Backup') },
-                      { value: 'db_backup', label: t('数据库备份', 'Database Backup') },
-                      { value: 'site_backup', label: t('网站站点备份', 'Website Backup') },
-                      { value: 'dir_backup', label: t('自定义目录备份', 'Directory Backup') },
-                    ]
-                  : []),
+                ...(isLocalNode ? [{ value: 'panel_backup', label: t('面板核心备份', 'Panel Backup') }] : []),
+                { value: 'db_backup', label: t('数据库备份', 'Database Backup') },
+                { value: 'site_backup', label: t('网站站点备份', 'Website Backup') },
+                { value: 'dir_backup', label: t('自定义目录备份', 'Directory Backup') },
               ]}
             />
             {!isLocalNode && (
               <div className="text-[11px] text-[var(--text-muted)]">
-                {t('注：备份类计划任务统一由主控节点调度（请先切换回 local-master）。', 'Note: Backup cron jobs are scheduled on the Master node.')}
+                {t('注：备份类计划任务由主控统一调度并拉取远程归档上传异地存储；其余任务在当前远程节点本地执行。', 'Note: Backup cron jobs are scheduled by Master (pulling remote archives to remote storage); other jobs run locally on the agent.')}
               </div>
             )}
             <div>

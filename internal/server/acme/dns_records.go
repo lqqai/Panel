@@ -161,6 +161,14 @@ func ListZones(st *store.Store, accountID string) ([]DNSZone, error) {
 		}
 		return res, nil
 
+	case "tencentcloud":
+		return tcListZones(client, creds)
+	case "huaweicloud":
+		return hwListZones(client, creds)
+	case "porkbun":
+		return pbListZones(client, creds)
+	case "route53":
+		return r53ListZones(client, creds)
 	default:
 		return nil, fmt.Errorf("unsupported dns provider: %s", prov)
 	}
@@ -304,6 +312,14 @@ func ListRecords(st *store.Store, accountID, domain, recType string) ([]DNSRecor
 			}
 		}
 		return res, nil
+	case "tencentcloud":
+		return tcListRecords(client, creds, domain, recType)
+	case "huaweicloud":
+		return hwListRecords(client, creds, domain, recType)
+	case "porkbun":
+		return pbListRecords(client, creds, domain, recType)
+	case "route53":
+		return r53ListRecords(client, creds, domain, recType)
 	default:
 		return nil, fmt.Errorf("unsupported dns provider: %s", prov)
 	}
@@ -431,6 +447,14 @@ func CreateRecord(st *store.Store, accountID, domain string, rec DNSRecord) (DNS
 		}
 		rec.ID = out.RecordID
 		return rec, nil
+	case "tencentcloud":
+		return tcCreateRecord(client, creds, domain, rec)
+	case "huaweicloud":
+		return hwCreateRecord(client, creds, domain, rec)
+	case "porkbun":
+		return pbCreateRecord(client, creds, domain, rec)
+	case "route53":
+		return r53CreateRecord(client, creds, domain, rec)
 	default:
 		return rec, fmt.Errorf("unsupported dns provider: %s", prov)
 	}
@@ -540,6 +564,15 @@ func UpdateRecord(st *store.Store, accountID, domain, recID string, rec DNSRecor
 			return fmt.Errorf("alidns: %s", out.Message)
 		}
 		return nil
+	case "tencentcloud":
+		return tcUpdateRecord(client, creds, domain, recID, rec)
+	case "huaweicloud":
+		return hwUpdateRecord(client, creds, domain, recID, rec)
+	case "porkbun":
+		return pbUpdateRecord(client, creds, domain, recID, rec)
+	case "route53":
+		_, err := r53CreateRecord(client, creds, domain, rec)
+		return err
 	default:
 		return fmt.Errorf("unsupported dns provider: %s", prov)
 	}
@@ -611,6 +644,15 @@ func DeleteRecord(st *store.Store, accountID, domain, recID string) error {
 			return errors.New(out.Message)
 		}
 		return nil
+
+	case "tencentcloud":
+		return tcDeleteRecord(client, creds, domain, recID)
+	case "huaweicloud":
+		return hwDeleteRecord(client, creds, domain, recID)
+	case "porkbun":
+		return pbDeleteRecord(client, creds, domain, recID)
+	case "route53":
+		return r53DeleteRecord(client, creds, domain, recID)
 
 	default:
 		return fmt.Errorf("unsupported dns provider: %s", prov)

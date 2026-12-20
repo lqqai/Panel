@@ -42,10 +42,11 @@ export function TasksDrawer({
   const runningTasksCount = tasks.filter((item) => item.status === 'running').length
   const zoomedTask = zoomTaskId ? tasks.find((item) => item.id === zoomTaskId) : null
 
-  const cancelTask = async (id: string) => {
+  const cancelTask = async (id: string, nodeId?: string) => {
     setCancellingId(id)
     try {
-      await api(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST', nodeId: 'local' })
+      const qs = nodeId && nodeId !== 'local' ? `?node_id=${encodeURIComponent(nodeId)}` : ''
+      await api(`/api/v1/tasks/${encodeURIComponent(id)}/cancel${qs}`, { method: 'POST', nodeId: 'local' })
       onRefresh()
     } finally {
       setCancellingId(null)
@@ -141,7 +142,7 @@ export function TasksDrawer({
                             type="button"
                             disabled={cancellingId === task.id}
                             className="inline-flex items-center gap-1 text-amber-600 hover:underline cursor-pointer disabled:opacity-50"
-                            onClick={() => cancelTask(task.id)}
+                            onClick={() => cancelTask(task.id, task.node_id)}
                           >
                             <Square className="w-2.5 h-2.5" /> {t('取消任务', 'Cancel Task')}
                           </button>
@@ -198,7 +199,7 @@ export function TasksDrawer({
                     size="sm"
                     variant="danger"
                     isDisabled={cancellingId === zoomedTask.id}
-                    onPress={() => cancelTask(zoomedTask.id)}
+                    onPress={() => cancelTask(zoomedTask.id, zoomedTask.node_id)}
                   >
                     {t('取消任务', 'Cancel Task')}
                   </Button>

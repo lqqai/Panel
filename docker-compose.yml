@@ -1,0 +1,21 @@
+services:
+  panel-server:
+    build: .
+    image: panel-server:latest
+    container_name: panel-server
+    restart: unless-stopped
+    ports:
+      - "18888:18888" # Web UI & API (HTTPS)
+      - "19999:19999" # Agent Hub (WSS / TLS)
+    environment:
+      PANEL_DATA_DIR: /opt/panel/data
+      PANEL_WEB_PORT: "18888"
+      PANEL_API_PORT: "19999"
+      # Optional: set an initial admin password on first startup (otherwise generated to init_admin.txt)
+      # PANEL_INIT_PASS: "change-me-strong-password"
+      # Optional: allow plain HTTP inside trusted reverse-proxy environments
+      # PANEL_ALLOW_HTTP: "1"
+    volumes:
+      - ./data:/opt/panel/data
+      # Optional: mount host Docker socket to manage host containers from the containerized master
+      # - /var/run/docker.sock:/var/run/docker.sock

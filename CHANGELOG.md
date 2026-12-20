@@ -17,3 +17,8 @@
   - 安全基线体检、OSV.dev CVE 扫描与安全升级、SSH 三模式认证与 `sshguard` 防爆破（含 Linux Mock 驱动匹配修复）。
   - 异步任务统一支持 `StartAsyncStreamContext` 取消传播与 Unix 进程组 `SIGKILL`；计划任务严格校验 `job_type`、实现 `log_rotate` 日志轮转并修复通知事件规范与别名兼容。
   - `install.sh` / `update.sh` / `uninstall.sh` 集成 SHA-256 校验、SPKI 证书钉扎、更新前关闭 CLI 数据库连接、重装重启服务与 `panel-agent` 自升级 `--version` 预检 + 90s 看门狗 / `ExecStopPost` 自动回滚。
+- **P0–P3 完整补齐与增强**：
+  - **多节点协同闭环**：主控聚合远程 `async_tasks` 与按节点取消/清理；远程节点备份类 Cron 统一由主控调度，Agent 通过 WS `agent_event` 回传 Cron 失败、SSH 防爆破封禁与月流量配额告警；支持远程 `HTTP-01` ACME 验证与断线重连 `syncNodeCerts` 自动补偿同步；容器异常退出告警覆盖在线远程节点并持久化 `alert_events`。
+  - **核心功能扩展**：网站结构化编辑 `PUT /api/v1/websites/{id}` 与主 `.conf` 手改检测/防覆盖保护；Compose 实时聚合日志流 `GET /ws/v1/docker/stacks/{id}/logs`；内置 12 个锁版本应用模板（补齐 `env_schema_json`）与远程 JSON 源导入 `POST /api/v1/apps/templates/sync`；DNS 服务商扩展至 7 家（新增腾讯云 API 3.0 / 华为云 / Porkbun / AWS Route 53）；通知渠道扩展至 10 家（新增企微 / 钉钉 / 飞书 / Server酱 / PushPlus / ntfy）并内置双向 Telegram Bot 运维控制；支持多节点指定 Uptime 拨测及 Prometheus `/api/v1/metrics/prometheus` 指标导出。
+  - **安全、轻量与跨发行版**：`proxyhttp.SafeClient` 建连前校验 IP 防 DNS Rebinding 与云 Metadata SSRF（可选 `block_private_outbound`）；`.gitignore` 忽略 `/scratch/`、`*.tgz`、`*.tar`；支持 `--web-port=0` 与 `-tags agent_lite` 纯受控轻量 Agent 构建（体积缩减约 28%）；Web 引擎卸载/重载、`unzip` 及 CVE 修复全面兼容 `apt`/`dnf`/`yum`/`apk`。
+  - **模块化与开源配套**：将后端 `handlers_net_sec.go`、`handlers_ops.go` 拆分为 12 个子域文件，抽离前端 5 个超大视图的子组件；同步 `docs/ARCHITECTURE.md`、`README.md`（含黑白双主题预览图），新增 `SECURITY.md`、`Makefile`、`Dockerfile`、`docker-compose.yml` 及 GitHub Issue/PR 模板。

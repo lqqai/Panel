@@ -28,6 +28,7 @@ type UptimeMonitor struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
 	MonitorType   string `json:"monitor_type"` // http | tcp | ping
+	ProbeNodeID   string `json:"probe_node_id"`
 	Target        string `json:"target"`
 	IntervalSec   int    `json:"interval_sec"`
 	TimeoutSec    int    `json:"timeout_sec"`
@@ -82,13 +83,14 @@ type AlertEvent struct {
 }
 
 type Service struct {
-	st         *store.Store
-	notifySvc  *notify.Service
-	mu         sync.Mutex
-	certDays   map[string]int
-	certAlerts map[string]int64
-	stopCh     chan struct{}
-	stopOnce   sync.Once
+	st            *store.Store
+	notifySvc     *notify.Service
+	RemoteProbeFn func(nodeID string, m UptimeMonitor) (int, int, *int, error)
+	mu            sync.Mutex
+	certDays      map[string]int
+	certAlerts    map[string]int64
+	stopCh        chan struct{}
+	stopOnce      sync.Once
 }
 
 func NewService(st *store.Store, notifySvc *notify.Service) *Service {
@@ -166,7 +168,7 @@ func (s *Service) tick() {
 }
 
 func (s *Service) ListMonitors() ([]UptimeMonitor, error) {
-	rows, err := s.st.DB.Query(`SELECT id, name, monitor_type, target, interval_sec, timeout_sec, expect_code, COALESCE(expect_codes,''), expect_keyword, COALESCE(method,'GET'), COALESCE(headers_json,'{}'), COALESCE(body,''), COALESCE(cert_days,-1), enabled, last_status, last_latency_ms, last_error, last_checked_at, total_checks, success_checks, consec_fails, alert_firing FROM uptime_monitors ORDER BY created_at DESC`)
+	rows, err := s.st.DB.Query(`SELECT id, name, monitor_type, COALESCE(NULLIF(probe_node_id,''),'local'), target, interval_sec, timeout_sec, expect_code, COALESCE(expect_codes,''), expect_keyword, COALESCE(method,'GET'), COALESCE(headers_json,'{}'), COALESCE(body,''), COALESCE(cert_days,-1), enabled, last_status, last_latency_ms, last_error, last_checked_at, total_checks, success_checks, consec_fails, alert_firing FROM uptime_monitors ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +179,7 @@ func (s *Service) ListMonitors() ([]UptimeMonitor, error) {
 	for rows.Next() {
 		var m UptimeMonitor
 		var en, af, dbCert int
-		if rows.Scan(&m.ID, &m.Name, &m.MonitorType, &m.Target, &m.IntervalSec, &m.TimeoutSec, &m.ExpectCode, &m.ExpectCodes, &m.ExpectKeyword, &m.Method, &m.HeadersJSON, &m.Body, &dbCert, &en, &m.LastStatus, &m.LastLatencyMs, &m.LastError, &m.LastCheckedAt, &m.TotalChecks, &m.SuccessChecks, &m.ConsecFails, &af) == nil {
+		if rows.Scan(&m.ID, &m.Name, &m.MonitorType, &m.ProbeNodeID, &m.Target, &m.IntervalSec, &m.TimeoutSec, &m.ExpectCode, &m.ExpectCodes, &m.ExpectKeyword, &m.Method, &m.HeadersJSON, &m.Body, &dbCert, &en, &m.LastStatus, &m.LastLatencyMs, &m.LastError, &m.LastCheckedAt, &m.TotalChecks, &m.SuccessChecks, &m.ConsecFails, &af) == nil {
 			m.Enabled = en == 1
 			m.AlertFiring = af == 1
 			if d, ok := s.certDays[m.ID]; ok {
@@ -239,6 +241,10 @@ func (s *Service) SaveMonitor(m UptimeMonitor) (UptimeMonitor, error) {
 	if m.ExpectCode <= 0 {
 		m.ExpectCode = 200
 	}
+	m.ProbeNodeID = strings.TrimSpace(m.ProbeNodeID)
+	if m.ProbeNodeID == "" {
+		m.ProbeNodeID = "local"
+	}
 	if m.ID == "" {
 		m.ID = "mon_" + vault.RandomHex(6)
 		m.LastStatus = "unknown"
@@ -248,10 +254,10 @@ func (s *Service) SaveMonitor(m UptimeMonitor) (UptimeMonitor, error) {
 		en = 1
 	}
 	now := time.Now().Unix()
-	_, err := s.st.DB.Exec(`INSERT INTO uptime_monitors(id, name, monitor_type, target, interval_sec, timeout_sec, expect_code, expect_codes, expect_keyword, method, headers_json, body, enabled, last_status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)
-		ON CONFLICT(id) DO UPDATE SET name=excluded.name, monitor_type=excluded.monitor_type, target=excluded.target, interval_sec=excluded.interval_sec, timeout_sec=excluded.timeout_sec, expect_code=excluded.expect_code, expect_codes=excluded.expect_codes, expect_keyword=excluded.expect_keyword, method=excluded.method, headers_json=excluded.headers_json, body=excluded.body, enabled=excluded.enabled, updated_at=excluded.updated_at`,
-		m.ID, m.Name, m.MonitorType, m.Target, m.IntervalSec, m.TimeoutSec, m.ExpectCode, m.ExpectCodes, m.ExpectKeyword, m.Method, m.HeadersJSON, m.Body, en, now, now)
+	_, err := s.st.DB.Exec(`INSERT INTO uptime_monitors(id, name, monitor_type, probe_node_id, target, interval_sec, timeout_sec, expect_code, expect_codes, expect_keyword, method, headers_json, body, enabled, last_status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)
+		ON CONFLICT(id) DO UPDATE SET name=excluded.name, monitor_type=excluded.monitor_type, probe_node_id=excluded.probe_node_id, target=excluded.target, interval_sec=excluded.interval_sec, timeout_sec=excluded.timeout_sec, expect_code=excluded.expect_code, expect_codes=excluded.expect_codes, expect_keyword=excluded.expect_keyword, method=excluded.method, headers_json=excluded.headers_json, body=excluded.body, enabled=excluded.enabled, updated_at=excluded.updated_at`,
+		m.ID, m.Name, m.MonitorType, m.ProbeNodeID, m.Target, m.IntervalSec, m.TimeoutSec, m.ExpectCode, m.ExpectCodes, m.ExpectKeyword, m.Method, m.HeadersJSON, m.Body, en, now, now)
 	if err != nil {
 		return m, err
 	}
@@ -266,15 +272,22 @@ func (s *Service) DeleteMonitor(id string) error {
 func (s *Service) ProbeByID(id string) (UptimeMonitor, error) {
 	var m UptimeMonitor
 	var en, af, dbCert int
-	err := s.st.DB.QueryRow(`SELECT id, name, monitor_type, target, interval_sec, timeout_sec, expect_code, COALESCE(expect_codes,''), expect_keyword, COALESCE(method,'GET'), COALESCE(headers_json,'{}'), COALESCE(body,''), COALESCE(cert_days,-1), enabled, last_status, last_latency_ms, last_error, last_checked_at, total_checks, success_checks, consec_fails, alert_firing FROM uptime_monitors WHERE id=?`, id).
-		Scan(&m.ID, &m.Name, &m.MonitorType, &m.Target, &m.IntervalSec, &m.TimeoutSec, &m.ExpectCode, &m.ExpectCodes, &m.ExpectKeyword, &m.Method, &m.HeadersJSON, &m.Body, &dbCert, &en, &m.LastStatus, &m.LastLatencyMs, &m.LastError, &m.LastCheckedAt, &m.TotalChecks, &m.SuccessChecks, &m.ConsecFails, &af)
+	err := s.st.DB.QueryRow(`SELECT id, name, monitor_type, COALESCE(NULLIF(probe_node_id,''),'local'), target, interval_sec, timeout_sec, expect_code, COALESCE(expect_codes,''), expect_keyword, COALESCE(method,'GET'), COALESCE(headers_json,'{}'), COALESCE(body,''), COALESCE(cert_days,-1), enabled, last_status, last_latency_ms, last_error, last_checked_at, total_checks, success_checks, consec_fails, alert_firing FROM uptime_monitors WHERE id=?`, id).
+		Scan(&m.ID, &m.Name, &m.MonitorType, &m.ProbeNodeID, &m.Target, &m.IntervalSec, &m.TimeoutSec, &m.ExpectCode, &m.ExpectCodes, &m.ExpectKeyword, &m.Method, &m.HeadersJSON, &m.Body, &dbCert, &en, &m.LastStatus, &m.LastLatencyMs, &m.LastError, &m.LastCheckedAt, &m.TotalChecks, &m.SuccessChecks, &m.ConsecFails, &af)
 	if err != nil {
 		return m, err
 	}
 	m.Enabled = en == 1
 	m.AlertFiring = af == 1
 
-	latMs, statusCode, certDays, perr := probeTarget(s.st, m)
+	var latMs, statusCode int
+	var certDays *int
+	var perr error
+	if m.ProbeNodeID != "" && m.ProbeNodeID != "local" && s.RemoteProbeFn != nil {
+		latMs, statusCode, certDays, perr = s.RemoteProbeFn(m.ProbeNodeID, m)
+	} else {
+		latMs, statusCode, certDays, perr = ProbeTarget(s.st, m)
+	}
 	now := time.Now().Unix()
 	m.LastCheckedAt = now
 	m.LastLatencyMs = latMs
@@ -411,17 +424,24 @@ func parsePingRTTMs(summary, output string, fallback int) int {
 	return fallback
 }
 
-func probeTarget(st *store.Store, m UptimeMonitor) (int, int, *int, error) {
+// ProbeTarget executes a single HTTP, TCP, or ICMP Ping check against m with SSRF/metadata protections.
+func ProbeTarget(st *store.Store, m UptimeMonitor) (int, int, *int, error) {
 	timeout := time.Duration(m.TimeoutSec) * time.Second
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
+	blockPrivate := proxyhttp.BlockPrivateOutbound(st)
 	start := time.Now()
 	switch m.MonitorType {
 	case "http":
 		target := m.Target
 		if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
 			target = "https://" + target
+		}
+		if u, uerr := url.Parse(target); uerr == nil {
+			if verr := proxyhttp.ValidateOutboundHost(u.Hostname(), blockPrivate); verr != nil {
+				return 0, 0, nil, verr
+			}
 		}
 		method := strings.ToUpper(strings.TrimSpace(m.Method))
 		if method == "" {
@@ -445,7 +465,7 @@ func probeTarget(st *store.Store, m UptimeMonitor) (int, int, *int, error) {
 				}
 			}
 		}
-		client := proxyhttp.Client(st, timeout)
+		client := proxyhttp.SafeClient(st, timeout)
 		if tr, ok := client.Transport.(*http.Transport); ok {
 			tr = tr.Clone()
 			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
@@ -474,7 +494,17 @@ func probeTarget(st *store.Store, m UptimeMonitor) (int, int, *int, error) {
 		return lat, resp.StatusCode, certDays, nil
 
 	case "tcp":
-		conn, err := net.DialTimeout("tcp", m.Target, timeout)
+		host := m.Target
+		if h, _, serr := net.SplitHostPort(m.Target); serr == nil {
+			host = h
+		}
+		if verr := proxyhttp.ValidateOutboundHost(host, blockPrivate); verr != nil {
+			return 0, 0, nil, verr
+		}
+		dialer := proxyhttp.SafeDialContext(blockPrivate)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		conn, err := dialer(ctx, "tcp", m.Target)
 		lat := int(time.Since(start).Milliseconds())
 		if err != nil {
 			return lat, 0, nil, err
@@ -483,6 +513,9 @@ func probeTarget(st *store.Store, m UptimeMonitor) (int, int, *int, error) {
 		return lat, 0, nil, nil
 
 	case "ping":
+		if verr := proxyhttp.ValidateOutboundHost(m.Target, blockPrivate); verr != nil {
+			return 0, 0, nil, verr
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		res := toolsmgr.RunDiag(ctx, toolsmgr.DiagRequest{Type: "ping", Target: m.Target, Count: 2})

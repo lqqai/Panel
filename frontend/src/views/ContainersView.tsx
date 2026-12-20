@@ -3,9 +3,12 @@ import { Button, Card, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Box } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { api, downloadURL, fmtBytes, fmtTime, getCached, wsURL } from '../lib/api'
+import { api, getCached, wsURL } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { navigateTo, useHashTab } from '../lib/nav'
+import { useHashTab } from '../lib/nav'
+import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
+import { AppEnvFields, mapToEnvText, parseEnvSchema } from '../components/containers/AppEnvFields'
+import { DockerImagesTab, DockerNetworksTab, DockerVolumesTab } from '../components/containers/DockerResourcesTabs'
 import {
   ConfirmDialog,
   EmptyBox,
@@ -44,6 +47,8 @@ interface AppTemplate {
   category: string
   version: string
   compose_yaml: string
+  env_schema_json?: string
+  source_url?: string
   is_builtin?: boolean
 }
 
@@ -327,6 +332,10 @@ export function ContainersView({
   const [tplName, setTplName] = useState('')
   const [tplCategory, setTplCategory] = useState('自定义')
   const [tplYaml, setTplYaml] = useState('')
+  const [tplSyncModal, setTplSyncModal] = useState(false)
+  const [tplSyncURL, setTplSyncURL] = useState('')
+  const [tplSyncing, setTplSyncing] = useState(false)
+  const [stackLogsTarget, setStackLogsTarget] = useState<string | null>(null)
 
   // Compose editor state
   const [stackName, setStackName] = useState('edge-gateway')
@@ -780,17 +789,29 @@ export function ContainersView({
         {!isViewer && (
           <div className="flex flex-wrap items-center gap-2">
             {tab === 'apps' && (
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() => {
-                  setTplName('')
-                  setTplYaml(composeYaml)
-                  setTplModal(true)
-                }}
-              >
-                {t('+ 新增模板', '+ Save Template')}
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onPress={() => {
+                    setTplSyncURL('')
+                    setTplSyncModal(true)
+                  }}
+                >
+                  {t('从 URL 同步模板', 'Import Feed')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onPress={() => {
+                    setTplName('')
+                    setTplYaml(composeYaml)
+                    setTplModal(true)
+                  }}
+                >
+                  {t('+ 新增模板', '+ Save Template')}
+                </Button>
+              </>
             )}
             <Button size="sm" variant="outline" onPress={openMirrorsModal}>
               {t('仓库与加速配置', 'Registries & Mirrors')}
@@ -1000,7 +1021,12 @@ export function ContainersView({
                       onPress={() => {
                         setAppInstTpl(tpl)
                         setAppInstName(`${tpl.slug}-1`)
-                        setAppInstEnv('TZ=Asia/Shanghai\n')
+                        const schema = parseEnvSchema(tpl.env_schema_json)
+                        const initMap: Record<string, string> = { TZ: 'Asia/Shanghai' }
+                        for (const f of schema) {
+                          initMap[f.key] = f.default ?? ''
+                        }
+                        setAppInstEnv(mapToEnvText(initMap))
                         setAppInstPurge(false)
                       }}
                     >
@@ -1050,6 +1076,11 @@ export function ContainersView({
                       value={stackName}
                       onChange={(e) => setStackName(e.target.value)}
                     />
+                    {stacks.some((s) => s.name === stackName) && (
+                      <Button size="sm" variant="outline" onPress={() => setStackLogsTarget(stackName)}>
+                        {t('实时日志', 'Logs')}
+                      </Button>
+                    )}
                   </div>
                   {!isViewer && (
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1160,261 +1191,38 @@ export function ContainersView({
       )}
 
       {tab === 'images' && (
-        <ViewportCard
-          header={
-            <>
-              <span className="font-semibold text-[12px]">{t('Docker 镜像管理', 'Docker Images')} ({images.length})</span>
-              {!isViewer && (
-                <div className="flex flex-wrap gap-1.5">
-                  <Button size="sm" variant="primary" onPress={() => setPullModal(true)}>
-                    {t('+ 拉取镜像', '+ Pull Image')}
-                  </Button>
-                  <Button size="sm" variant="outline" onPress={() => imgImportRef.current?.click()}>
-                    {t('导入 .tar', 'Import .tar')}
-                  </Button>
-                  <input
-                    ref={imgImportRef}
-                    type="file"
-                    accept=".tar,.tar.gz,.tgz"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0]
-                      if (!f) return
-                      const fd = new FormData()
-                      fd.append('file', f)
-                      const res = await api<{ output: string }>('/api/v1/docker/images/import', { method: 'POST', body: fd })
-                      toast(res?.output || t('镜像导入完成', 'Image imported'))
-                      e.target.value = ''
-                      load()
-                    }}
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={() => {
-                      confirm({
-                        title: t('清理无用 Docker 资源', 'Docker Prune'),
-                        message: t('将清理所有停止的容器、未挂载网络、悬空镜像与构建缓存，确认执行？', 'Prune stopped containers, unused networks, dangling images and build cache?'),
-                        danger: true,
-                        onConfirm: async () => {
-                          const res = await api<{ output: string }>('/api/v1/docker/prune', { method: 'POST', confirm: true })
-                          toast(t('已完成无用资源清理', 'Pruned unused resources'))
-                          if (res?.output) setLogsModal({ title: 'Docker Prune', text: res.output })
-                          load()
-                        },
-                      })
-                    }}
-                  >
-                    {t('清理悬空资源', 'Prune Unused')}
-                  </Button>
-                </div>
-              )}
-            </>
-          }
-        >
-          <div className="table-wrap">
-            <table className="panel-table">
-              <thead>
-                <tr>
-                  <th>Tag</th>
-                  <th>Image ID</th>
-                  <th>{t('体积', 'Size')}</th>
-                  <th>{t('创建时间', 'Created')}</th>
-                  {!isViewer && <th className="text-right">{t('操作')}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {images.length === 0 && (
-                  <tr>
-                    <td colSpan={isViewer ? 4 : 5} className="text-center text-[var(--text-subtle)] py-12">
-                      {t('暂无镜像', 'No images')}
-                    </td>
-                  </tr>
-                )}
-                {images.map((im) => {
-                  const primaryTag = (im.tags || []).find((tag) => tag && tag !== '<none>:<none>') || im.id
-                  return (
-                    <tr key={im.id}>
-                      <td className="mono font-medium">{(im.tags && im.tags.join(', ')) || '<none>'}</td>
-                      <td className="mono text-[var(--text-muted)]">{im.id.slice(0, 19)}</td>
-                      <td className="mono">{fmtBytes(im.size)}</td>
-                      <td className="mono text-[var(--text-muted)]">{fmtTime(im.created)}</td>
-                      {!isViewer && (
-                        <td className="text-right whitespace-nowrap">
-                          <div className="inline-flex gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onPress={() => window.open(downloadURL(`/api/v1/docker/images/export?ref=${encodeURIComponent(primaryTag)}`), '_blank', 'noopener,noreferrer')}
-                            >
-                              {t('导出', 'Export')}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onPress={() => {
-                                confirm({
-                                  title: t('强制删除镜像', 'Remove Image'),
-                                  message: t('确认强制删除镜像 {tag}？', 'Force remove image {tag}?', { tag: primaryTag || im.id }),
-                                  danger: true,
-                                  onConfirm: async () => {
-                                    await api(`/api/v1/docker/images/${encodeURIComponent(im.id)}?force=1`, { method: 'DELETE', confirm: true })
-                                    toast(t('镜像已删除', 'Image removed'))
-                                    load()
-                                  },
-                                })
-                              }}
-                            >
-                              {t('删除')}
-                            </Button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </ViewportCard>
+        <DockerImagesTab
+          images={images}
+          isViewer={isViewer}
+          imgImportRef={imgImportRef}
+          onOpenPull={() => setPullModal(true)}
+          onShowLogs={(title, text) => setLogsModal({ title, text })}
+          onReload={load}
+          toast={toast}
+          confirm={confirm}
+        />
       )}
 
       {tab === 'volumes' && (
-        <ViewportCard
-          header={
-            <>
-              <span className="font-semibold text-[12px]">{t('Docker 数据卷 (Volumes)', 'Docker Volumes')} ({volumes.length})</span>
-              {!isViewer && (
-                <Button size="sm" variant="primary" onPress={() => setVolModal(true)}>
-                  {t('+ 创建数据卷', '+ Create Volume')}
-                </Button>
-              )}
-            </>
-          }
-        >
-          <div className="table-wrap">
-            <table className="panel-table">
-              <thead>
-                <tr>
-                  <th>{t('卷名称', 'Name')}</th>
-                  <th>{t('驱动', 'Driver')}</th>
-                  <th>{t('宿主机挂载路径', 'Mountpoint')}</th>
-                  <th>{t('关联容器', 'Used By')}</th>
-                  {!isViewer && <th className="text-right">{t('操作')}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {volumes.length === 0 && (
-                  <tr>
-                    <td colSpan={isViewer ? 4 : 5} className="text-center text-[var(--text-subtle)] py-12">
-                      {t('暂无数据卷', 'No Docker volumes')}
-                    </td>
-                  </tr>
-                )}
-                {volumes.map((v) => (
-                  <tr key={v.name}>
-                    <td className="mono font-medium">{v.name}</td>
-                    <td className="mono">{v.driver}</td>
-                    <td className="mono text-[11px] text-[var(--text-muted)] max-w-xs truncate" title={v.mountpoint}>{v.mountpoint}</td>
-                    <td className="mono text-[11px]">{(v.used_by && v.used_by.join(', ')) || '-'}</td>
-                    {!isViewer && (
-                      <td className="text-right whitespace-nowrap">
-                        <div className="inline-flex gap-1.5">
-                          {v.mountpoint && (
-                            <Button size="sm" variant="outline" onPress={() => navigateTo('files', undefined, { filesPath: v.mountpoint })}>
-                              {t('浏览文件', 'Browse')}
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onPress={() => {
-                              confirm({
-                                title: t('删除数据卷', 'Remove Volume'),
-                                message: t('确认删除数据卷 {name}？卷内持久化数据将不可恢复。', 'Delete volume {name}? Persistent data will be lost.', { name: v.name }),
-                                danger: true,
-                                onConfirm: async () => {
-                                  await api(`/api/v1/docker/volumes/${encodeURIComponent(v.name)}`, { method: 'DELETE', confirm: true })
-                                  toast(t('数据卷已删除', 'Volume removed'))
-                                  load()
-                                },
-                              })
-                            }}
-                          >
-                            {t('删除')}
-                          </Button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </ViewportCard>
+        <DockerVolumesTab
+          volumes={volumes}
+          isViewer={isViewer}
+          onOpenCreate={() => setVolModal(true)}
+          onReload={load}
+          toast={toast}
+          confirm={confirm}
+        />
       )}
 
       {tab === 'networks' && (
-        <ViewportCard
-          header={
-            <>
-              <span className="font-semibold text-[12px]">{t('Docker 容器网络 (Networks)', 'Docker Networks')} ({networks.length})</span>
-              {!isViewer && (
-                <Button size="sm" variant="primary" onPress={() => setNetModal(true)}>
-                  {t('+ 创建网络', '+ Create Network')}
-                </Button>
-              )}
-            </>
-          }
-        >
-          <div className="table-wrap">
-            <table className="panel-table">
-              <thead>
-                <tr>
-                  <th>{t('网络名称', 'Name')}</th>
-                  <th>{t('驱动', 'Driver')}</th>
-                  <th>{t('子网 / 网关', 'Subnet / Gateway')}</th>
-                  <th>{t('接入容器', 'Containers')}</th>
-                  {!isViewer && <th className="text-right">{t('操作')}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {networks.map((n) => (
-                  <tr key={n.id}>
-                    <td className="mono font-medium">{n.name}</td>
-                    <td className="mono">{n.driver}</td>
-                    <td className="mono text-[11px] text-[var(--text-muted)]">{n.subnet ? `${n.subnet} (${n.gateway || '-'})` : '-'}</td>
-                    <td className="mono text-[11px]">{(n.containers && n.containers.join(', ')) || '-'}</td>
-                    {!isViewer && (
-                      <td className="text-right">
-                        {!['bridge', 'host', 'none'].includes(n.name) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onPress={() => {
-                              confirm({
-                                title: t('删除 Docker 网络', 'Remove Network'),
-                                message: t('确认删除网络 {name}？', 'Remove Docker network {name}?', { name: n.name }),
-                                danger: true,
-                                onConfirm: async () => {
-                                  await api(`/api/v1/docker/networks/${encodeURIComponent(n.id)}`, { method: 'DELETE', confirm: true })
-                                  toast(t('网络已删除', 'Network removed'))
-                                  load()
-                                },
-                              })
-                            }}
-                          >
-                            {t('删除')}
-                          </Button>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </ViewportCard>
+        <DockerNetworksTab
+          networks={networks}
+          isViewer={isViewer}
+          onOpenCreate={() => setNetModal(true)}
+          onReload={load}
+          toast={toast}
+          confirm={confirm}
+        />
       )}
 
       {/* Structured Create / Edit / Clone Container Modal */}
@@ -2084,6 +1892,11 @@ export function ContainersView({
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('实例 / 编排名称', 'Stack Name')}</Label>
               <Input className="mono h-8 w-full" value={appInstName} onChange={(e) => setAppInstName(e.target.value)} />
             </div>
+            <AppEnvFields
+              schema={parseEnvSchema(appInstTpl.env_schema_json)}
+              envText={appInstEnv}
+              onChangeEnvText={setAppInstEnv}
+            />
             <div>
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('环境变量 (.env)', 'Environment (.env)')}</Label>
               <TextArea spellCheck={false} className="mono w-full min-h-[110px] text-[12px]" value={appInstEnv} onChange={(e) => setAppInstEnv(e.target.value)} />
@@ -2158,6 +1971,58 @@ export function ContainersView({
           load()
         }}
       />
+      {tplSyncModal && (
+        <Modal title={t('从远程 JSON 源同步应用模板', 'Import App Templates Feed')} onClose={() => setTplSyncModal(false)} widthClass="max-w-md">
+          <div className="space-y-3">
+            <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              {t(
+                '输入返回 JSON 数组（或 {"templates":[...]}）的 HTTP/HTTPS 地址，将增量导入或更新非内置自定义模板（上限 2 MiB）。',
+                'Enter an HTTP/HTTPS URL returning a JSON array (or {"templates":[...]}) of compose templates (max 2 MiB).',
+              )}
+            </div>
+            <Input
+              className="mono h-8 w-full"
+              placeholder="https://example.com/panel-templates.json"
+              value={tplSyncURL}
+              onChange={(e) => setTplSyncURL(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onPress={() => setTplSyncModal(false)}>{t('取消')}</Button>
+              <Button
+                size="sm"
+                variant="primary"
+                isDisabled={tplSyncing || !tplSyncURL.trim()}
+                onPress={async () => {
+                  setTplSyncing(true)
+                  try {
+                    const res = await api<{ imported: number; updated: number; total: number }>('/api/v1/apps/templates/sync', {
+                      method: 'POST',
+                      nodeId: 'local',
+                      body: JSON.stringify({ url: tplSyncURL.trim() }),
+                    })
+                    toast(t('已同步模板：新增 {a}，更新 {b}', 'Templates synced: +{a}, updated {b}', { a: res.imported, b: res.updated }))
+                    setTplSyncModal(false)
+                    load()
+                  } finally {
+                    setTplSyncing(false)
+                  }
+                }}
+              >
+                {tplSyncing ? t('同步中...', 'Syncing...') : t('立即同步', 'Sync Now')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {stackLogsTarget && (
+        <ComposeLogsModal
+          stackName={stackLogsTarget}
+          onClose={() => setStackLogsTarget(null)}
+          onAskAI={onAskAI}
+        />
+      )}
+
       {confirmDialog}
     </PageShell>
   )

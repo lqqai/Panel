@@ -17,3 +17,8 @@ init_admin.txt
 /frontend/dist/
 .DS_Store
 Thumbs.db
+
+# Local scratch & archives
+/scratch/
+*.tgz
+*.tar

@@ -21,6 +21,7 @@ interface UptimeMonitor {
   id: string
   name: string
   monitor_type: 'http' | 'tcp' | 'ping'
+  probe_node_id?: string
   target: string
   interval_sec: number
   timeout_sec: number
@@ -68,6 +69,53 @@ interface NotifyChannel {
   enabled: boolean
 }
 
+type ChannelType = 'telegram' | 'bark' | 'email' | 'webhook' | 'wecom' | 'dingtalk' | 'feishu' | 'serverchan' | 'pushplus' | 'ntfy'
+
+interface ChannelField {
+  key: string
+  zh: string
+  en: string
+  secret?: boolean
+}
+
+// Declarative config fields for the China-popular push providers (legacy types keep their bespoke inputs).
+const CHANNEL_FIELDS: Partial<Record<ChannelType, ChannelField[]>> = {
+  wecom: [
+    { key: 'url', zh: 'Webhook 地址（含 key=...）', en: 'Webhook URL (with key=...)', secret: true },
+    { key: 'mentioned_mobile_list', zh: '@成员手机号（可选，逗号分隔，@all 为全员）', en: 'Mention mobiles (optional, comma separated, @all)' },
+  ],
+  dingtalk: [
+    { key: 'url', zh: 'Webhook 地址（含 access_token=...）', en: 'Webhook URL (with access_token=...)', secret: true },
+    { key: 'secret', zh: '加签密钥 SEC...（可选，推荐）', en: 'Signing secret SEC... (optional, recommended)', secret: true },
+    { key: 'at_mobiles', zh: '@成员手机号（可选，逗号分隔）', en: 'Mention mobiles (optional, comma separated)' },
+  ],
+  feishu: [
+    { key: 'url', zh: 'Webhook 地址（open.feishu.cn / larksuite.com）', en: 'Webhook URL (open.feishu.cn / larksuite.com)', secret: true },
+    { key: 'secret', zh: '签名校验密钥（可选）', en: 'Signature secret (optional)', secret: true },
+  ],
+  serverchan: [{ key: 'sendkey', zh: 'SendKey（SCT... 或 Server酱³ sctp...）', en: 'SendKey (SCT... or ServerChan3 sctp...)', secret: true }],
+  pushplus: [
+    { key: 'token', zh: 'PushPlus Token', en: 'PushPlus Token', secret: true },
+    { key: 'topic', zh: '群组编码 topic（可选，一对多推送）', en: 'Topic (optional, group push)' },
+    { key: 'channel', zh: '渠道 channel（可选，默认 wechat）', en: 'Channel (optional, default wechat)' },
+  ],
+  ntfy: [
+    { key: 'server', zh: '服务器地址（默认 https://ntfy.sh）', en: 'Server (default https://ntfy.sh)' },
+    { key: 'topic', zh: 'Topic 主题名', en: 'Topic' },
+    { key: 'token', zh: 'Access Token（可选，私有服务器）', en: 'Access token (optional)', secret: true },
+    { key: 'priority', zh: '优先级 min/low/default/high/max（可选）', en: 'Priority min/low/default/high/max (optional)' },
+  ],
+}
+
+const CHANNEL_HINTS: Partial<Record<ChannelType, { zh: string; en: string }>> = {
+  wecom: { zh: '群聊 → 右上角 → 消息推送 / 群机器人 → 添加机器人，复制 Webhook 地址。', en: 'Group chat → Bots → Add bot, then copy the webhook URL.' },
+  dingtalk: { zh: '群设置 → 机器人 → 自定义机器人。安全设置建议选「加签」并填入上方密钥；若选「自定义关键词」，请包含 Panel。', en: 'Group settings → Bots → Custom. Prefer "Sign" security; if using keywords, include "Panel".' },
+  feishu: { zh: '群设置 → 群机器人 → 添加自定义机器人；若开启签名校验请填写密钥。', en: 'Group settings → Bots → Custom bot; fill the secret if signature check is enabled.' },
+  serverchan: { zh: '在 sct.ftqq.com 登录获取 SendKey，通过微信「方糖」服务号接收。', en: 'Get the SendKey from sct.ftqq.com; messages arrive via WeChat.' },
+  pushplus: { zh: '在 pushplus.plus 登录微信获取 Token。', en: 'Log in at pushplus.plus with WeChat to get the token.' },
+  ntfy: { zh: '在手机安装 ntfy App 并订阅同名 Topic；公共服务器上 Topic 名请足够随机。', en: 'Install the ntfy app and subscribe to the same topic; use a random topic on public servers.' },
+}
+
 export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
@@ -91,6 +139,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
   const [monModal, setMonModal] = useState(false)
   const [mName, setMName] = useState('')
   const [mType, setMType] = useState<'http' | 'tcp' | 'ping'>('http')
+  const [mProbeNode, setMProbeNode] = useState('local')
   const [mTarget, setMTarget] = useState('')
   const [mInterval, setMInterval] = useState('60')
   const [mMethod, setMMethod] = useState('GET')
@@ -109,7 +158,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
 
   const [chModal, setChModal] = useState(false)
   const [chName, setChName] = useState('Ops Bot')
-  const [chType, setChType] = useState<'telegram' | 'bark' | 'email' | 'webhook'>('telegram')
+  const [chType, setChType] = useState<ChannelType>('telegram')
   const [chCfg, setChCfg] = useState<Record<string, string>>({})
   const [chEvents, setChEvents] = useState<Record<string, boolean>>({})
 
@@ -208,8 +257,21 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
           ]}
         />
         <div className="flex flex-wrap gap-2">
+          {tab === 'uptime' && (
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={async () => {
+                const url = `${window.location.origin}/api/v1/metrics/prometheus`
+                await copyText(url)
+                toast(t('已复制 Prometheus 采集端点（需携带 Authorization: Bearer <API Key>）', 'Copied Prometheus URL (use Authorization: Bearer <API Key>)'))
+              }}
+            >
+              {t('复制 Prometheus URL', 'Copy Prometheus URL')}
+            </Button>
+          )}
           {!isViewer && tab === 'uptime' && (
-            <Button size="sm" variant="primary" onPress={() => setMonModal(true)}>
+            <Button size="sm" variant="primary" onPress={() => { setMProbeNode('local'); setMonModal(true) }}>
               {t('+ 新增拨测项', '+ Add Monitor')}
             </Button>
           )}
@@ -274,6 +336,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                 <tr>
                   <th>{t('名称')}</th>
                   <th>{t('类型')}</th>
+                  <th>{t('探测节点', 'Probe Node')}</th>
                   <th>{t('监控目标', 'Target')}</th>
                   <th>{t('状态')}</th>
                   <th>{t('延迟', 'Latency')}</th>
@@ -285,7 +348,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
               <tbody>
                 {monitors.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="text-center text-[var(--text-subtle)] py-12">
+                    <td colSpan={9} className="text-center text-[var(--text-subtle)] py-12">
                       {t('暂无拨测监控，点击右上角「+ 新增拨测项」添加 HTTP / TCP / Ping 检测', 'No uptime monitors yet')}
                     </td>
                   </tr>
@@ -296,6 +359,9 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                     <tr key={m.id}>
                       <td className="font-medium">{m.name}</td>
                       <td className="mono uppercase">{m.monitor_type}</td>
+                      <td className="mono text-[11px] text-[var(--text-muted)]">
+                        {nodes.find((n) => n.id === (m.probe_node_id || 'local'))?.name || m.probe_node_id || 'local'}
+                      </td>
                       <td className="mono text-[var(--text-muted)]">{m.target}</td>
                       <td className="mono">
                         <StatusDot ok={m.last_status === 'up'} warn={m.last_status === 'down'} /> {m.last_status}
@@ -768,6 +834,17 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
               />
             </div>
             <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('探测来源节点', 'Probe Node')}</Label>
+              <HeroSelect
+                value={mProbeNode}
+                onChange={setMProbeNode}
+                options={[
+                  { value: 'local', label: t('主控本机 (local)', 'Master Local (local)') },
+                  ...nodes.filter((n) => n.id !== 'local').map((n) => ({ value: n.id, label: `${n.name} (${n.id})` })),
+                ]}
+              />
+            </div>
+            <div>
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('目标地址', 'Target')}</Label>
               <Input
                 className="mono w-full h-8"
@@ -836,6 +913,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                   body: JSON.stringify({
                     name: mName.trim(),
                     monitor_type: mType,
+                    probe_node_id: mProbeNode || 'local',
                     target: mTarget.trim(),
                     interval_sec: Number(mInterval) || 60,
                     method: mMethod,
@@ -939,12 +1017,59 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                 { value: 'bark', label: 'Bark (iOS)' },
                 { value: 'email', label: 'Email (SMTP)' },
                 { value: 'webhook', label: 'Webhook (HTTP POST)' },
+                { value: 'wecom', label: t('企业微信群机器人', 'WeCom Group Bot') },
+                { value: 'dingtalk', label: t('钉钉群机器人', 'DingTalk Group Bot') },
+                { value: 'feishu', label: t('飞书 / Lark 群机器人', 'Feishu / Lark Bot') },
+                { value: 'serverchan', label: t('Server酱 (微信)', 'ServerChan (WeChat)') },
+                { value: 'pushplus', label: t('PushPlus 推送加 (微信)', 'PushPlus (WeChat)') },
+                { value: 'ntfy', label: 'ntfy' },
               ]}
             />
+            {CHANNEL_FIELDS[chType]?.map((f) => (
+              <Input
+                key={f.key}
+                type={f.secret ? 'password' : 'text'}
+                className="mono w-full h-8"
+                placeholder={t(f.zh, f.en)}
+                value={chCfg[f.key] || ''}
+                onChange={(e) => setChCfg({ ...chCfg, [f.key]: e.target.value })}
+              />
+            ))}
+            {CHANNEL_HINTS[chType] && (
+              <div className="text-[11px] leading-relaxed text-[var(--text-muted)]">{t(CHANNEL_HINTS[chType]!.zh, CHANNEL_HINTS[chType]!.en)}</div>
+            )}
             {chType === 'telegram' && (
               <>
                 <Input className="mono w-full h-8" placeholder="Bot Token (123456:ABC...)" value={chCfg.bot_token || ''} onChange={(e) => setChCfg({ ...chCfg, bot_token: e.target.value })} />
                 <Input className="mono w-full h-8" placeholder="Chat ID (-100...)" value={chCfg.chat_id || ''} onChange={(e) => setChCfg({ ...chCfg, chat_id: e.target.value })} />
+                <div className="rounded-lg border border-[var(--border)] p-2.5 space-y-2">
+                  <HeroCheckbox
+                    checked={chCfg.bot_control === '1'}
+                    onChange={(v) => setChCfg({ ...chCfg, bot_control: v ? '1' : '' })}
+                    label={t('启用 Bot 双向交互（/status /nodes /traffic /containers /alerts）', 'Enable two-way bot commands (/status /nodes /traffic /containers /alerts)')}
+                  />
+                  {chCfg.bot_control === '1' && (
+                    <>
+                      <HeroCheckbox
+                        checked={chCfg.allow_write === '1'}
+                        onChange={(v) => setChCfg({ ...chCfg, allow_write: v ? '1' : '' })}
+                        label={t('允许写操作（重启/启停容器与服务，需二次确认并记录审计）', 'Allow write actions (restart/start/stop, confirmed & audited)')}
+                      />
+                      <Input
+                        className="mono w-full h-8"
+                        placeholder={t('允许操作的 Telegram user_id（可选，逗号分隔；群聊强烈建议填写）', 'Allowed Telegram user_ids (optional, comma separated; recommended for groups)')}
+                        value={chCfg.allowed_user_ids || ''}
+                        onChange={(e) => setChCfg({ ...chCfg, allowed_user_ids: e.target.value })}
+                      />
+                      <div className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                        {t(
+                          '仅响应上方 Chat ID 所在会话；向 Bot 发送 /id 可查看 chat_id 与 user_id。命令可用 @序号 或 @节点名 指定节点。同一 Bot Token 不能同时被其他程序 getUpdates 或设置 Webhook。',
+                          'Only the chat above is served; send /id to the bot to see chat_id / user_id. Use @index or @name to target a node. The token must not be used by another getUpdates consumer or webhook.',
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
               </>
             )}
             {chType === 'bark' && (

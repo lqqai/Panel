@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <rect width="1200" height="680" rx="16" fill="#09090b" stroke="#27272a" stroke-width="2"/>
+  <!-- Topbar -->
+  <rect x="1" y="1" width="1198" height="48" rx="15" fill="#111113"/>
+  <line x1="0" y1="49" x2="1200" y2="49" stroke="#27272a"/>
+  <rect x="20" y="14" width="22" height="22" rx="6" fill="#fafafa"/>
+  <text x="52" y="30" font-size="14" font-weight="700" fill="#fafafa" letter-spacing="1.5">PANEL</text>
+  <rect x="218" y="12" width="160" height="26" rx="8" fill="#09090b" stroke="#27272a"/>
+  <circle cx="234" cy="25" r="4" fill="#22c55e"/>
+  <text x="246" y="29" font-size="12" fill="#fafafa" font-family="ui-monospace, monospace">local-master ▾</text>
+  <rect x="392" y="12" width="240" height="26" rx="8" fill="#18181b" stroke="#27272a"/>
+  <text x="408" y="29" font-size="11" fill="#a1a1aa">Search commands...  Ctrl+K</text>
+  <rect x="1032" y="12" width="66" height="26" rx="8" fill="#09090b" stroke="#27272a"/>
+  <text x="1046" y="29" font-size="11" fill="#fafafa" font-family="ui-monospace, monospace">Tasks</text>
+  <rect x="1108" y="12" width="72" height="26" rx="8" fill="#fafafa"/>
+  <text x="1126" y="29" font-size="11" fill="#09090b" font-family="ui-monospace, monospace">admin</text>
+  <!-- Sidebar -->
+  <line x1="200" y1="49" x2="200" y2="680" stroke="#27272a"/>
+  <g font-size="12" fill="#a1a1aa">
+    <text x="20" y="78" font-size="10" fill="#71717a" font-weight="600">OVERVIEW</text>
+    <rect x="12" y="88" width="176" height="30" rx="8" fill="#fafafa"/>
+    <text x="36" y="108" fill="#09090b" font-weight="600">Dashboard</text>
+    <text x="36" y="140">Nodes (4 online)</text>
+    <text x="20" y="176" font-size="10" fill="#71717a" font-weight="600">CORE SERVICES</text>
+    <text x="36" y="202">Containers &amp; Compose</text>
+    <text x="36" y="232">Websites &amp; ACME</text>
+    <text x="36" y="262">Databases</text>
+    <text x="36" y="292">Runtimes</text>
+    <text x="36" y="322">Tools &amp; Tunnels</text>
+    <text x="20" y="358" font-size="10" fill="#71717a" font-weight="600">HOST OPS</text>
+    <text x="36" y="384">Files (Dual-pane)</text>
+    <text x="36" y="414">Network &amp; WireGuard</text>
+    <text x="36" y="444">Processes &amp; Services</text>
+    <text x="36" y="474">SSH Terminal</text>
+    <text x="36" y="504">Disks &amp; S.M.A.R.T.</text>
+    <text x="20" y="540" font-size="10" fill="#71717a" font-weight="600">SECURITY</text>
+    <text x="36" y="566">Backups (S3/SFTP)</text>
+    <text x="36" y="596">Monitors &amp; Alerts</text>
+    <text x="36" y="626">Crons &amp; Audits</text>
+    <text x="36" y="656">Settings</text>
+  </g>
+  <!-- KPI Cards -->
+  <g>
+    <rect x="224" y="72" width="226" height="96" rx="12" fill="#111113" stroke="#27272a"/>
+    <text x="242" y="96" font-size="11" fill="#a1a1aa">CPU Usage</text>
+    <text x="242" y="132" font-size="28" font-weight="700" fill="#fafafa" font-family="ui-monospace, monospace">14.2%</text>
+    <rect x="242" y="146" width="190" height="5" rx="3" fill="#27272a"/>
+    <rect x="242" y="146" width="32" height="5" rx="3" fill="#fafafa"/>
+
+    <rect x="466" y="72" width="226" height="96" rx="12" fill="#111113" stroke="#27272a"/>
+    <text x="484" y="96" font-size="11" fill="#a1a1aa">Memory</text>
+    <text x="484" y="132" font-size="28" font-weight="700" fill="#fafafa" font-family="ui-monospace, monospace">38.6%</text>
+    <rect x="484" y="146" width="190" height="5" rx="3" fill="#27272a"/>
+    <rect x="484" y="146" width="76" height="5" rx="3" fill="#fafafa"/>
+
+    <rect x="708" y="72" width="226" height="96" rx="12" fill="#111113" stroke="#27272a"/>
+    <text x="726" y="96" font-size="11" fill="#a1a1aa">Disk (/)</text>
+    <text x="726" y="132" font-size="28" font-weight="700" fill="#fafafa" font-family="ui-monospace, monospace">24.8%</text>
+    <rect x="726" y="146" width="190" height="5" rx="3" fill="#27272a"/>
+    <rect x="726" y="146" width="48" height="5" rx="3" fill="#fafafa"/>
+
+    <rect x="950" y="72" width="226" height="96" rx="12" fill="#111113" stroke="#27272a"/>
+    <text x="968" y="96" font-size="11" fill="#a1a1aa">Cluster Load (4 nodes)</text>
+    <text x="968" y="132" font-size="28" font-weight="700" fill="#fafafa" font-family="ui-monospace, monospace">0.42</text>
+    <text x="968" y="152" font-size="11" fill="#a1a1aa" font-family="ui-monospace, monospace">RX 18.4 MB/s · TX 9.2 MB/s</text>
+  </g>
+  <!-- Chart Card -->
+  <rect x="224" y="186" width="952" height="226" rx="12" fill="#111113" stroke="#27272a"/>
+  <text x="244" y="214" font-size="13" font-weight="600" fill="#fafafa">Realtime Resource Telemetry (2s)</text>
+  <g stroke="#27272a" stroke-width="1">
+    <line x1="244" y1="245" x2="1156" y2="245"/>
+    <line x1="244" y1="295" x2="1156" y2="295"/>
+    <line x1="244" y1="345" x2="1156" y2="345"/>
+    <line x1="244" y1="388" x2="1156" y2="388"/>
+  </g>
+  <polyline fill="none" stroke="#fafafa" stroke-width="2.2" points="244,358 294,344 344,352 394,322 444,335 494,306 544,318 594,292 644,308 694,276 744,298 794,288 844,268 894,284 944,272 994,290 1044,262 1094,278 1156,266"/>
+  <polyline fill="none" stroke="#71717a" stroke-width="1.6" stroke-dasharray="5,4" points="244,315 294,318 344,312 394,309 444,316 494,311 544,305 594,308 644,302 694,306 744,298 794,304 844,301 894,296 944,303 994,299 1044,295 1094,298 1156,294"/>
+  <!-- Bottom Table -->
+  <rect x="224" y="430" width="952" height="224" rx="12" fill="#111113" stroke="#27272a"/>
+  <text x="244" y="458" font-size="13" font-weight="600" fill="#fafafa">Managed Nodes · WireGuard Mesh (10.66.0.0/24)</text>
+  <line x1="224" y1="472" x2="1176" y2="472" stroke="#27272a"/>
+  <g font-size="11" fill="#71717a" font-family="ui-monospace, monospace">
+    <text x="244" y="494">NODE</text>
+    <text x="450" y="494">PUBLIC IP</text>
+    <text x="640" y="494">MODE</text>
+    <text x="810" y="494">CPU / MEM</text>
+    <text x="990" y="494">STATUS</text>
+  </g>
+  <g font-size="12" fill="#fafafa" font-family="ui-monospace, monospace">
+    <text x="244" y="528">local-master</text>
+    <text x="450" y="528" fill="#a1a1aa">198.51.100.10</text>
+    <text x="640" y="528" fill="#a1a1aa">MASTER</text>
+    <text x="810" y="528">14% / 38%</text>
+    <circle cx="996" cy="524" r="4" fill="#fafafa"/><text x="1008" y="528">online</text>
+
+    <line x1="244" y1="544" x2="1156" y2="544" stroke="#18181b"/>
+    <text x="244" y="570">hk-edge-01</text>
+    <text x="450" y="570" fill="#a1a1aa">203.0.113.20</text>
+    <text x="640" y="570" fill="#a1a1aa">AGENT + WEBUI</text>
+    <text x="810" y="570">22% / 44%</text>
+    <circle cx="996" cy="566" r="4" fill="#fafafa"/><text x="1008" y="570">online (18ms)</text>
+
+    <line x1="244" y1="586" x2="1156" y2="586" stroke="#18181b"/>
+    <text x="244" y="612">eu-lite-02</text>
+    <text x="450" y="612" fill="#a1a1aa">192.0.2.45</text>
+    <text x="640" y="612" fill="#a1a1aa">AGENT LITE</text>
+    <text x="810" y="612">8% / 19%</text>
+    <circle cx="996" cy="608" r="4" fill="#fafafa"/><text x="1008" y="612">online (142ms)</text>
+  </g>
+</svg>

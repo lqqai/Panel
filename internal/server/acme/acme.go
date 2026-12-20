@@ -36,6 +36,7 @@ import (
 
 type IssueRequest struct {
 	ID            string   `json:"id,omitempty"`
+	NodeID        string   `json:"node_id,omitempty"`
 	Domains       []string `json:"domains"`
 	ChallengeType string   `json:"challenge_type"` // http-01 | dns-01
 	DNSAccountID  string   `json:"dns_account_id"`
@@ -57,10 +58,11 @@ type CertResult struct {
 }
 
 type Service struct {
-	st       *store.Store
-	renewMu  sync.Mutex
-	stopCh   chan struct{}
-	stopOnce sync.Once
+	st               *store.Store
+	WriteRemoteHTTP01 func(nodeID, token, content string) (cleanup func(), err error)
+	renewMu          sync.Mutex
+	stopCh           chan struct{}
+	stopOnce         sync.Once
 }
 
 func NewService(st *store.Store) *Service {
@@ -223,12 +225,24 @@ func (s *Service) Issue(req IssueRequest, logf func(string)) (CertResult, error)
 			if err != nil {
 				return CertResult{}, err
 			}
-			chalPath := filepath.Join(s.WebrootDir(), ".well-known", "acme-challenge", filepath.Base(chosen.Token))
-			if err := os.WriteFile(chalPath, []byte(respText), 0o644); err != nil {
-				return CertResult{}, err
+			issueNode := strings.TrimSpace(req.NodeID)
+			if issueNode != "" && issueNode != "local" && s.WriteRemoteHTTP01 != nil {
+				cleanupFn, rerr := s.WriteRemoteHTTP01(issueNode, chosen.Token, respText)
+				if rerr != nil {
+					return CertResult{}, fmt.Errorf("remote HTTP-01 challenge on %s: %w", issueNode, rerr)
+				}
+				if cleanupFn != nil {
+					cleanups = append(cleanups, cleanupFn)
+				}
+				logf(fmt.Sprintf("[acme] wrote remote HTTP-01 token for %s on node %s\n", dom, issueNode))
+			} else {
+				chalPath := filepath.Join(s.WebrootDir(), ".well-known", "acme-challenge", filepath.Base(chosen.Token))
+				if err := os.WriteFile(chalPath, []byte(respText), 0o644); err != nil {
+					return CertResult{}, err
+				}
+				cleanups = append(cleanups, func() { _ = os.Remove(chalPath) })
+				logf(fmt.Sprintf("[acme] wrote HTTP-01 token for %s\n", dom))
 			}
-			cleanups = append(cleanups, func() { _ = os.Remove(chalPath) })
-			logf(fmt.Sprintf("[acme] wrote HTTP-01 token for %s\n", dom))
 		} else {
 			recVal, err := client.DNS01ChallengeRecord(chosen.Token)
 			if err != nil {
@@ -319,11 +333,15 @@ func (s *Service) Issue(req IssueRequest, logf func(string)) (CertResult, error)
 	if req.DNSAccountID != "" {
 		dnsRef = req.DNSAccountID
 	}
+	issueNode := strings.TrimSpace(req.NodeID)
+	if issueNode == "" {
+		issueNode = "local"
+	}
 	now := time.Now().Unix()
-	_, err = s.st.DB.Exec(`INSERT INTO certificates(id, primary_domain, domains_json, source, challenge_type, dns_account_id, cert_pem, key_pem_enc, issuer, not_before, not_after, auto_renew, renew_status, renew_error, created_at, updated_at)
-		VALUES (?, ?, ?, 'acme', ?, ?, ?, ?, ?, ?, ?, ?, 'ok', '', ?, ?)
-		ON CONFLICT(id) DO UPDATE SET domains_json=excluded.domains_json, cert_pem=excluded.cert_pem, key_pem_enc=excluded.key_pem_enc, issuer=excluded.issuer, not_before=excluded.not_before, not_after=excluded.not_after, renew_status='ok', renew_error='', updated_at=excluded.updated_at`,
-		certID, req.Domains[0], string(domJSON), chalType, dnsRef, certPEM, keyEnc, issuer, notBefore, notAfter, arInt, now, now)
+	_, err = s.st.DB.Exec(`INSERT INTO certificates(id, primary_domain, domains_json, source, challenge_type, issue_node_id, dns_account_id, cert_pem, key_pem_enc, issuer, not_before, not_after, auto_renew, renew_status, renew_error, created_at, updated_at)
+		VALUES (?, ?, ?, 'acme', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', '', ?, ?)
+		ON CONFLICT(id) DO UPDATE SET domains_json=excluded.domains_json, issue_node_id=excluded.issue_node_id, cert_pem=excluded.cert_pem, key_pem_enc=excluded.key_pem_enc, issuer=excluded.issuer, not_before=excluded.not_before, not_after=excluded.not_after, renew_status='ok', renew_error='', updated_at=excluded.updated_at`,
+		certID, req.Domains[0], string(domJSON), chalType, issueNode, dnsRef, certPEM, keyEnc, issuer, notBefore, notAfter, arInt, now, now)
 	if err != nil {
 		return CertResult{}, err
 	}
@@ -343,10 +361,10 @@ func (s *Service) Issue(req IssueRequest, logf func(string)) (CertResult, error)
 func (s *Service) RenewByID(certID string, logf func(string)) error {
 	s.renewMu.Lock()
 	defer s.renewMu.Unlock()
-	var domJSON, chal, dnsID string
+	var domJSON, chal, issueNode, dnsID string
 	var ar int
-	err := s.st.DB.QueryRow(`SELECT domains_json, challenge_type, COALESCE(dns_account_id,''), auto_renew FROM certificates WHERE id=?`, certID).
-		Scan(&domJSON, &chal, &dnsID, &ar)
+	err := s.st.DB.QueryRow(`SELECT domains_json, challenge_type, COALESCE(NULLIF(issue_node_id,''),'local'), COALESCE(dns_account_id,''), auto_renew FROM certificates WHERE id=?`, certID).
+		Scan(&domJSON, &chal, &issueNode, &dnsID, &ar)
 	if err != nil {
 		return err
 	}
@@ -356,6 +374,7 @@ func (s *Service) RenewByID(certID string, logf func(string)) error {
 	_ = json.Unmarshal([]byte(domJSON), &domains)
 	_, err = s.Issue(IssueRequest{
 		ID:            certID,
+		NodeID:        issueNode,
 		Domains:       domains,
 		ChallengeType: chal,
 		DNSAccountID:  dnsID,
@@ -588,6 +607,39 @@ func createDNSRecord(st *store.Store, prov string, creds map[string]string, doma
 		return func() {
 			_, _ = aliDNSRequest(client, ak, sk, map[string]string{"Action": "DeleteDomainRecord", "RecordId": recID})
 		}, nil
+
+	case "tencentcloud":
+		apex := apexDomain(domain)
+		rec, err := tcCreateRecord(client, creds, apex, DNSRecord{Type: "TXT", Name: fqdn, Value: txt, TTL: 600})
+		if err != nil {
+			return nil, err
+		}
+		return func() { _ = tcDeleteRecord(client, creds, apex, rec.ID) }, nil
+
+	case "huaweicloud":
+		apex := apexDomain(domain)
+		rec, err := hwCreateRecord(client, creds, apex, DNSRecord{Type: "TXT", Name: fqdn, Value: txt, TTL: 300})
+		if err != nil {
+			return nil, err
+		}
+		return func() { _ = hwDeleteRecord(client, creds, apex, rec.ID) }, nil
+
+	case "porkbun":
+		apex := apexDomain(domain)
+		rec, err := pbCreateRecord(client, creds, apex, DNSRecord{Type: "TXT", Name: fqdn, Value: txt, TTL: 600})
+		if err != nil {
+			return nil, err
+		}
+		return func() { _ = pbDeleteRecord(client, creds, apex, rec.ID) }, nil
+
+	case "route53":
+		apex := apexDomain(domain)
+		rec := DNSRecord{Type: "TXT", Name: fqdn, Value: txt, TTL: 60}
+		created, err := r53CreateRecord(client, creds, apex, rec)
+		if err != nil {
+			return nil, err
+		}
+		return func() { _ = r53DeleteRecord(client, creds, apex, created.ID) }, nil
 
 	default:
 		return nil, fmt.Errorf("unsupported dns provider: %s", prov)

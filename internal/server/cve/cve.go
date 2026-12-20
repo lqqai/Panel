@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"panel/internal/agentcore/hostsys"
 	"panel/internal/server/proxyhttp"
 	"panel/internal/server/tasks"
 	"panel/internal/store"
@@ -810,25 +811,47 @@ func (s *Service) FixPackagesStreamContext(ctx context.Context, pkgs []string, l
 		logf(fmt.Sprintf("[win-mock] upgraded %d packages: %s\n", len(clean), strings.Join(clean, ", ")))
 		return nil
 	}
-	logf(fmt.Sprintf("[cve] updating apt package index (%d unique packages to upgrade)...\n", len(clean)))
-	if err := tasks.RunCmdStreamContext(ctx, "env", []string{
-		"DEBIAN_FRONTEND=noninteractive",
-		"apt-get", "-o", "DPkg::Lock::Timeout=120", "update",
-	}, logf); err != nil {
-		return err
-	}
-	args := []string{
-		"DEBIAN_FRONTEND=noninteractive",
-		"apt-get",
-		"-o", "DPkg::Lock::Timeout=120",
-		"-o", "Dpkg::Options::=--force-confdef",
-		"-o", "Dpkg::Options::=--force-confold",
-		"install", "-y", "--only-upgrade", "--",
-	}
-	args = append(args, clean...)
-	logf(fmt.Sprintf("[cve] upgrading packages: %s\n", strings.Join(clean, " ")))
-	if err := tasks.RunCmdStreamContext(ctx, "env", args, logf); err != nil {
-		return err
+	mgr := hostsys.DetectPkgManager()
+	switch mgr {
+	case "dnf", "yum":
+		args := []string{"upgrade", "-y", "--"}
+		args = append(args, clean...)
+		logf(fmt.Sprintf("[cve] upgrading %d packages via %s: %s\n", len(clean), mgr, strings.Join(clean, " ")))
+		if err := tasks.RunCmdStreamContext(ctx, mgr, args, logf); err != nil {
+			return err
+		}
+	case "apk":
+		logf("[cve] updating apk package index...\n")
+		if err := tasks.RunCmdStreamContext(ctx, "apk", []string{"update"}, logf); err != nil {
+			return err
+		}
+		args := []string{"upgrade", "--"}
+		args = append(args, clean...)
+		logf(fmt.Sprintf("[cve] upgrading %d packages via apk: %s\n", len(clean), strings.Join(clean, " ")))
+		if err := tasks.RunCmdStreamContext(ctx, "apk", args, logf); err != nil {
+			return err
+		}
+	default:
+		logf(fmt.Sprintf("[cve] updating apt package index (%d unique packages to upgrade)...\n", len(clean)))
+		if err := tasks.RunCmdStreamContext(ctx, "env", []string{
+			"DEBIAN_FRONTEND=noninteractive",
+			"apt-get", "-o", "DPkg::Lock::Timeout=120", "update",
+		}, logf); err != nil {
+			return err
+		}
+		args := []string{
+			"DEBIAN_FRONTEND=noninteractive",
+			"apt-get",
+			"-o", "DPkg::Lock::Timeout=120",
+			"-o", "Dpkg::Options::=--force-confdef",
+			"-o", "Dpkg::Options::=--force-confold",
+			"install", "-y", "--only-upgrade", "--",
+		}
+		args = append(args, clean...)
+		logf(fmt.Sprintf("[cve] upgrading packages: %s\n", strings.Join(clean, " ")))
+		if err := tasks.RunCmdStreamContext(ctx, "env", args, logf); err != nil {
+			return err
+		}
 	}
 	logf("[cve] upgrade complete; re-scanning CVEs via OSV.dev...\n")
 	if rep, err := s.ScanNow(); err == nil {
@@ -853,38 +876,55 @@ func (s *Service) FixSecurityUpdatesStreamContext(ctx context.Context, logf func
 		logf("[win-mock] upgraded 0 security packages\n")
 		return nil
 	}
-	logf("[cve] updating apt package index for security repositories...\n")
-	if err := tasks.RunCmdStreamContext(ctx, "env", []string{
-		"DEBIAN_FRONTEND=noninteractive",
-		"apt-get", "-o", "DPkg::Lock::Timeout=120", "update",
-	}, logf); err != nil {
-		return err
-	}
-	secUpdates, _ := s.ListSecurityUpdates()
-	if len(secUpdates) == 0 {
-		logf("[cve] all security packages are already up to date.\n")
-		return nil
-	}
-	pkgs := make([]string, 0, len(secUpdates))
-	for _, u := range secUpdates {
-		pkgs = append(pkgs, u.Package)
-	}
-	clean, err := SanitizePackages(pkgs)
-	if err != nil {
-		return err
-	}
-	logf(fmt.Sprintf("[cve] upgrading %d security packages: %s\n", len(clean), strings.Join(clean, " ")))
-	args := []string{
-		"DEBIAN_FRONTEND=noninteractive",
-		"apt-get",
-		"-o", "DPkg::Lock::Timeout=120",
-		"-o", "Dpkg::Options::=--force-confdef",
-		"-o", "Dpkg::Options::=--force-confold",
-		"install", "-y", "--only-upgrade", "--",
-	}
-	args = append(args, clean...)
-	if err := tasks.RunCmdStreamContext(ctx, "env", args, logf); err != nil {
-		return err
+	mgr := hostsys.DetectPkgManager()
+	switch mgr {
+	case "dnf", "yum":
+		logf(fmt.Sprintf("[cve] upgrading security packages via %s...\n", mgr))
+		if err := tasks.RunCmdStreamContext(ctx, mgr, []string{"upgrade", "--security", "-y"}, logf); err != nil {
+			return err
+		}
+	case "apk":
+		logf("[cve] updating and upgrading packages via apk...\n")
+		if err := tasks.RunCmdStreamContext(ctx, "apk", []string{"update"}, logf); err != nil {
+			return err
+		}
+		if err := tasks.RunCmdStreamContext(ctx, "apk", []string{"upgrade"}, logf); err != nil {
+			return err
+		}
+	default:
+		logf("[cve] updating apt package index for security repositories...\n")
+		if err := tasks.RunCmdStreamContext(ctx, "env", []string{
+			"DEBIAN_FRONTEND=noninteractive",
+			"apt-get", "-o", "DPkg::Lock::Timeout=120", "update",
+		}, logf); err != nil {
+			return err
+		}
+		secUpdates, _ := s.ListSecurityUpdates()
+		if len(secUpdates) == 0 {
+			logf("[cve] all security packages are already up to date.\n")
+			return nil
+		}
+		pkgs := make([]string, 0, len(secUpdates))
+		for _, u := range secUpdates {
+			pkgs = append(pkgs, u.Package)
+		}
+		clean, err := SanitizePackages(pkgs)
+		if err != nil {
+			return err
+		}
+		logf(fmt.Sprintf("[cve] upgrading %d security packages: %s\n", len(clean), strings.Join(clean, " ")))
+		args := []string{
+			"DEBIAN_FRONTEND=noninteractive",
+			"apt-get",
+			"-o", "DPkg::Lock::Timeout=120",
+			"-o", "Dpkg::Options::=--force-confdef",
+			"-o", "Dpkg::Options::=--force-confold",
+			"install", "-y", "--only-upgrade", "--",
+		}
+		args = append(args, clean...)
+		if err := tasks.RunCmdStreamContext(ctx, "env", args, logf); err != nil {
+			return err
+		}
 	}
 	logf("[cve] security upgrade complete; re-scanning CVEs via OSV.dev...\n")
 	if rep, err := s.ScanNow(); err == nil {

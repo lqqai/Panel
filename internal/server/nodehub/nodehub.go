@@ -205,6 +205,14 @@ func (ac *agentConn) writeControlPing() error {
 	return ac.ws.WriteControl(websocket.PingMessage, []byte("p"), time.Now().Add(10*time.Second))
 }
 
+type AgentEvent struct {
+	Event    string `json:"event"`
+	Category string `json:"category"`
+	Level    string `json:"level"`
+	Title    string `json:"title"`
+	Message  string `json:"message"`
+}
+
 type Hub struct {
 	st        *store.Store
 	mu        sync.RWMutex
@@ -212,12 +220,30 @@ type Hub struct {
 	stats     map[string]NodeMetricSnapshot
 	up        websocket.Upgrader
 	onConnect func(nodeID string)
+	onEvent   func(nodeID string, ev AgentEvent)
 }
 
 func (h *Hub) SetOnAgentConnected(fn func(nodeID string)) {
 	h.mu.Lock()
 	h.onConnect = fn
 	h.mu.Unlock()
+}
+
+func (h *Hub) SetOnAgentEvent(fn func(nodeID string, ev AgentEvent)) {
+	h.mu.Lock()
+	h.onEvent = fn
+	h.mu.Unlock()
+}
+
+// OnlineNodeIDs returns the IDs of all currently connected remote agents.
+func (h *Hub) OnlineNodeIDs() []string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	out := make([]string, 0, len(h.conns))
+	for id := range h.conns {
+		out = append(out, id)
+	}
+	return out
 }
 
 // NodeWebPort returns the standalone Web UI port advertised by a connected agent (0 if unavailable).
@@ -700,6 +726,19 @@ func (h *Hub) HandleAgentWS(w http.ResponseWriter, r *http.Request) {
 			_, _ = h.st.DB.Exec(`UPDATE nodes SET agent_secret_hash=?, enroll_token_hash='', updated_at=? WHERE id=?`,
 				vault.SHA256Hex(pendingRotatedSecret), time.Now().Unix(), dbNodeID)
 			pendingRotatedSecret = ""
+			continue
+		}
+		if resp.ReqID == "agent_event" {
+			var ev AgentEvent
+			if len(resp.Body) > 0 && json.Unmarshal(resp.Body, &ev) == nil && ev.Title != "" {
+				h.mu.RLock()
+				onEv := h.onEvent
+				h.mu.RUnlock()
+				if onEv != nil {
+					nid := dbNodeID
+					go onEv(nid, ev)
+				}
+			}
 			continue
 		}
 		if resp.ReqID == "heartbeat" {

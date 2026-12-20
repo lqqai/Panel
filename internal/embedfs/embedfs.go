@@ -1,3 +1,5 @@
+//go:build !agent_lite
+
 package embedfs
 
 import (
@@ -7,6 +9,9 @@ import (
 	"path"
 	"strings"
 )
+
+// LiteBuild reports whether this binary was compiled without embedded frontend assets.
+const LiteBuild = false
 
 //go:embed all:dist
 var distFS embed.FS

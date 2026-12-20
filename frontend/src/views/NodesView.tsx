@@ -93,10 +93,12 @@ export function NodesView({
   const [addModal, setAddModal] = useState(false)
   const [nName, setNName] = useState('')
   const [nIP, setNIP] = useState('')
+  const [nEnableWebUI, setNEnableWebUI] = useState(true)
   const [installCmd, setInstallCmd] = useState('')
   const [delNode, setDelNode] = useState<NodeOverview | null>(null)
 
   const [sshModal, setSshModal] = useState(false)
+  const [sshEnableWebUI, setSshEnableWebUI] = useState(true)
   const [sshHost, setSshHost] = useState('')
   const [sshPort, setSshPort] = useState('22')
   const [sshUser, setSshUser] = useState('root')
@@ -807,6 +809,18 @@ export function NodesView({
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('公网 IP', 'Public IP')}</Label>
               <Input className="w-full h-8 mono" placeholder="203.0.113.20" value={nIP} onChange={(e) => setNIP(e.target.value)} />
             </div>
+            <HeroCheckbox
+              checked={nEnableWebUI}
+              onChange={setNEnableWebUI}
+              label={
+                <span className="text-[12px]">
+                  {t('同时开启节点独立 WebUI (:18888)', 'Enable standalone Web UI (:18888)')}{' '}
+                  <span className="text-[11px] text-[var(--text-subtle)]">
+                    {t('关闭即纯受控轻量模式，不监听 18888', 'Off = lightweight agent-only mode')}
+                  </span>
+                </span>
+              }
+            />
             <Button
               size="sm"
               variant="primary"
@@ -815,7 +829,7 @@ export function NodesView({
                 const res = await api<{ install_cmd: string }>('/api/v1/nodes', {
                   method: 'POST',
                   nodeId: 'local',
-                  body: JSON.stringify({ name: nName, public_ip: nIP }),
+                  body: JSON.stringify({ name: nName, public_ip: nIP, enable_webui: nEnableWebUI }),
                 })
                 setInstallCmd(res.install_cmd)
                 load()
@@ -887,6 +901,18 @@ export function NodesView({
             {(sshAuthType === 'password' || sshAuthType === 'both') && (
               <Input type="password" className="mono w-full h-8" placeholder={t('SSH 密码', 'SSH Password')} value={sshPass} onChange={(e) => setSshPass(e.target.value)} />
             )}
+            <HeroCheckbox
+              checked={sshEnableWebUI}
+              onChange={setSshEnableWebUI}
+              label={
+                <span className="text-[12px]">
+                  {t('同时开启节点独立 WebUI (:18888)', 'Enable standalone Web UI (:18888)')}{' '}
+                  <span className="text-[11px] text-[var(--text-subtle)]">
+                    {t('关闭即纯受控轻量模式', 'Off = agent-only mode')}
+                  </span>
+                </span>
+              }
+            />
             <Button
               size="sm"
               variant="primary"
@@ -903,6 +929,7 @@ export function NodesView({
                     password: sshPass,
                     ssh_key_id: sshKeyId,
                     private_key: sshKeyId ? '' : sshPrivKey,
+                    enable_webui: sshEnableWebUI,
                   }),
                 })
                 toast(t('已发起远程 SSH 部署任务', 'Remote SSH deploy started'))

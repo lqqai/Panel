@@ -25,10 +25,12 @@ type NodeMetric struct {
 }
 
 type ContainerState struct {
-	ID     string
-	Name   string
-	State  string
-	Status string
+	NodeID   string
+	NodeName string
+	ID       string
+	Name     string
+	State    string
+	Status   string
 }
 
 type Engine struct {
@@ -305,13 +307,25 @@ func (e *Engine) evaluate() {
 		}
 	}
 
-	// Container unexpected exits
+	// Container unexpected exits (local + online remote nodes)
 	if containerExitEnabled && cFn != nil {
 		if containers, cerr := cFn(); cerr == nil {
 			for _, c := range containers {
-				key := c.ID
-				if key == "" {
-					key = c.Name
+				nid := strings.TrimSpace(c.NodeID)
+				if nid == "" {
+					nid = "local"
+				}
+				nLabel := strings.TrimSpace(c.NodeName)
+				if nLabel == "" {
+					nLabel = nid
+				}
+				cid := c.ID
+				if cid == "" {
+					cid = c.Name
+				}
+				key := cid
+				if nid != "local" {
+					key = nid + ":" + cid
 				}
 				state := strings.ToLower(strings.TrimSpace(c.State))
 				ruleKey := "container_exit_" + key
@@ -329,10 +343,15 @@ func (e *Engine) evaluate() {
 							e.mu.Lock()
 							e.firing[ruleKey] = true
 							e.mu.Unlock()
-							e.notifySvc.Broadcast("alert",
-								fmt.Sprintf("[Panel Alert] 容器异常退出: %s", c.Name),
-								fmt.Sprintf("容器 %s (%s) 状态变为 %s (%s)", c.Name, c.ID, c.State, c.Status))
-							e.st.WriteAudit("system", "alert-engine", "security", "local", "alerts", "container_exit", c.Name, "127.0.0.1", "alert-engine", 200, 0, "")
+							title := fmt.Sprintf("[Panel Alert] 容器异常退出: %s", c.Name)
+							body := fmt.Sprintf("容器 %s (%s) 状态变为 %s (%s)", c.Name, c.ID, c.State, c.Status)
+							if nid != "local" {
+								title = fmt.Sprintf("[Panel Alert] 节点 %s 容器异常退出: %s", nLabel, c.Name)
+								body = fmt.Sprintf("节点 %s 上的容器 %s (%s) 状态变为 %s (%s)", nLabel, c.Name, c.ID, c.State, c.Status)
+							}
+							e.notifySvc.Broadcast("alert", title, body)
+							e.st.RecordAlertEvent(nid, "container", "critical", title, body)
+							e.st.WriteAudit("system", "alert-engine", "security", nid, "alerts", "container_exit", c.Name, "127.0.0.1", "alert-engine", 200, 0, "")
 						}
 					}
 				} else if state == "running" && wasFiring {
@@ -340,10 +359,15 @@ func (e *Engine) evaluate() {
 					e.firing[ruleKey] = false
 					delete(e.cooldown, ruleKey)
 					e.mu.Unlock()
+					title := fmt.Sprintf("[Panel 恢复] 容器恢复运行: %s", c.Name)
+					body := fmt.Sprintf("容器 %s (%s) 已重新运行", c.Name, c.ID)
+					if nid != "local" {
+						title = fmt.Sprintf("[Panel 恢复] 节点 %s 容器恢复运行: %s", nLabel, c.Name)
+						body = fmt.Sprintf("节点 %s 上的容器 %s (%s) 已重新运行", nLabel, c.Name, c.ID)
+					}
+					e.st.RecordAlertEvent(nid, "container", "recovery", title, body)
 					if notifyRec {
-						e.notifySvc.Broadcast("alert",
-							fmt.Sprintf("[Panel 恢复] 容器恢复运行: %s", c.Name),
-							fmt.Sprintf("容器 %s (%s) 已重新运行", c.Name, c.ID))
+						e.notifySvc.Broadcast("alert", title, body)
 					}
 				}
 			}

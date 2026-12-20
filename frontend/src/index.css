@@ -46,41 +46,41 @@ html[data-skin="white"] {
 
 html.dark,
 html[data-skin="black"] {
-  --bg: #000000;
-  --bg-elevated: #0a0a0c;
-  --surface: #0a0a0c;
-  --surface-2: #141418;
-  --surface-hover: #18181d;
-  --border: #232329;
-  --border-strong: #3a3a44;
-  --text: #fafafa;
-  --text-muted: #a1a1aa;
-  --text-subtle: #71717a;
-  --accent-bg: #fafafa;
-  --accent-fg: #09090b;
-  --danger-bg: #2a0a0a;
-  --danger-border: #7f1d1d;
-  --danger-text: #fca5a5;
+  --bg: #13151a;
+  --bg-elevated: #1a1d24;
+  --surface: #1a1d24;
+  --surface-2: #222630;
+  --surface-hover: #282d39;
+  --border: #2c313d;
+  --border-strong: #3b4252;
+  --text: #e2e6ee;
+  --text-muted: #9aa3b2;
+  --text-subtle: #6e7787;
+  --accent-bg: #dce2ec;
+  --accent-fg: #13151a;
+  --danger-bg: #2b181b;
+  --danger-border: #6e2b33;
+  --danger-text: #f5a3ad;
 
-  /* HeroUI v3 Dark Monochrome Overrides */
-  --background: #000000;
-  --foreground: #fafafa;
-  --surface: #0a0a0c;
-  --surface-foreground: #fafafa;
-  --surface-secondary: #141418;
-  --surface-secondary-foreground: #fafafa;
-  --surface-tertiary: #1c1c22;
-  --overlay: #0c0c0f;
-  --overlay-foreground: #fafafa;
-  --default: #18181c;
-  --default-foreground: #fafafa;
-  --accent: #fafafa;
-  --accent-foreground: #09090b;
-  --separator: #232329;
-  --focus: #fafafa;
-  --field-background: #0c0c0f;
-  --field-foreground: #fafafa;
-  --field-border: #27272e;
+  /* HeroUI v3 Dark Charcoal-Slate Overrides */
+  --background: #13151a;
+  --foreground: #e2e6ee;
+  --surface: #1a1d24;
+  --surface-foreground: #e2e6ee;
+  --surface-secondary: #222630;
+  --surface-secondary-foreground: #e2e6ee;
+  --surface-tertiary: #2a2f3b;
+  --overlay: #1e222b;
+  --overlay-foreground: #e2e6ee;
+  --default: #242934;
+  --default-foreground: #e2e6ee;
+  --accent: #dce2ec;
+  --accent-foreground: #13151a;
+  --separator: #2c313d;
+  --focus: #c8d1e0;
+  --field-background: #171a21;
+  --field-foreground: #e2e6ee;
+  --field-border: #303644;
   --field-border-width: 1px;
   color-scheme: dark;
 }
@@ -116,6 +116,10 @@ body,
   background-size: 20px 20px;
 }
 
+html.dark .bg-dot-grid {
+  background-image: radial-gradient(rgba(226, 230, 238, 0.08) 1px, transparent 1px);
+}
+
 .panel-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -124,7 +128,7 @@ body,
 }
 
 html.dark .panel-card {
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 6px 20px rgba(0, 0, 0, 0.28);
 }
 
 .panel-surface {
@@ -368,9 +372,9 @@ html.dark .panel-card {
 }
 
 .term-log-box {
-  background: #0b0b0e;
-  color: #e4e4e7;
-  border: 1px solid #27272a;
+  background: #161920;
+  color: #dce2ec;
+  border: 1px solid #2c313d;
   border-radius: 9px;
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 11px;

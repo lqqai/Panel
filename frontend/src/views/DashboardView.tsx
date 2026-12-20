@@ -72,9 +72,9 @@ function drawDualLineChart(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, w, h)
 
-  const fg = skin === 'black' ? '#fafafa' : '#09090b'
-  const muted = skin === 'black' ? '#71717a' : '#71717a'
-  const grid = skin === 'black' ? '#27272a' : '#e4e4e7'
+  const fg = skin === 'black' ? '#dce2ec' : '#09090b'
+  const muted = skin === 'black' ? '#8c96a8' : '#71717a'
+  const grid = skin === 'black' ? '#2c313d' : '#e4e4e7'
 
   const padL = 42
   const padR = 10

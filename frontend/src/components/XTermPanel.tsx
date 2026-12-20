@@ -43,9 +43,7 @@ export function XTermPanel({
       cursorBlink: true,
       fontSize: 13,
       fontFamily: 'ui-monospace, "Cascadia Code", Consolas, monospace',
-      theme: skinRef.current === 'black'
-        ? { background: '#09090b', foreground: '#f4f4f5', cursor: '#f4f4f5' }
-        : { background: '#111114', foreground: '#f4f4f5', cursor: '#fafafa' },
+      theme: { background: '#161920', foreground: '#dce2ec', cursor: '#dce2ec' },
     })
     termRef.current = term
     const fit = new FitAddon()
@@ -118,9 +116,7 @@ export function XTermPanel({
 
   useEffect(() => {
     if (!termRef.current) return
-    termRef.current.options.theme = skin === 'black'
-      ? { background: '#09090b', foreground: '#f4f4f5', cursor: '#f4f4f5' }
-      : { background: '#111114', foreground: '#f4f4f5', cursor: '#fafafa' }
+    termRef.current.options.theme = { background: '#161920', foreground: '#dce2ec', cursor: '#dce2ec' }
   }, [skin])
 
   return <div ref={containerRef} className={`w-full h-full min-h-[260px] ${className}`} />

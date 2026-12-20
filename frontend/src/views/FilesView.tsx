@@ -333,7 +333,7 @@ export function FilesView({
     const term = new Terminal({
       fontSize: 12,
       fontFamily: 'ui-monospace, Consolas, monospace',
-      theme: skinRef.current === 'black' ? { background: '#09090b', foreground: '#fafafa' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' },
+      theme: skinRef.current === 'black' ? { background: '#161920', foreground: '#dce2ec', cursor: '#dce2ec' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' },
     })
     termInstanceRef.current = term
     const fit = new FitAddon()
@@ -372,7 +372,7 @@ export function FilesView({
   useEffect(() => {
     if (!termInstanceRef.current) return
     termInstanceRef.current.options.theme =
-      skin === 'black' ? { background: '#09090b', foreground: '#fafafa' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' }
+      skin === 'black' ? { background: '#161920', foreground: '#dce2ec', cursor: '#dce2ec' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' }
   }, [skin])
 
   const uploadDroppedFiles = async (paneKey: 'left' | 'right', targetDir: string, items: DroppedFile[]) => {

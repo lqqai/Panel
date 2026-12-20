@@ -7,7 +7,7 @@ import { api, getCached, wsURL } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
-import { AppEnvFields, parseEnvSchema } from '../components/containers/AppEnvFields'
+import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
 import { DockerImagesTab, DockerNetworksTab, DockerVolumesTab } from '../components/containers/DockerResourcesTabs'
 import { AppStore } from './AppStore'
 import {
@@ -25,263 +25,28 @@ import {
   useConfirmDialog,
 } from '../components/UiPrimitives'
 
-interface ContainerItem {
-  id: string
-  name: string
-  image: string
-  state: string
-  status: string
-  ports: string
-}
-
-interface ImageItem {
-  id: string
-  tags: string[]
-  size: number
-  created: number
-}
-
-interface AppTemplate {
-  id: string
-  slug: string
-  name: string
-  category: string
-  version: string
-  compose_yaml: string
-  env_schema_json?: string
-  source_url?: string
-  is_builtin?: boolean
-}
-
-interface VolumeItem {
-  name: string
-  driver: string
-  mountpoint: string
-  created_at: string
-  used_by: string[]
-}
-
-interface NetworkItem {
-  id: string
-  name: string
-  driver: string
-  scope: string
-  subnet: string
-  gateway: string
-  internal: boolean
-  containers: string[]
-}
-
-interface ComposeStack {
-  id: string
-  name: string
-  work_dir: string
-  compose_yaml: string
-  env: string
-  status: string
-  updated_at: number
-}
-
-interface RegistryItem {
-  id: string
-  name: string
-  registry_url: string
-  username: string
-}
-
-interface ContainerStatItem {
-  id: string
-  name: string
-  cpu_perc: string
-  mem_usage: string
-  mem_perc: string
-}
-
-interface ContainerPortSpec {
-  host_ip: string
-  host_port: number
-  container_port: number
-  protocol: string
-}
-
-interface ContainerNetworkSpec {
-  network: string
-  mac_address: string
-  ipv4: string
-  ipv6: string
-}
-
-interface ContainerMountSpec {
-  type: string
-  source: string
-  target: string
-  read_only: boolean
-}
-
-interface ContainerExtraHostSpec {
-  hostname: string
-  ip: string
-}
-
-interface ContainerSpec {
-  name: string
-  image: string
-  force_pull?: boolean
-  auto_remove?: boolean
-  publish_all_ports?: boolean
-  ports?: ContainerPortSpec[]
-  networks?: ContainerNetworkSpec[]
-  mounts?: ContainerMountSpec[]
-  extra_hosts?: ContainerExtraHostSpec[]
-  entrypoint?: string[]
-  command?: string[]
-  working_dir?: string
-  user?: string
-  open_stdin?: boolean
-  tty?: boolean
-  privileged?: boolean
-  resources?: {
-    nano_cpus?: number
-    cpu_shares?: number
-    memory_bytes?: number
-    shm_size_bytes?: number
-  }
-  env?: string[]
-  labels?: Record<string, string>
-  restart_policy?: {
-    name: string
-    maximum_retry_count?: number
-  }
-  purge_mounts?: string[]
-}
-
-const BLOCKED_PURGE_ROOTS = new Set([
-  '/',
-  '/bin',
-  '/boot',
-  '/dev',
-  '/etc',
-  '/home',
-  '/lib',
-  '/lib64',
-  '/opt',
-  '/proc',
-  '/root',
-  '/run',
-  '/sbin',
-  '/sys',
-  '/tmp',
-  '/usr',
-  '/var',
-  '/var/lib',
-  '/var/run',
-  '/opt/panel',
-  '/var/lib/panel',
-  '/media',
-  '/mnt',
-  '/srv',
-  '/data',
-])
-
-function isPurgeableMount(m: ContainerMountSpec): boolean {
-  const src = (m.source || '').trim()
-  const tgt = (m.target || '').trim()
-  if (!src || !tgt || m.read_only) return false
-  if (src.startsWith('/var/run/docker.sock') || src.startsWith('/etc/localtime') || src.startsWith('/etc/timezone')) {
-    return false
-  }
-  if (src.startsWith('/')) {
-    const clean = src.length > 1 ? src.replace(/\/+$/, '') : src
-    return !BLOCKED_PURGE_ROOTS.has(clean)
-  }
-  return /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(src)
-}
-
-interface ContainerInspectResp {
-  id: string
-  name: string
-  running: boolean
-  auto_remove: boolean
-  spec: ContainerSpec
-}
-
-function splitShellArgs(input: string): string[] {
-  const s = input.trim()
-  if (!s) return []
-  const out: string[] = []
-  let cur = ''
-  let quote: '"' | "'" | '' = ''
-  let hasToken = false
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i]
-    if (quote) {
-      if (ch === '\\' && quote === '"' && i + 1 < s.length) {
-        cur += s[++i]
-      } else if (ch === quote) {
-        quote = ''
-      } else {
-        cur += ch
-      }
-      hasToken = true
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-      hasToken = true
-    } else if (/\s/.test(ch)) {
-      if (hasToken) {
-        out.push(cur)
-        cur = ''
-        hasToken = false
-      }
-    } else if (ch === '\\' && i + 1 < s.length) {
-      cur += s[++i]
-      hasToken = true
-    } else {
-      cur += ch
-      hasToken = true
-    }
-  }
-  if (hasToken) out.push(cur)
-  return out
-}
-
-function formatShellArgs(args?: string[]): string {
-  if (!Array.isArray(args) || args.length === 0) return ''
-  return args
-    .map((a) => (/[\s"'\\]/.test(a) ? `"${a.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : a))
-    .join(' ')
-}
-
-function labelsToLines(labels?: Record<string, string>): string {
-  if (!labels) return ''
-  return Object.keys(labels)
-    .sort()
-    .map((k) => `${k}=${labels[k] ?? ''}`)
-    .join('\n')
-}
-
-function linesToLabels(text: string): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const raw of text.split('\n')) {
-    const line = raw.trim()
-    if (!line) continue
-    const idx = line.indexOf('=')
-    if (idx <= 0) continue
-    const k = line.slice(0, idx).trim()
-    const v = line.slice(idx + 1)
-    if (k) out[k] = v
-  }
-  return out
-}
-
-function nextCloneName(base: string, existing: ContainerItem[]): string {
-  const names = new Set(existing.map((c) => c.name))
-  const clean = (base || 'container').replace(/^-+/, '')
-  const candidate = `${clean}-copy`
-  if (!names.has(candidate)) return candidate
-  let idx = 2
-  while (names.has(`${clean}-copy-${idx}`)) idx++
-  return `${clean}-copy-${idx}`
-}
+import {
+  AppTemplate,
+  ComposeStack,
+  ContainerExtraHostSpec,
+  ContainerInspectResp,
+  ContainerItem,
+  ContainerMountSpec,
+  ContainerNetworkSpec,
+  ContainerPortSpec,
+  ContainerSpec,
+  ContainerStatItem,
+  ImageItem,
+  NetworkItem,
+  RegistryItem,
+  VolumeItem,
+  formatShellArgs,
+  isPurgeableMount,
+  labelsToLines,
+  linesToLabels,
+  nextCloneName,
+  splitShellArgs,
+} from '../components/containers/containerHelpers'
 
 export function ContainersView({
   toast,
@@ -708,7 +473,7 @@ export function ContainersView({
       fontSize: 12,
       fontFamily: 'ui-monospace, Consolas, monospace',
       cursorBlink: true,
-      theme: skinRef.current === 'black' ? { background: '#09090b', foreground: '#fafafa' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' },
+      theme: skinRef.current === 'black' ? { background: '#161920', foreground: '#dce2ec', cursor: '#dce2ec' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' },
     })
     execTermInstanceRef.current = term
     const fit = new FitAddon()
@@ -746,7 +511,7 @@ export function ContainersView({
   useEffect(() => {
     if (!execTermInstanceRef.current) return
     execTermInstanceRef.current.options.theme =
-      skin === 'black' ? { background: '#09090b', foreground: '#fafafa' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' }
+      skin === 'black' ? { background: '#161920', foreground: '#dce2ec', cursor: '#dce2ec' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' }
   }, [skin])
 
   const runComposeAction = async (action: 'up' | 'pull' | 'down' | 'save', purgeData = false) => {
@@ -1543,135 +1308,65 @@ export function ContainersView({
         </Modal>
       )}
 
-      {/* Registry & Mirror Config Modal */}
-      {mirrorsOpen && (
-        <Modal title={t('仓库与镜像加速配置', 'Registries & Mirrors')} onClose={() => setMirrorsOpen(false)} widthClass="max-w-xl">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label className="block text-[11px] text-[var(--text-muted)]">{t('Docker daemon.json registry-mirrors (每行一个 URL)', 'Docker daemon.json registry-mirrors (one URL per line)')}</Label>
-              <TextArea spellCheck={false} className="mono w-full min-h-[120px] text-[12px] leading-relaxed resize-y" value={mirrorsText} onChange={(e) => setMirrorsText(e.target.value)} placeholder="https://docker.1ms.run" />
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={async () => {
-                    const mirrors = mirrorsText.split('\n').map((s) => s.trim()).filter(Boolean)
-                    await api('/api/v1/docker/registries', {
-                      method: 'POST',
-                      body: JSON.stringify({ mirrors }),
-                    })
-                    toast(t('Docker 镜像加速已写入 daemon.json', 'Docker daemon mirrors updated'))
-                  }}
-                >
-                  {t('仅保存镜像加速配置', 'Save Daemon Mirrors')}
-                </Button>
-              </div>
-            </div>
-            <div className="border-t border-[var(--border)] pt-3 space-y-2">
-              <div className="text-[12px] font-medium">
-                {editingRegId ? t('编辑私有仓库凭据', 'Edit Registry Credential') : t('新增私有仓库凭据 (ghcr.io / ACR / DockerHub)', 'Add Private Registry Credential')}
-              </div>
-              <Input className="mono h-8 w-full" placeholder="Registry URL (e.g. ghcr.io)" value={regUrl} onChange={(e) => setRegUrl(e.target.value)} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <Input className="mono h-8 w-full" placeholder={t('用户名', 'Username')} value={regUser} onChange={(e) => setRegUser(e.target.value)} />
-                <Input type="password" className="mono h-8 w-full" placeholder={editingRegId ? t('新密码 (留空保留原密码)', 'New password (blank to keep)') : t('密码 / Token', 'Password / Token')} value={regPass} onChange={(e) => setRegPass(e.target.value)} />
-              </div>
-              {registries.length > 0 && (
-                <div className="space-y-1.5 pt-1">
-                  {registries.map((r) => (
-                    <div key={r.id} className="panel-surface px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] mono">
-                      <span className="truncate">{r.registry_url} ({r.username || '-'})</span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            setEditingRegId(r.id)
-                            setRegUrl(r.registry_url)
-                            setRegUser(r.username)
-                            setRegPass('')
-                          }}
-                        >
-                          {t('编辑', 'Edit')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            confirm({
-                              title: t('删除镜像仓库凭据', 'Delete Registry'),
-                              message: t('确认删除仓库 {url} 的登录凭据？', 'Delete credentials for {url}?', { url: r.registry_url }),
-                              danger: true,
-                              onConfirm: async () => {
-                                await api(`/api/v1/docker/registries/${encodeURIComponent(r.id)}`, { method: 'DELETE' })
-                                if (editingRegId === r.id) {
-                                  setEditingRegId('')
-                                  setRegUrl('')
-                                  setRegUser('')
-                                  setRegPass('')
-                                }
-                                toast(t('已删除仓库凭据', 'Registry deleted'))
-                                load()
-                              },
-                            })
-                          }}
-                        >
-                          {t('删除')}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="flex justify-end gap-2">
-              {editingRegId && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => {
-                    setEditingRegId('')
-                    setRegUrl('')
-                    setRegUser('')
-                    setRegPass('')
-                  }}
-                >
-                  {t('取消编辑', 'Cancel Edit')}
-                </Button>
-              )}
-              <Button size="sm" variant="outline" onPress={() => setMirrorsOpen(false)}>
-                {t('关闭')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                isDisabled={!regUrl.trim()}
-                onPress={async () => {
-                  if (editingRegId) {
-                    await api(`/api/v1/docker/registries/${encodeURIComponent(editingRegId)}`, {
-                      method: 'PUT',
-                      body: JSON.stringify({ registry_url: regUrl.trim(), username: regUser.trim(), password: regPass }),
-                    })
-                  } else {
-                    await api('/api/v1/docker/registries', {
-                      method: 'POST',
-                      body: JSON.stringify({ registry_url: regUrl.trim(), username: regUser.trim(), password: regPass }),
-                    })
-                  }
-                  toast(t('仓库凭据已保存', 'Registry credential saved'))
-                  setEditingRegId('')
-                  setRegUrl('')
-                  setRegUser('')
-                  setRegPass('')
-                  load()
-                }}
-              >
-                {editingRegId ? t('更新仓库凭据', 'Update Registry') : t('保存仓库凭据', 'Save Registry')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      <ContainerAuxModals
+        t={t}
+        toast={toast}
+        onReload={load}
+        confirm={confirm}
+        mirrorsOpen={mirrorsOpen}
+        setMirrorsOpen={setMirrorsOpen}
+        mirrorsText={mirrorsText}
+        setMirrorsText={setMirrorsText}
+        registries={registries}
+        editingRegId={editingRegId}
+        setEditingRegId={setEditingRegId}
+        regUrl={regUrl}
+        setRegUrl={setRegUrl}
+        regUser={regUser}
+        setRegUser={setRegUser}
+        regPass={regPass}
+        setRegPass={setRegPass}
+        pullModal={pullModal}
+        setPullModal={setPullModal}
+        pullRef={pullRef}
+        setPullRef={setPullRef}
+        volModal={volModal}
+        setVolModal={setVolModal}
+        volName={volName}
+        setVolName={setVolName}
+        netModal={netModal}
+        setNetModal={setNetModal}
+        netName={netName}
+        setNetName={setNetName}
+        netDriver={netDriver}
+        setNetDriver={setNetDriver}
+        netSubnet={netSubnet}
+        setNetSubnet={setNetSubnet}
+        netGateway={netGateway}
+        setNetGateway={setNetGateway}
+        tplModal={tplModal}
+        setTplModal={setTplModal}
+        tplName={tplName}
+        setTplName={setTplName}
+        tplCategory={tplCategory}
+        setTplCategory={setTplCategory}
+        tplYaml={tplYaml}
+        setTplYaml={setTplYaml}
+        appInstTpl={appInstTpl}
+        setAppInstTpl={setAppInstTpl}
+        appInstName={appInstName}
+        setAppInstName={setAppInstName}
+        appInstEnv={appInstEnv}
+        setAppInstEnv={setAppInstEnv}
+        appInstPurge={appInstPurge}
+        setAppInstPurge={setAppInstPurge}
+        tplSyncModal={tplSyncModal}
+        setTplSyncModal={setTplSyncModal}
+        tplSyncURL={tplSyncURL}
+        setTplSyncURL={setTplSyncURL}
+        tplSyncing={tplSyncing}
+        setTplSyncing={setTplSyncing}
+      />
 
       {logsModal && (
         <Modal
@@ -1729,182 +1424,6 @@ export function ContainersView({
         }}
       />
 
-      {pullModal && (
-        <Modal title={t('拉取 Docker 镜像', 'Pull Docker Image')} onClose={() => setPullModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <Input className="mono w-full h-8" placeholder="nginx:alpine" value={pullRef} onChange={(e) => setPullRef(e.target.value)} />
-            <Button
-              size="sm"
-              variant="primary"
-              fullWidth
-              onPress={async () => {
-                await api('/api/v1/docker/images/pull', { method: 'POST', body: JSON.stringify({ image: pullRef.trim() }) })
-                toast(t('已提交拉取镜像任务', 'Image pull started'))
-                setPullModal(false)
-              }}
-            >
-              {t('开始拉取', 'Pull Image')}
-            </Button>
-          </div>
-        </Modal>
-      )}
-
-      {volModal && (
-        <Modal title={t('创建数据卷', 'Create Volume')} onClose={() => setVolModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <Input className="mono w-full h-8" placeholder="app_data" value={volName} onChange={(e) => setVolName(e.target.value)} />
-            <Button
-              size="sm"
-              variant="primary"
-              fullWidth
-              onPress={async () => {
-                await api('/api/v1/docker/volumes', { method: 'POST', body: JSON.stringify({ name: volName.trim(), driver: 'local' }) })
-                toast(t('数据卷已创建', 'Volume created'))
-                setVolModal(false)
-                setVolName('')
-                load()
-              }}
-            >
-              {t('创建', 'Create')}
-            </Button>
-          </div>
-        </Modal>
-      )}
-
-      {netModal && (
-        <Modal title={t('创建 Docker 网络', 'Create Docker Network')} onClose={() => setNetModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <Input className="mono w-full h-8" placeholder={t('网络名称 e.g. app-net', 'Network name')} value={netName} onChange={(e) => setNetName(e.target.value)} />
-            <HeroSelect
-              value={netDriver}
-              onChange={setNetDriver}
-              options={[
-                { value: 'bridge', label: 'bridge' },
-                { value: 'macvlan', label: 'macvlan' },
-                { value: 'overlay', label: 'overlay' },
-              ]}
-            />
-            <Input className="mono w-full h-8" placeholder={t('子网 (可选) e.g. 172.28.0.0/16', 'Subnet (optional)')} value={netSubnet} onChange={(e) => setNetSubnet(e.target.value)} />
-            <Input className="mono w-full h-8" placeholder={t('网关 (可选) e.g. 172.28.0.1', 'Gateway (optional)')} value={netGateway} onChange={(e) => setNetGateway(e.target.value)} />
-            <Button
-              size="sm"
-              variant="primary"
-              fullWidth
-              onPress={async () => {
-                await api('/api/v1/docker/networks', {
-                  method: 'POST',
-                  body: JSON.stringify({ name: netName.trim(), driver: netDriver, subnet: netSubnet.trim(), gateway: netGateway.trim() }),
-                })
-                toast(t('网络已创建', 'Network created'))
-                setNetModal(false)
-                setNetName('')
-                load()
-              }}
-            >
-              {t('创建网络', 'Create Network')}
-            </Button>
-          </div>
-        </Modal>
-      )}
-
-      {tplModal && (
-        <Modal title={t('保存自定义应用模板', 'Save Custom App Template')} onClose={() => setTplModal(false)} widthClass="max-w-lg">
-          <div className="space-y-3">
-            <Input className="w-full h-8" placeholder={t('模板名称', 'Template Name')} value={tplName} onChange={(e) => setTplName(e.target.value)} />
-            <Input className="w-full h-8" placeholder={t('分类', 'Category')} value={tplCategory} onChange={(e) => setTplCategory(e.target.value)} />
-            <TextArea aria-label="Compose YAML" className="mono w-full min-h-[160px] text-[12px]" value={tplYaml} onChange={(e) => setTplYaml(e.target.value)} />
-            <Button
-              size="sm"
-              variant="primary"
-              fullWidth
-              onPress={async () => {
-                await api('/api/v1/apps/templates', {
-                  method: 'POST',
-                  body: JSON.stringify({ name: tplName.trim(), category: tplCategory.trim(), compose_yaml: tplYaml }),
-                })
-                toast(t('已保存自定义模板', 'Custom template saved'))
-                setTplModal(false)
-                load()
-              }}
-            >
-              {t('保存模板', 'Save Template')}
-            </Button>
-          </div>
-        </Modal>
-      )}
-
-      {appInstTpl && (
-        <Modal title={`${t('部署应用', 'Deploy App')} · ${appInstTpl.name}`} onClose={() => setAppInstTpl(null)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('实例 / 编排名称', 'Stack Name')}</Label>
-              <Input className="mono h-8 w-full" value={appInstName} onChange={(e) => setAppInstName(e.target.value)} />
-            </div>
-            <AppEnvFields
-              schema={parseEnvSchema(appInstTpl.env_schema_json)}
-              envText={appInstEnv}
-              onChangeEnvText={setAppInstEnv}
-            />
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('环境变量 (.env)', 'Environment (.env)')}</Label>
-              <TextArea spellCheck={false} className="mono w-full min-h-[110px] text-[12px]" value={appInstEnv} onChange={(e) => setAppInstEnv(e.target.value)} />
-            </div>
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px]">
-              <HeroCheckbox
-                checked={appInstPurge}
-                onChange={setAppInstPurge}
-                label={t(
-                  '部署前清空同名编排的旧数据卷与工作目录残留',
-                  'Purge existing data volumes and residual files for a stack with the same name',
-                )}
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setAppInstTpl(null)}>{t('取消')}</Button>
-              <Button
-                size="sm"
-                variant={appInstPurge ? 'danger' : 'primary'}
-                onPress={async () => {
-                  const targetName = appInstName.trim() || `${appInstTpl.slug}-1`
-                  const doInstallApp = async () => {
-                    await api('/api/v1/apps/install', {
-                      method: 'POST',
-                      confirm: appInstPurge,
-                      body: JSON.stringify({
-                        slug: appInstTpl.slug,
-                        name: targetName,
-                        env: appInstEnv,
-                        ...(appInstPurge ? { purge_data: true } : {}),
-                      }),
-                    })
-                    toast(t('已发起 {name} 部署任务', 'Deployment started for {name}', { name: appInstTpl.name }))
-                    setAppInstTpl(null)
-                    setAppInstPurge(false)
-                  }
-                  if (appInstPurge) {
-                    confirm({
-                      title: t('确认清空旧数据并部署应用', 'Purge Old Data & Deploy App'),
-                      message: t(
-                        '将对同名编排 {name} 执行 docker compose down -v 并删除工作目录内除 docker-compose.yml / .env 外的残留数据文件（不可恢复）。',
-                        'This will run docker compose down -v and wipe residual data files for stack {name} before deploying.',
-                        { name: targetName },
-                      ),
-                      danger: true,
-                      confirmText: t('确认清空并部署', 'Purge & Deploy'),
-                      onConfirm: doInstallApp,
-                    })
-                    return
-                  }
-                  await doInstallApp()
-                }}
-              >
-                {appInstPurge ? t('清空数据并部署', 'Purge & Deploy') : t('确认部署', 'Deploy')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
       <ConfirmDialog
         open={!!stackDelName}
         danger
@@ -1919,49 +1438,6 @@ export function ContainersView({
           load()
         }}
       />
-      {tplSyncModal && (
-        <Modal title={t('从远程 JSON 源同步应用模板', 'Import App Templates Feed')} onClose={() => setTplSyncModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-              {t(
-                '输入返回 JSON 数组（或 {"templates":[...]}）的 HTTP/HTTPS 地址，将增量导入或更新非内置自定义模板（上限 2 MiB）。',
-                'Enter an HTTP/HTTPS URL returning a JSON array (or {"templates":[...]}) of compose templates (max 2 MiB).',
-              )}
-            </div>
-            <Input
-              className="mono h-8 w-full"
-              placeholder="https://example.com/panel-templates.json"
-              value={tplSyncURL}
-              onChange={(e) => setTplSyncURL(e.target.value)}
-            />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setTplSyncModal(false)}>{t('取消')}</Button>
-              <Button
-                size="sm"
-                variant="primary"
-                isDisabled={tplSyncing || !tplSyncURL.trim()}
-                onPress={async () => {
-                  setTplSyncing(true)
-                  try {
-                    const res = await api<{ imported: number; updated: number; total: number }>('/api/v1/apps/templates/sync', {
-                      method: 'POST',
-                      nodeId: 'local',
-                      body: JSON.stringify({ url: tplSyncURL.trim() }),
-                    })
-                    toast(t('已同步模板：新增 {a}，更新 {b}', 'Templates synced: +{a}, updated {b}', { a: res.imported, b: res.updated }))
-                    setTplSyncModal(false)
-                    load()
-                  } finally {
-                    setTplSyncing(false)
-                  }
-                }}
-              >
-                {tplSyncing ? t('同步中...', 'Syncing...') : t('立即同步', 'Sync Now')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
 
       {stackLogsTarget && (
         <ComposeLogsModal

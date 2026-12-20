@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Button, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Globe } from 'lucide-react'
-import { api, fmtTime, getActiveNodeId, getCached } from '../lib/api'
+import { api, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
 import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import { EditableSiteOptions, SiteEditModal } from '../components/websites/SiteEditModal'
-import { DNS_PROVIDER_OPTIONS, getDNSCredentialTemplate } from '../components/websites/dnsTemplates'
 import { SiteDdnsModal, SiteDdnsTab } from '../components/websites/SiteDdnsSection'
+import { WebsiteModals } from '../components/websites/WebsiteModals'
 import {
-  ConfirmDialog,
   EmptyBox,
   HeroCheckbox,
   HeroSelect,
@@ -1239,503 +1238,96 @@ export function WebsitesView({
         </Modal>
       )}
 
-      {confSite && (
-        <Modal title={`${t('站点配置', 'Site Config')} · ${confSite.name} (${confPath})`} onClose={() => setConfSite(null)} widthClass="max-w-4xl">
-          <div className="space-y-3">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <HeroTabs
-                  variant="secondary"
-                  value={confTab}
-                  onChange={(k) => setConfTab(k as typeof confTab)}
-                  items={[
-                    { key: 'main', label: t('主子配置 (.conf)', 'Main Sub-Config (.conf)') },
-                    { key: 'extra', label: t('附加子配置 (.extra.conf)', 'Extra Sub-Config (.extra.conf)') },
-                  ]}
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={async () => {
-                    const targetP = confTab === 'extra' ? confExtraPath : confPath
-                    const snaps = await api<{ id: string; content: string; created_at: number; created_by: string }[]>(
-                      `/api/v1/snapshots?path=${encodeURIComponent(targetP)}`,
-                    )
-                    setSnapsList(snaps || [])
-                  }}
-                >
-                  {t('历史快照 (5)', 'Snapshots (5)')}
-                </Button>
-              </div>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                {confTab === 'extra'
-                  ? t('通过 include 引入，重签证书或改防护不会覆盖此子配置', 'Included inside server {}; preserved across SSL/security updates')
-                  : t('保存前自动校验 nginx -t，报错自动回滚', 'Auto runs nginx -t before saving; rolls back on error')}
-              </span>
-            </div>
-            {confIncludeDir && (
-              <div className="mono text-[10px] text-[var(--text-subtle)]">
-                {confTab === 'extra' ? `${confExtraPath} ← include` : `${confPath} ← ${confIncludeDir}`}
-              </div>
-            )}
-            {confTab === 'main' ? (
-              <TextArea spellCheck={false} className="mono w-full h-[54vh] min-h-[360px] text-[12px] leading-relaxed resize-y" value={confText} onChange={(e) => setConfText(e.target.value)} />
-            ) : (
-              <TextArea
-                spellCheck={false}
-                className="mono w-full h-[54vh] min-h-[360px] text-[12px] leading-relaxed resize-y"
-                value={confExtraText}
-                onChange={(e) => setConfExtraText(e.target.value)}
-                placeholder={'# 写入 location / custom 指令，并在主子配置中通过 include 引入'}
-              />
-            )}
-            {snapsList && (
-              <div className="panel-surface p-2.5 space-y-1.5 max-h-40 overflow-y-auto">
-                {snapsList.length === 0 && <div className="text-[11px] text-[var(--text-subtle)]">{t('暂无历史快照', 'No snapshots')}</div>}
-                {snapsList.map((sp) => (
-                  <div key={sp.id} className="flex items-center justify-between mono text-[11px]">
-                    <span>
-                      {fmtTime(sp.created_at)} · {sp.created_by}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onPress={() => {
-                        if (confTab === 'extra') setConfExtraText(sp.content)
-                        else setConfText(sp.content)
-                        setSnapsList(null)
-                        toast(t('已载入快照内容，点击保存应用', 'Snapshot loaded; click Save to apply'))
-                      }}
-                    >
-                      {t('载入', 'Load')}
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setConfSite(null)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await api(`/api/v1/websites/${confSite.id}/conf`, {
-                    method: 'PUT',
-                    body: JSON.stringify({ content: confText, extra_content: confExtraText }),
-                  })
-                  toast(t('站点配置已通过校验并重载', 'Config validated and reloaded'))
-                  setConfSite(null)
-                  load()
-                }}
-              >
-                {t('校验并保存重载', 'Validate & Reload')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {sslSite && (
-        <Modal title={`${t('SSL 证书绑定', 'Bind SSL Cert')} · ${sslSite.name}`} onClose={() => setSslSite(null)} widthClass="max-w-md">
-          <div className="space-y-3">
-            {sslSite.conf_customized && (
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px]">
-                {t(
-                  '该站点主 .conf 已被手动修改，保存将重新渲染主配置（自动留存最近 5 版快照）。',
-                  'This main .conf was manually edited. Saving re-renders it (with snapshot backup).',
-                )}
-              </div>
-            )}
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('选择已申请/上传的证书', 'Select Certificate')}</Label>
-              <HeroSelect
-                value={sslCertId || '__none__'}
-                onChange={(v) => setSslCertId(v === '__none__' ? '' : v)}
-                options={[
-                  { value: '__none__', label: t('-- 停用 HTTPS --', '-- Disable HTTPS --') },
-                  ...certs.map((c) => ({ value: c.id, label: `${c.primary_domain} (${c.source})` })),
-                ]}
-              />
-            </div>
-            <HeroCheckbox checked={sslHTTPS} onChange={setSslHTTPS} label={t('启用 HTTPS 监听 (443 SSL + HTTP/2)', 'Enable HTTPS (443 SSL + HTTP/2)')} />
-            <HeroCheckbox checked={sslForce} onChange={setSslForce} label={t('强制 HTTPS (HTTP 301 重定向)', 'Force HTTPS (HTTP 301 redirect)')} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setSslSite(null)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await api(`/api/v1/websites/${sslSite.id}/ssl`, {
-                    method: 'POST',
-                    body: JSON.stringify({ cert_id: sslCertId, https_enabled: sslHTTPS, force_https: sslForce }),
-                  })
-                  toast(t('站点 HTTPS 证书配置已应用', 'SSL configuration applied'))
-                  setSslSite(null)
-                  load()
-                }}
-              >
-                {t('应用配置', 'Apply')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {acmeModal && (
-        <Modal title={t("ACME 自动申请 Let's Encrypt 证书", "Issue Let's Encrypt Certificate (ACME)")} onClose={() => setAcmeModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('域名列表 (逗号分隔，支持泛域名需选 DNS-01)', 'Domains (comma-separated; DNS-01 required for wildcards)')}</Label>
-              <Input className="mono h-8 w-full" placeholder="example.com, *.example.com" value={aDomains} onChange={(e) => setADomains(e.target.value)} />
-            </div>
-            <HeroTabs
-              value={aChalType}
-              onChange={(k) => setAChalType(k as typeof aChalType)}
-              items={[
-                { key: 'http-01', label: t('HTTP-01 (Web 根目录)', 'HTTP-01 (Webroot)') },
-                { key: 'dns-01', label: t('DNS-01 (API 验证)', 'DNS-01 (DNS API)') },
-              ]}
-            />
-            {aChalType === 'http-01' && (
-              <div>
-                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('HTTP-01 验证节点', 'Verification Node')}</Label>
-                <HeroSelect
-                  value={aNodeId || 'local'}
-                  onChange={setANodeId}
-                  options={[
-                    { value: 'local', label: t('主控本机 (local)', 'Master Local (local)') },
-                    ...nodes.filter((n) => n.id !== 'local').map((n) => ({ value: n.id, label: `${n.name} (${n.id})` })),
-                  ]}
-                />
-              </div>
-            )}
-            {aChalType === 'dns-01' && (
-              <div>
-                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('选择 DNS API 凭据', 'Select DNS Credential')}</Label>
-                <HeroSelect
-                  value={aDnsId || '__none__'}
-                  onChange={(v) => setADnsId(v === '__none__' ? '' : v)}
-                  options={[
-                    { value: '__none__', label: t('请选择...', 'Select...') },
-                    ...dnsAccounts.map((d) => ({ value: d.id, label: `${d.name} (${d.provider})` })),
-                  ]}
-                />
-              </div>
-            )}
-            <Input className="mono h-8 w-full" placeholder={t('联系邮箱 (可选)', 'Contact email (optional)')} value={aEmail} onChange={(e) => setAEmail(e.target.value)} />
-            <HeroCheckbox checked={aAutoRenew} onChange={setAAutoRenew} label={t('到期前 30 天自动续签并重载 Nginx/OpenResty', 'Auto-renew 30 days before expiry & reload')} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setAcmeModal(false)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  const domains = aDomains.split(',').map((s) => s.trim()).filter(Boolean)
-                  await api('/api/v1/certs/issue', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      domains,
-                      challenge_type: aChalType,
-                      node_id: aChalType === 'http-01' ? (aNodeId || 'local') : 'local',
-                      dns_account_id: aDnsId,
-                      email: aEmail.trim(),
-                      auto_renew: aAutoRenew,
-                    }),
-                  })
-                  toast(t('已发起 ACME 签发任务，请查看右侧任务抽屉实时进度', 'ACME issuance started; check Tasks drawer'))
-                  setAcmeModal(false)
-                }}
-              >
-                {t('立即签发证书', 'Issue Now')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {certModal && (
-        <Modal title={t('上传手动证书 (PEM)', 'Upload Manual Certificate (PEM)')} onClose={() => setCertModal(false)} widthClass="max-w-2xl">
-          <div className="space-y-3">
-            <Input className="mono h-8 w-full" placeholder={t('主域名 e.g. *.example.com', 'Primary domain e.g. *.example.com')} value={cDomain} onChange={(e) => setCDomain(e.target.value)} />
-            <TextArea spellCheck={false} className="mono w-full min-h-[170px] text-[12px] leading-relaxed resize-y" placeholder="-----BEGIN CERTIFICATE-----" value={cCertPEM} onChange={(e) => setCCertPEM(e.target.value)} />
-            <TextArea spellCheck={false} className="mono w-full min-h-[170px] text-[12px] leading-relaxed resize-y" placeholder="-----BEGIN PRIVATE KEY-----" value={cKeyPEM} onChange={(e) => setCKeyPEM(e.target.value)} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setCertModal(false)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await api('/api/v1/certs/upload', {
-                    method: 'POST',
-                    body: JSON.stringify({ primary_domain: cDomain.trim(), cert_pem: cCertPEM, key_pem: cKeyPEM }),
-                  })
-                  toast(t('证书已加密存入 Vault', 'Certificate encrypted & stored in Vault'))
-                  setCertModal(false)
-                  load()
-                }}
-              >
-                {t('保存证书', 'Save Cert')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {dnsModal && (
-        <Modal title={t('添加 DNS API 凭据', 'Add DNS API Credential')} onClose={() => setDnsModal(false)} widthClass="max-w-lg">
-          <div className="space-y-3">
-            <Input className="h-8 w-full" placeholder={t('名称 e.g. 主域名 CF', 'Label e.g. Main CF')} value={dName} onChange={(e) => setDName(e.target.value)} />
-            <HeroSelect
-              value={dProvider}
-              onChange={(v) => {
-                setDProvider(v)
-                setDCreds(getDNSCredentialTemplate(v))
-              }}
-              options={DNS_PROVIDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-            />
-            <TextArea spellCheck={false} className="mono w-full min-h-[170px] text-[12px] leading-relaxed resize-y" value={dCreds} onChange={(e) => setDCreds(e.target.value)} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setDnsModal(false)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await api('/api/v1/dns/accounts', {
-                    method: 'POST',
-                    body: JSON.stringify({ name: dName.trim(), provider: dProvider, credentials: dCreds }),
-                  })
-                  toast(t('DNS 凭据已加密保存', 'DNS credential saved'))
-                  setDnsModal(false)
-                  load()
-                }}
-              >
-                {t('保存')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      <ConfirmDialog
-        open={!!delSite}
-        danger
-        title={t('删除站点', 'Delete Site')}
-        message={t('确认删除站点 "{name}" 及其 Nginx 配置文件？', 'Delete site "{name}" and its config file?', { name: delSite?.name || '' })}
-        onCancel={() => setDelSite(null)}
-        onConfirm={async () => {
-          if (!delSite) return
-          await api(`/api/v1/websites/${delSite.id}`, { method: 'DELETE', confirm: true })
-          toast(t('已删除站点', 'Site deleted'))
-          setDelSite(null)
-          load()
+      <WebsiteModals
+        t={t}
+        toast={toast}
+        onReload={load}
+        certs={certs}
+        nodes={nodes}
+        dnsAccounts={dnsAccounts}
+        confSite={confSite}
+        setConfSite={setConfSite}
+        confPath={confPath}
+        confExtraPath={confExtraPath}
+        confIncludeDir={confIncludeDir}
+        confTab={confTab}
+        setConfTab={setConfTab}
+        confText={confText}
+        setConfText={setConfText}
+        confExtraText={confExtraText}
+        setConfExtraText={setConfExtraText}
+        snapsList={snapsList}
+        setSnapsList={setSnapsList}
+        sslSite={sslSite}
+        setSslSite={setSslSite}
+        sslCertId={sslCertId}
+        setSslCertId={setSslCertId}
+        sslHTTPS={sslHTTPS}
+        setSslHTTPS={setSslHTTPS}
+        sslForce={sslForce}
+        setSslForce={setSslForce}
+        acmeModal={acmeModal}
+        setAcmeModal={setAcmeModal}
+        aDomains={aDomains}
+        setADomains={setADomains}
+        aChalType={aChalType}
+        setAChalType={setAChalType}
+        aNodeId={aNodeId}
+        setANodeId={setANodeId}
+        aDnsId={aDnsId}
+        setADnsId={setADnsId}
+        aEmail={aEmail}
+        setAEmail={setAEmail}
+        aAutoRenew={aAutoRenew}
+        setAAutoRenew={setAAutoRenew}
+        certModal={certModal}
+        setCertModal={setCertModal}
+        cDomain={cDomain}
+        setCDomain={setCDomain}
+        cCertPEM={cCertPEM}
+        setCCertPEM={setCCertPEM}
+        cKeyPEM={cKeyPEM}
+        setCKeyPEM={setCKeyPEM}
+        dnsModal={dnsModal}
+        setDnsModal={setDnsModal}
+        dName={dName}
+        setDName={setDName}
+        dProvider={dProvider}
+        setDProvider={setDProvider}
+        dCreds={dCreds}
+        setDCreds={setDCreds}
+        delSite={delSite}
+        setDelSite={setDelSite}
+        uninstallEngineConfirm={uninstallEngineConfirm}
+        setUninstallEngineConfirm={setUninstallEngineConfirm}
+        setInstalling={setInstalling}
+        secSite={secSite}
+        setSecSite={setSecSite}
+        secCfg={secCfg}
+        setSecCfg={setSecCfg}
+        secIPsText={secIPsText}
+        setSecIPsText={setSecIPsText}
+        secHotText={secHotText}
+        setSecHotText={setSecHotText}
+        recModal={recModal}
+        setRecModal={setRecModal}
+        selDnsId={selDnsId}
+        selDomain={selDomain}
+        recType={recType}
+        setRecType={setRecType}
+        recName={recName}
+        setRecName={setRecName}
+        recVal={recVal}
+        setRecVal={setRecVal}
+        recTTL={recTTL}
+        setRecTTL={setRecTTL}
+        recProxied={recProxied}
+        setRecProxied={setRecProxied}
+        onReloadDnsRecords={async (dnsId, domain) => {
+          const recs = await api<typeof dnsRecords>(`/api/v1/dns/accounts/${dnsId}/records?domain=${encodeURIComponent(domain)}`)
+          setDnsRecords(recs || [])
         }}
       />
-
-      <ConfirmDialog
-        open={uninstallEngineConfirm}
-        danger
-        title={t('卸载 Web 引擎', 'Uninstall Web Engine')}
-        message={t('确认卸载当前 Nginx / OpenResty Web 引擎？现有网站配置文件与目录将保留。', 'Uninstall current Web engine? Existing site configs and directories remain intact.')}
-        onCancel={() => setUninstallEngineConfirm(false)}
-        onConfirm={async () => {
-          setUninstallEngineConfirm(false)
-          setInstalling(true)
-          try {
-            await api('/api/v1/websites/engine/uninstall', { method: 'POST', confirm: true })
-            toast(t('已提交卸载 Web 引擎任务，请等待右侧任务完成', 'Engine uninstall task submitted'))
-          } catch {
-            setInstalling(false)
-          }
-        }}
-      />
-
-      {secSite && (
-        <Modal title={`${t('站点防护与常用规则', 'Site Guard & Rules')} · ${secSite.name}`} onClose={() => setSecSite(null)} widthClass="max-w-xl">
-          <div className="space-y-4">
-            {secSite.conf_customized && (
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px]">
-                {t(
-                  '该站点主 .conf 已被手动修改，保存将重新渲染主配置（自动留存最近 5 版快照）。',
-                  'This main .conf was manually edited. Saving re-renders it (with snapshot backup).',
-                )}
-              </div>
-            )}
-            <div className="panel-surface p-3 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] font-semibold">{t('Basic Auth 访问密码保护', 'Basic Auth Protection')}</span>
-                <HeroSwitch
-                  checked={secCfg.basic_auth_enabled}
-                  onChange={(c) => setSecCfg({ ...secCfg, basic_auth_enabled: c })}
-                />
-              </div>
-              {secCfg.basic_auth_enabled && (
-                <div className="grid grid-cols-2 gap-2">
-                  <Input className="mono h-8" placeholder="Username" value={secCfg.basic_auth_user} onChange={(e) => setSecCfg({ ...secCfg, basic_auth_user: e.target.value })} />
-                  <Input
-                    type="password"
-                    className="mono h-8"
-                    placeholder={secCfg.basic_auth_has_pass ? t('留空保持原密码', 'Keep existing password') : t('访问密码', 'Password')}
-                    value={secCfg.basic_auth_pass}
-                    onChange={(e) => setSecCfg({ ...secCfg, basic_auth_pass: e.target.value })}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="panel-surface p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold">{t('IP 访问控制', 'IP Access Control')}</span>
-                <HeroSelect
-                  size="sm"
-                  className="w-40"
-                  value={secCfg.ip_mode}
-                  onChange={(v) => setSecCfg({ ...secCfg, ip_mode: v as 'off' | 'allow' | 'deny' })}
-                  options={[
-                    { value: 'off', label: t('关闭', 'Off') },
-                    { value: 'allow', label: t('仅允许白名单', 'Allowlist Only') },
-                    { value: 'deny', label: t('拦截黑名单', 'Denylist') },
-                  ]}
-                />
-              </div>
-              {secCfg.ip_mode !== 'off' && (
-                <TextArea
-                  aria-label="IP List"
-                  className="mono w-full min-h-[70px] text-[12px]"
-                  placeholder="1.2.3.4&#10;10.66.0.0/24"
-                  value={secIPsText}
-                  onChange={(e) => setSecIPsText(e.target.value)}
-                />
-              )}
-            </div>
-
-            <div className="panel-surface p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] font-semibold">{t('301 / 302 域名重定向', '301 / 302 Redirect')}</span>
-                <HeroSwitch checked={secCfg.redirect_enabled} onChange={(c) => setSecCfg({ ...secCfg, redirect_enabled: c })} />
-              </div>
-              {secCfg.redirect_enabled && (
-                <div className="grid grid-cols-3 gap-2">
-                  <HeroSelect
-                    size="sm"
-                    value={String(secCfg.redirect_code || 301)}
-                    onChange={(v) => setSecCfg({ ...secCfg, redirect_code: Number(v) })}
-                    options={[
-                      { value: '301', label: '301 永久' },
-                      { value: '302', label: '302 临时' },
-                    ]}
-                  />
-                  <Input
-                    className="mono h-8 col-span-2"
-                    placeholder="https://target.example.com"
-                    value={secCfg.redirect_target}
-                    onChange={(e) => setSecCfg({ ...secCfg, redirect_target: e.target.value })}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="panel-surface p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] font-semibold">{t('静态资源防盗链 (valid_referers)', 'Hotlink Protection')}</span>
-                <HeroSwitch checked={secCfg.hotlink_enabled} onChange={(c) => setSecCfg({ ...secCfg, hotlink_enabled: c })} />
-              </div>
-              {secCfg.hotlink_enabled && (
-                <Input
-                  className="mono h-8 w-full"
-                  placeholder={t('额外放行域名 (逗号分隔)', 'Extra allowed referers')}
-                  value={secHotText}
-                  onChange={(e) => setSecHotText(e.target.value)}
-                />
-              )}
-              <div className="flex items-center justify-between pt-1 border-t border-[var(--border)]">
-                <span className="text-[12px] font-medium">{t('静态文件浏览器缓存 (7d)', 'Static Asset Cache (7d)')}</span>
-                <HeroSwitch checked={secCfg.cache_enabled} onChange={(c) => setSecCfg({ ...secCfg, cache_enabled: c })} />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setSecSite(null)}>{t('取消')}</Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  const payload = {
-                    ...secCfg,
-                    ip_list: secIPsText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
-                    hotlink_domains: secHotText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
-                  }
-                  await api(`/api/v1/websites/${secSite.id}/security`, {
-                    method: 'PUT',
-                    body: JSON.stringify(payload),
-                  })
-                  toast(t('站点防护规则已应用并重载', 'Site guard rules applied'))
-                  setSecSite(null)
-                  load()
-                }}
-              >
-                {t('保存并生效', 'Save & Reload')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {recModal && (
-        <Modal title={`${t('新增 DNS 解析记录', 'Add DNS Record')} · ${selDomain}`} onClose={() => setRecModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <HeroSelect
-              value={recType}
-              onChange={setRecType}
-              options={[
-                { value: 'A', label: 'A (IPv4)' },
-                { value: 'AAAA', label: 'AAAA (IPv6)' },
-                { value: 'CNAME', label: 'CNAME' },
-                { value: 'TXT', label: 'TXT' },
-                { value: 'MX', label: 'MX' },
-              ]}
-            />
-            <Input className="mono h-8 w-full" placeholder={t('主机记录 e.g. @ 或 sub', 'Name (@ or subdomain)')} value={recName} onChange={(e) => setRecName(e.target.value)} />
-            <Input className="mono h-8 w-full" placeholder={t('记录值 e.g. 203.0.113.10', 'Value')} value={recVal} onChange={(e) => setRecVal(e.target.value)} />
-            <Input type="number" className="mono h-8 w-full" placeholder="TTL (600)" value={recTTL} onChange={(e) => setRecTTL(e.target.value)} />
-            <HeroSwitch checked={recProxied} onChange={setRecProxied} label={t('Cloudflare CDN 代理 (小黄云)', 'Cloudflare Proxied')} />
-              <Button
-                size="sm"
-                variant="primary"
-                fullWidth
-                onPress={async () => {
-                  await api(`/api/v1/dns/accounts/${selDnsId}/records`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      domain: selDomain,
-                      type: recType,
-                      name: recName.trim(),
-                      value: recVal.trim(),
-                      ttl: Number(recTTL) || 600,
-                      proxied: recProxied,
-                    }),
-                  })
-                  toast(t('解析记录已添加', 'DNS record added'))
-                  setRecModal(false)
-                  setRecVal('')
-                  const recs = await api<typeof dnsRecords>(`/api/v1/dns/accounts/${selDnsId}/records?domain=${encodeURIComponent(selDomain)}`)
-                  setDnsRecords(recs || [])
-                }}
-              >
-                {t('保存记录', 'Save Record')}
-              </Button>
-            </div>
-          </Modal>
-      )}
 
       {tab === 'ddns' && !isViewer && (
         <SiteDdnsTab

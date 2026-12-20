@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.sh text eol=lf
+internal/embedfs/dist/** text eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary
+*.gz binary
+*.exe binary

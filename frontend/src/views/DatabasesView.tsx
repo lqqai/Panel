@@ -384,7 +384,6 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
         setDbVersions(list)
       })
       .catch(() => {})
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab])
 
   const activeVersions = deployMode === 'native' ? nativeVersionsFor(tab) : dbVersions

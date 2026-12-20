@@ -127,11 +127,11 @@ interface NQNetReport {
 interface NQHardwareReport {
   head: { ip: string; time: string; version: string }
   os: Record<string, string>
-  cpu: Record<string, any>
-  memory: Record<string, any>
-  disk: Record<string, any>
+  cpu: Record<string, unknown>
+  memory: Record<string, unknown>
+  disk: Record<string, unknown>
   fio?: { mode: string; block_size: string; iops?: number; bw_kbps?: number }[]
-  benchmark: Record<string, any>
+  benchmark: Record<string, unknown>
 }
 
 interface NQReport {
@@ -384,7 +384,7 @@ export function NodeQualityModal({
 
     setSubmitting(true)
     try {
-      const payload: Record<string, any> = {
+      const payload: Record<string, unknown> = {
         target_type: targetType,
         target_id: targetType === 'ssh_host' ? targetSSHHostId : targetType === 'node' ? targetNodeId : 'local',
         target_name: targetType === 'ssh_custom' ? customAlias.trim() : '',

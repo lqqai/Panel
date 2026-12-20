@@ -380,7 +380,6 @@ export function Shell({
     }
     window.addEventListener('panel:rename-node', onRename)
     return () => window.removeEventListener('panel:rename-node', onRename)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const submitRename = async () => {

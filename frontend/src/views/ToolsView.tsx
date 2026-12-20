@@ -689,6 +689,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
         onLogs: () => openLogs('vertex'),
       },
     ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qb, vx, qbInstalled, qbRunning, vxInstalled, vxRunning, status?.docker_installed, webHost, t])
 
   const embyComponentTiles: ToolTileItem[] = useMemo(() => {
@@ -752,6 +753,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
         onLogs: () => openLogs('qmediasync'),
       },
     ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emby, qms, embyInstalled, embyRunning, qmsInstalled, qmsRunning, status?.docker_installed, webHost, t])
 
   const tiles: ToolTileItem[] = useMemo(() => {
@@ -1125,6 +1127,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
         },
       })),
     ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qb, vx, qbInstalled, qbRunning, vxInstalled, vxRunning, ptInstalledCount, ptRunningCount, emby, qms, embyInstalled, embyRunning, qmsInstalled, qmsRunning, embyPackInstalledCount, embyPackRunningCount, nqRuns, iperfServer, iperfRuns, iperfToggling, status?.docker_installed, catalog, tunnels, isViewer, t])
 
   const installableTiles = tiles.filter((x) => x.kind === 'service' || x.kind === 'pack')

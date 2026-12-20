@@ -78,7 +78,9 @@ func parseSystemdServiceFromCgroup(raw string) string {
 			continue
 		}
 		svc := strings.TrimSuffix(unit, ".service")
-		if svc != "" && reSafeServiceName.MatchString(svc) {
+		// Safety allowlist: only ever auto-detect a Panel service itself, never an unrelated
+		// daemon (such as GitHub Actions' hosted-compute-agent.service or sshd.service).
+		if svc != "" && reSafeServiceName.MatchString(svc) && strings.Contains(strings.ToLower(svc), "panel") {
 			return svc
 		}
 	}
@@ -86,6 +88,16 @@ func parseSystemdServiceFromCgroup(raw string) string {
 }
 
 func detectSelfServiceName(isAgent bool) string {
+	fallback := "panel-server"
+	if isAgent {
+		fallback = "panel-agent"
+	}
+	if exe, err := os.Executable(); err == nil {
+		base := filepath.Base(exe)
+		if strings.HasSuffix(base, ".test") || strings.Contains(exe, string(filepath.Separator)+"go-build") {
+			return fallback
+		}
+	}
 	if runtime.GOOS == "linux" {
 		if b, err := os.ReadFile("/proc/self/cgroup"); err == nil {
 			if svc := parseSystemdServiceFromCgroup(string(b)); svc != "" {
@@ -93,10 +105,7 @@ func detectSelfServiceName(isAgent bool) string {
 			}
 		}
 	}
-	if isAgent {
-		return "panel-agent"
-	}
-	return "panel-server"
+	return fallback
 }
 
 func detectAppContainer(hasSystemdDir, hasDockerEnv, hasContainerEnv bool, pid int, proc1Cgroup string) bool {

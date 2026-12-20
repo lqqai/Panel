@@ -463,7 +463,7 @@ export function Iperf3Modal({
     return opts
   }, [sourceKey, localNode, allRemoteNodes, t])
 
-  const publicNodes = publicState?.nodes || []
+  const publicNodes = useMemo(() => publicState?.nodes || [], [publicState?.nodes])
   const onlinePublicCount = useMemo(() => publicNodes.filter((n) => n.status === 'online').length, [publicNodes])
   const offlinePublicCount = useMemo(() => publicNodes.filter((n) => n.status === 'offline').length, [publicNodes])
   const visiblePublicNodes = useMemo(() => {
@@ -689,7 +689,7 @@ export function Iperf3Modal({
 
     setSubmitting(true)
     try {
-      const payload: Record<string, any> = {
+      const payload: Record<string, unknown> = {
         source_type: src.target_type,
         source_id: src.target_id,
         peer_type: pType,

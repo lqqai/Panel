@@ -212,6 +212,7 @@ func TestParseSystemdServiceFromCgroup(t *testing.T) {
 		{name: "cgroup_v1_agent", raw: "12:memory:/system.slice/panel-agent.service\n1:name=systemd:/system.slice/panel-agent.service\n", want: "panel-agent"},
 		{name: "ignore_transient_and_user", raw: "0::/user.slice/user-0.slice/user@0.service\n0::/system.slice/panel-update-123.service\n0::/system.slice/panel-restart-456.service\n0::/system.slice/panel-uninstall-789.service\n", want: ""},
 		{name: "ignore_docker", raw: "0::/system.slice/docker-abcdef123456.scope\n1:name=systemd:/docker/abcdef123456/panel-server.service\n", want: ""},
+		{name: "ignore_non_panel_runner", raw: "0::/system.slice/hosted-compute-agent.service\n", want: ""},
 		{name: "empty", raw: "", want: ""},
 	}
 	for _, tc := range cases {

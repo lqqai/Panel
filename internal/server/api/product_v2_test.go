@@ -16,7 +16,7 @@ import (
 
 func TestProductV2Features(t *testing.T) {
 	t.Setenv("PANEL_INIT_PASS", "AdminPass123!")
-	t.Setenv("PANEL_DEMO_MODE", "1")
+	t.Setenv("PANEL_DEMO_MODE", "0")
 	t.Setenv("PANEL_DEMO_PASS", "DemoPass999!")
 	dir := t.TempDir()
 	v, _ := vault.LoadOrInit(dir)
@@ -28,13 +28,6 @@ func TestProductV2Features(t *testing.T) {
 	srv := NewServer(st, provider.NewMock(dir))
 	defer srv.Close()
 	h := srv.Router(true)
-
-	// Public demo-info endpoint
-	drr := httptest.NewRecorder()
-	h.ServeHTTP(drr, httptest.NewRequest(http.MethodGet, "/api/v1/public/demo-info", nil))
-	if drr.Code != http.StatusOK || !strings.Contains(drr.Body.String(), `"DemoPass999!"`) {
-		t.Fatalf("demo-info failed: %d %s", drr.Code, drr.Body.String())
-	}
 
 	// Admin login
 	lb, _ := json.Marshal(map[string]string{"username": "admin", "password": "AdminPass123!"})

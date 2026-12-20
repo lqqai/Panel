@@ -208,7 +208,7 @@ func (s *Store) seedDefaults() error {
 		if err != nil {
 			return err
 		}
-		if generated {
+		if generated && os.Getenv("PANEL_DEMO_MODE") != "1" {
 			initFile := filepath.Join(s.DataDir, "init_admin.txt")
 			_ = os.WriteFile(initFile, []byte(fmt.Sprintf("username=admin\npassword=%s\nentrance=/panel\n", initPass)), 0o600)
 			log.Printf("[PANEL] Initial admin created (username: admin, entrance: /panel). Credentials written to %s (mode 0600)", initFile)
@@ -221,9 +221,9 @@ func (s *Store) seedDefaults() error {
 		if demoPass == "" {
 			demoPass = "DemoPanel123!"
 		}
-		_, _ = s.DB.Exec(`INSERT INTO users(id, username, password_hash, role, created_at, updated_at)
-			VALUES ('usr_demo', 'demo', ?, 'viewer', ?, ?)
-			ON CONFLICT(username) DO UPDATE SET role='viewer', password_hash=excluded.password_hash, updated_at=excluded.updated_at`,
+		_, _ = s.DB.Exec(`INSERT INTO users(id, username, password_hash, role, totp_enabled, totp_secret_enc, totp_pending_secret_enc, created_at, updated_at)
+			VALUES ('usr_demo', 'demo', ?, 'viewer', 0, '', '', ?, ?)
+			ON CONFLICT(username) DO UPDATE SET role='viewer', password_hash=excluded.password_hash, totp_enabled=0, totp_secret_enc='', totp_pending_secret_enc='', updated_at=excluded.updated_at`,
 			HashPassword(demoPass), now, now)
 	}
 

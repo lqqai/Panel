@@ -169,7 +169,14 @@ func main() {
 	}
 
 	// Start Control / Agent Hub on :19999
+	apiHost := strings.TrimSpace(os.Getenv("PANEL_API_HOST"))
+	if apiHost == "" && strings.TrimSpace(os.Getenv("PANEL_DEMO_MODE")) == "1" {
+		apiHost = "127.0.0.1"
+	}
 	apiAddr := ":" + apiPort
+	if apiHost != "" {
+		apiAddr = net.JoinHostPort(apiHost, apiPort)
+	}
 	apiLn, err := net.Listen("tcp", apiAddr)
 	if err != nil {
 		log.Fatalf("api listen %s: %v", apiAddr, err)
@@ -186,7 +193,11 @@ func main() {
 	apiSrv := &http.Server{Addr: apiAddr, Handler: apiHandler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 
 	// Start Web UI + Same-origin API/WS on :18888
+	webHost := strings.TrimSpace(os.Getenv("PANEL_WEB_HOST"))
 	webAddr := ":" + webPort
+	if webHost != "" {
+		webAddr = net.JoinHostPort(webHost, webPort)
+	}
 	webLn, err := net.Listen("tcp", webAddr)
 	if err != nil {
 		log.Fatalf("web listen %s: %v", webAddr, err)

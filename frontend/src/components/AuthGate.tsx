@@ -22,10 +22,34 @@ export function AuthGate({
   useEffect(() => {
     api<{ enabled: boolean; username?: string; password?: string; note?: string }>('/api/v1/public/demo-info', { silentError: true })
       .then((d) => {
-        if (d?.enabled) setDemoInfo(d)
+        if (d?.enabled) {
+          setDemoInfo(d)
+          setUsername(d.username || 'demo')
+        }
       })
       .catch(() => {})
   }, [])
+
+  const handleDemoLogin = async () => {
+    if (!demoInfo?.enabled) return
+    const u = demoInfo.username || 'demo'
+    const p = demoInfo.password || ''
+    setUsername(u)
+    setPassword(p)
+    setError('')
+    setLoading(true)
+    try {
+      await api('/api/v1/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username: u, password: p }),
+      })
+      onAuthenticated()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -99,16 +123,15 @@ export function AuthGate({
         </Card.Header>
         {demoInfo?.enabled && !mfaTicket && (
           <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] p-2.5 flex items-center justify-between gap-2 text-[11px]">
-            <span className="text-[var(--text-muted)]">{demoInfo.note || t('只读演示环境已启用', 'Read-only demo enabled')}</span>
+            <span className="text-[var(--text-muted)]">{demoInfo.note || t('只读演示沙箱已启用，已屏蔽写操作与敏感数据。', 'Read-only demo sandbox enabled.')}</span>
             <Button
               size="sm"
-              variant="outline"
-              onPress={() => {
-                setUsername(demoInfo.username || 'demo')
-                setPassword(demoInfo.password || '')
-              }}
+              variant="primary"
+              isDisabled={loading}
+              onPress={() => { void handleDemoLogin() }}
+              className="shrink-0"
             >
-              {t('填入演示账号', 'Fill Demo')}
+              {t('一键登录演示', 'Enter Demo')}
             </Button>
           </div>
         )}

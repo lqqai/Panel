@@ -72,6 +72,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
 	}
+	if isDemoMode() && !strings.EqualFold(strings.TrimSpace(req.Username), "demo") {
+		auth.WriteJSON(w, http.StatusForbidden, 40309, nil, "公开演示模式仅允许使用 demo 只读账号登录")
+		return
+	}
 	res, err := s.authSvc.Login(req.Username, req.Password, s.authSvc.ClientIP(r), r.UserAgent())
 	if err != nil {
 		if errors.Is(err, auth.ErrIPBanned) {

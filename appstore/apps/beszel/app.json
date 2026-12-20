@@ -1,0 +1,29 @@
+{
+  "slug": "beszel",
+  "name": "Beszel Hub",
+  "category": "监控",
+  "description": "超轻量级多服务器历史指标与 Docker 容器监控平台。",
+  "icon": "📊",
+  "homepage": "https://beszel.dev",
+  "tags": [
+    "monitor",
+    "vps",
+    "docker"
+  ],
+  "version": "0.10",
+  "fields": [
+    {
+      "key": "BESZEL_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8095",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./beszel_data"
+  ],
+  "upgrade_strategy": "recreate",
+  "post_install": "打开 Web 界面创建管理员并按提示接入受控节点。"
+}

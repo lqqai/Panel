@@ -74,10 +74,18 @@ export function AppStore({
   const [srcModal, setSrcModal] = useState(false)
   const [sourcesText, setSourcesText] = useState('')
 
+  // Import compose modal
+  const [importModal, setImportModal] = useState(false)
+  const [impName, setImpName] = useState('')
+  const [impCategory, setImpCategory] = useState('')
+  const [impYaml, setImpYaml] = useState('')
+
   // Install modal
   const [installTpl, setInstallTpl] = useState<StoreTemplate | null>(null)
   const [instName, setInstName] = useState('')
   const [instVals, setInstVals] = useState<Record<string, string>>({})
+  const [instDomain, setInstDomain] = useState('')
+  const [instAutoSSL, setInstAutoSSL] = useState(false)
   const [showYaml, setShowYaml] = useState(false)
   const [customYaml, setCustomYaml] = useState('')
   const [installing, setInstalling] = useState(false)
@@ -134,6 +142,8 @@ export function AppStore({
       if (f.default) init[f.key] = f.default
     }
     setInstVals(init)
+    setInstDomain('')
+    setInstAutoSSL(false)
     setCustomYaml(tpl.compose_yaml)
     setShowYaml(false)
     setInstallDone(null)
@@ -190,6 +200,8 @@ export function AppStore({
             node_id: getActiveNodeId(),
             values: instVals,
             compose_yaml: showYaml ? customYaml : '',
+            domain: instDomain.trim(),
+            auto_ssl: instAutoSSL,
           }),
         },
       )
@@ -293,6 +305,9 @@ export function AppStore({
           )}
           {!isViewer && (
             <>
+              <Button size="sm" variant="outline" onPress={() => { setImpName(''); setImpCategory(''); setImpYaml(''); setImportModal(true) }}>
+                {t('导入模板', 'Import')}
+              </Button>
               <Button size="sm" variant="outline" onPress={openSources}>
                 <Settings2 className="w-3.5 h-3.5 mr-1" />
                 {t('模板源', 'Sources')}
@@ -474,6 +489,22 @@ export function AppStore({
                   )}
                 </div>
               ))}
+              <div className="pt-2 border-t border-[var(--border)] space-y-2">
+                <Label className="text-[11px] block">{t('可选：自动创建反向代理域名与 HTTPS 证书', 'Optional: Auto Reverse Proxy & HTTPS')}</Label>
+                <Input
+                  className="mono h-8 w-full"
+                  placeholder={t('域名（如 app.example.com，留空跳过）', 'Domain (e.g. app.example.com, optional)')}
+                  value={instDomain}
+                  onChange={(e) => setInstDomain(e.target.value)}
+                />
+                {instDomain.trim() && (
+                  <HeroCheckbox
+                    checked={instAutoSSL}
+                    onChange={setInstAutoSSL}
+                    label={t('自动通过 HTTP-01 申请 Let\'s Encrypt 证书并强制 HTTPS', 'Auto-issue Let\'s Encrypt cert (HTTP-01) & force HTTPS')}
+                  />
+                )}
+              </div>
               <div className="pt-1 border-t border-[var(--border)]">
                 <button
                   type="button"
@@ -499,6 +530,45 @@ export function AppStore({
               </Button>
             </div>
           )}
+        </Modal>
+      )}
+
+      {importModal && (
+        <Modal title={t('导入 Compose / CasaOS / 1Panel 模板', 'Import Compose / CasaOS / 1Panel Template')} onClose={() => setImportModal(false)} widthClass="max-w-lg">
+          <div className="space-y-3">
+            <div className="text-[11px] text-[var(--text-muted)]">
+              {t('自动识别 ${VAR:-default} 占位符与端口/密码特征，生成可表单安装的自定义模板。', 'Automatically parses ${VAR:-default} placeholders into typed form fields.')}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Input className="h-8 w-full" placeholder={t('应用名称（可选）', 'App Name (optional)')} value={impName} onChange={(e) => setImpName(e.target.value)} />
+              <Input className="h-8 w-full" placeholder={t('分类（可选）', 'Category (optional)')} value={impCategory} onChange={(e) => setImpCategory(e.target.value)} />
+            </div>
+            <TextArea
+              className="mono text-[11px] w-full min-h-[180px]"
+              placeholder="services:\n  app:\n    image: ..."
+              value={impYaml}
+              onChange={(e) => setImpYaml(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onPress={() => setImportModal(false)}>{t('取消', 'Cancel')}</Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onPress={async () => {
+                  await api('/api/v1/apps/templates/import-compose', {
+                    method: 'POST',
+                    nodeId: 'local',
+                    body: JSON.stringify({ name: impName, category: impCategory, compose_yaml: impYaml }),
+                  })
+                  toast(t('模板已导入到应用市场', 'Template imported'))
+                  setImportModal(false)
+                  load()
+                }}
+              >
+                {t('解析并导入', 'Parse & Import')}
+              </Button>
+            </div>
+          </div>
         </Modal>
       )}
 

@@ -4,6 +4,7 @@ import { RefreshCw, Send } from 'lucide-react'
 import { api, fmtTime } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { HeroCheckbox, HeroTabs, LoadingCard, StatusDot, useConfirmDialog } from '../components/UiPrimitives'
+import { FleetBillingTab, FleetLatencyTab } from './FleetLatencyBilling'
 
 interface FleetNodeOpt {
   id: string
@@ -81,7 +82,7 @@ export function FleetView({
 }) {
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [sub, setSub] = useState<'containers' | 'websites' | 'certs' | 'alerts' | 'deploy'>('containers')
+  const [sub, setSub] = useState<'containers' | 'websites' | 'certs' | 'alerts' | 'latency' | 'billing' | 'deploy'>('containers')
   const [loading, setLoading] = useState(false)
   const [q, setQ] = useState('')
   const [nodeFilter, setNodeFilter] = useState('')
@@ -108,7 +109,7 @@ export function FleetView({
   }, [nodes])
 
   const loadSub = async (target = sub) => {
-    if (target === 'deploy') return
+    if (target === 'deploy' || target === 'latency' || target === 'billing') return
     setLoading(true)
     setErrs([])
     try {
@@ -210,10 +211,12 @@ export function FleetView({
             { key: 'websites', label: t('全部网站', 'Websites') },
             { key: 'certs', label: t('全部证书', 'Certs') },
             { key: 'alerts', label: t('全部告警', 'Alerts') },
+            { key: 'latency', label: t('延迟曲线', 'Latency') },
+            { key: 'billing', label: t('资产账单', 'Billing') },
             ...(!isViewer ? [{ key: 'deploy', label: t('批量下发 Compose', 'Batch Compose') }] : []),
           ]}
         />
-        {sub !== 'deploy' && (
+        {sub !== 'deploy' && sub !== 'latency' && sub !== 'billing' && (
           <div className="flex flex-wrap items-center gap-2">
             <Input
               className="h-8 w-44 text-[12px]"
@@ -385,6 +388,9 @@ export function FleetView({
           )}
         </div>
       )}
+
+      {!loading && sub === 'latency' && <FleetLatencyTab toast={toast} isViewer={isViewer} />}
+      {!loading && sub === 'billing' && <FleetBillingTab toast={toast} isViewer={isViewer} />}
 
       {sub === 'deploy' && !isViewer && (
         <Card className="panel-card p-4 space-y-3">

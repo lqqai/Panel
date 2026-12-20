@@ -503,6 +503,8 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.ddnsSvc.Start()
 	s.tm.StartIperf3PublicNodeScheduler()
 	s.appStoreSvc.StartPeriodicRefresh()
+	s.startFleetLatencyScheduler()
+	s.startAIInspectScheduler()
 	s.initTGBot()
 	s.acmeSvc.StartAutoRenew(func(certID string) {
 		s.onCertReplaced(certID, "auto_renew")
@@ -1047,6 +1049,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/agent/install.sh", s.handleAgentInstallScript)
 	mux.HandleFunc("GET /api/v1/agent/binary", s.handleAgentBinary)
 	mux.HandleFunc("GET /api/v1/public/status/{slug}", s.handlePublicStatusJSON)
+	mux.HandleFunc("GET /api/v1/public/demo-info", s.handlePublicDemoInfo)
 	mux.HandleFunc("POST /api/v1/public/deploy-webhook/{id}", s.authSvc.RateLimit(true, s.handleDeployWebhook))
 	if withUI {
 		mux.HandleFunc("GET /status/{slug}", s.handlePublicStatusHTML)
@@ -1112,6 +1115,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("GET /api/v1/nodes", s.handleListNodes)
 	reg("GET /api/v1/nodes/overview", s.handleNodesOverview)
 	s.registerFleetRoutes(reg)
+	s.registerFleetExtraRoutes(reg)
 	reg("GET /api/v1/forwards/exposed-ports", s.handleExposedPortsMatrix)
 	reg("POST /api/v1/forwards/sync-subscriptions", s.handleSyncForwardSubscriptions)
 	reg("POST /api/v1/forwards/probe", s.handleProbeForwards)
@@ -1138,6 +1142,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("POST /api/v1/ai/providers/models", s.handleFetchAIModels)
 	reg("POST /api/v1/ai/chat/stream", s.handleAIChatStream)
 	s.registerAIOpsRoutes(reg)
+	s.registerAIInspectRoutes(reg)
 
 	reg("GET /api/v1/notifications/channels", s.handleListNotifyChannels)
 	reg("POST /api/v1/notifications/channels", s.handleSaveNotifyChannel)

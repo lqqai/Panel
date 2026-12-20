@@ -188,6 +188,9 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if req.TrafficLimitGB != nil || req.TrafficResetDay != nil || req.TrafficMode != nil {
+		s.syncNodeTrafficQuota(node)
+	}
 	fillLocalNodeIP(r, &node)
 	auth.WriteJSON(w, 200, 0, node, "ok")
 }

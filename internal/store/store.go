@@ -22,7 +22,7 @@ import (
 	"panel/internal/version"
 )
 
-const CurrentSchemaVersion = 3
+const CurrentSchemaVersion = 4
 
 // Store wraps the SQLite connection and Vault for encrypted credential storage.
 type Store struct {
@@ -154,6 +154,11 @@ func (s *Store) seedDefaults() error {
 		"appstore_sources":        `["https://raw.githubusercontent.com/hugqq/Panel/main/appstore/index.json"]`,
 		"ai_alert_analysis":       "false",
 		"ai_allow_dangerous_exec": "false",
+		"ai_inspect_enabled":      "false",
+		"ai_inspect_schedule":     "weekly",
+		"ai_inspect_hour":         "9",
+		"fleet_ping_targets":      `[{"name":"Cloudflare","host":"1.1.1.1"},{"name":"Google DNS","host":"8.8.8.8"},{"name":"阿里 DNS","host":"223.5.5.5"}]`,
+		"asset_fx_rates":          `{"CNY":1,"USD":7.25,"EUR":7.85,"GBP":9.2,"HKD":0.93,"JPY":0.048}`,
 	}
 	for k, val := range defaults {
 		_, err := s.DB.Exec(`INSERT OR IGNORE INTO settings(key, value, is_encrypted, updated_at) VALUES (?, ?, 0, ?)`, k, val, now)
@@ -208,6 +213,18 @@ func (s *Store) seedDefaults() error {
 			_ = os.WriteFile(initFile, []byte(fmt.Sprintf("username=admin\npassword=%s\nentrance=/panel\n", initPass)), 0o600)
 			log.Printf("[PANEL] Initial admin created (username: admin, entrance: /panel). Credentials written to %s (mode 0600)", initFile)
 		}
+	}
+
+	// 3b. Optional read-only demo account when PANEL_DEMO_MODE=1
+	if os.Getenv("PANEL_DEMO_MODE") == "1" {
+		demoPass := strings.TrimSpace(os.Getenv("PANEL_DEMO_PASS"))
+		if demoPass == "" {
+			demoPass = "DemoPanel123!"
+		}
+		_, _ = s.DB.Exec(`INSERT INTO users(id, username, password_hash, role, created_at, updated_at)
+			VALUES ('usr_demo', 'demo', ?, 'viewer', ?, ?)
+			ON CONFLICT(username) DO UPDATE SET role='viewer', password_hash=excluded.password_hash, updated_at=excluded.updated_at`,
+			HashPassword(demoPass), now, now)
 	}
 
 	// 4. Default WireGuard network (disabled until deployed)
@@ -331,6 +348,13 @@ func (s *Store) PruneRetention() {
 		}
 	}
 	_, _ = s.DB.Exec(`DELETE FROM monitor_checks WHERE checked_at < ?`, now-int64(monitorDays)*86400)
+	metricsDays := 7
+	if raw := strings.TrimSpace(s.GetSetting("metrics_retention_days")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 1 && n <= 3650 {
+			metricsDays = n
+		}
+	}
+	_, _ = s.DB.Exec(`DELETE FROM node_ping_points WHERE ts < ?`, now-int64(metricsDays)*86400)
 	cutoffDay := time.Now().AddDate(0, 0, -400).Format("2006-01-02")
 	_, _ = s.DB.Exec(`DELETE FROM traffic_daily WHERE day_date < ?`, cutoffDay)
 	_, _ = s.DB.Exec(`PRAGMA wal_checkpoint(PASSIVE)`)

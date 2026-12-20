@@ -764,4 +764,16 @@ CREATE TABLE IF NOT EXISTS deploy_releases (
     finished_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_deploy_releases_proj ON deploy_releases(project_id, started_at DESC);
+
+-- Multi-node latency / packet-loss history (SmokePing style)
+CREATE TABLE IF NOT EXISTS node_ping_points (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id     TEXT NOT NULL,
+    target_name TEXT NOT NULL,
+    target_host TEXT NOT NULL,
+    latency_ms  REAL NOT NULL DEFAULT 0,
+    loss_pct    REAL NOT NULL DEFAULT 0,
+    ts          INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_node_ping_ts ON node_ping_points(node_id, target_name, ts DESC);
 `

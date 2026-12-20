@@ -172,6 +172,30 @@ var schemaMigrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 4,
+		Name:    "fleet_latency_points",
+		Up: func(tx *sql.Tx) error {
+			stmts := []string{
+				`CREATE TABLE IF NOT EXISTS node_ping_points (
+					id          INTEGER PRIMARY KEY AUTOINCREMENT,
+					node_id     TEXT NOT NULL,
+					target_name TEXT NOT NULL,
+					target_host TEXT NOT NULL,
+					latency_ms  REAL NOT NULL DEFAULT 0,
+					loss_pct    REAL NOT NULL DEFAULT 0,
+					ts          INTEGER NOT NULL
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_node_ping_ts ON node_ping_points(node_id, target_name, ts DESC)`,
+			}
+			for _, q := range stmts {
+				if _, err := tx.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // runMigrations executes all pending migrations strictly in version order, each wrapped in a SQL transaction.

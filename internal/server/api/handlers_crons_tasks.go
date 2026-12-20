@@ -647,6 +647,11 @@ var allowedSettingKeys = map[string]bool{
 	"appstore_sources":        true,
 	"ai_alert_analysis":       true,
 	"ai_allow_dangerous_exec": true,
+	"ai_inspect_enabled":      true,
+	"ai_inspect_schedule":     true,
+	"ai_inspect_hour":         true,
+	"fleet_ping_targets":      true,
+	"asset_fx_rates":          true,
 }
 
 func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,46 @@
+{
+  "slug": "nextcloud",
+  "name": "Nextcloud",
+  "category": "文件 / 网盘",
+  "description": "开源全功能私有云盘、协同文档、日历与联系人套件。",
+  "icon": "☁️",
+  "homepage": "https://nextcloud.com",
+  "tags": [
+    "cloud",
+    "storage",
+    "sync"
+  ],
+  "version": "30-apache",
+  "fields": [
+    {
+      "key": "NC_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8086",
+      "required": true
+    },
+    {
+      "key": "NEXTCLOUD_ADMIN_USER",
+      "label_zh": "管理员账号",
+      "label_en": "Admin User",
+      "type": "text",
+      "default": "admin",
+      "required": true
+    },
+    {
+      "key": "NEXTCLOUD_ADMIN_PASSWORD",
+      "label_zh": "管理员密码",
+      "label_en": "Admin Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "upgrade_strategy": "recreate",
+  "post_install": "默认使用 SQLite 开箱即用；绑定域名 HTTPS 后可在后台配置可信域名。"
+}

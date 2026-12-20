@@ -1,0 +1,54 @@
+{
+  "slug": "pgvector",
+  "name": "PostgreSQL + pgvector",
+  "category": "数据库",
+  "description": "内置 pgvector 扩展的 PostgreSQL 17，适用于 RAG 与 AI 应用向量检索。",
+  "icon": "🧠",
+  "homepage": "https://github.com/pgvector/pgvector",
+  "tags": [
+    "database",
+    "ai",
+    "vector"
+  ],
+  "version": "pg17",
+  "fields": [
+    {
+      "key": "PGV_PORT",
+      "label_zh": "监听端口",
+      "label_en": "Port",
+      "type": "port",
+      "default": "5433",
+      "required": true
+    },
+    {
+      "key": "POSTGRES_USER",
+      "label_zh": "管理员用户",
+      "label_en": "Admin User",
+      "type": "text",
+      "default": "postgres",
+      "required": true
+    },
+    {
+      "key": "POSTGRES_PASSWORD",
+      "label_zh": "管理员密码",
+      "label_en": "Admin Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    },
+    {
+      "key": "POSTGRES_DB",
+      "label_zh": "默认数据库",
+      "label_en": "Default DB",
+      "type": "text",
+      "default": "vectors",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./pgdata"
+  ],
+  "upgrade_strategy": "recreate",
+  "post_install": "仅绑定 127.0.0.1；连接后执行 CREATE EXTENSION vector; 启用扩展。"
+}

@@ -127,8 +127,8 @@ interface NQNetReport {
 interface NQHardwareReport {
   head: { ip: string; time: string; version: string }
   os: Record<string, string>
-  cpu: Record<string, unknown>
-  memory: Record<string, unknown>
+  cpu: { model?: string; benchmarks?: { sysbench?: { single?: unknown; multi?: unknown } }; [k: string]: unknown }
+  memory: { summary?: { total?: unknown }; [k: string]: unknown }
   disk: Record<string, unknown>
   fio?: { mode: string; block_size: string; iops?: number; bw_kbps?: number }[]
   benchmark: Record<string, unknown>

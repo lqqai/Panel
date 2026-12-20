@@ -1,0 +1,47 @@
+{
+  "slug": "immich",
+  "name": "Immich",
+  "category": "影音媒体",
+  "description": "高性能自托管相册与照片备份服务（精简单栈编排）。",
+  "icon": "🖼️",
+  "homepage": "https://immich.app",
+  "tags": [
+    "photo",
+    "backup",
+    "media"
+  ],
+  "version": "v1.129.0",
+  "fields": [
+    {
+      "key": "IMMICH_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "2283",
+      "required": true
+    },
+    {
+      "key": "DB_PASSWORD",
+      "label_zh": "数据库密码",
+      "label_en": "DB Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    },
+    {
+      "key": "UPLOAD_LOCATION",
+      "label_zh": "照片存储路径",
+      "label_en": "Upload Path",
+      "type": "path",
+      "default": "./library",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./postgres",
+    "./library"
+  ],
+  "upgrade_strategy": "recreate",
+  "post_install": "请至少预留 2 GiB 内存并配合 HTTPS 反向代理访问。"
+}

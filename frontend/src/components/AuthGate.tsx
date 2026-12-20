@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Button, Card, Input, Label, Spinner } from '@heroui/react'
 import { Languages, Lock, ShieldCheck } from 'lucide-react'
 import { ApiError, api } from '../lib/api'
@@ -17,6 +17,15 @@ export function AuthGate({
   const [totpCode, setTotpCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [demoInfo, setDemoInfo] = useState<{ enabled: boolean; username?: string; password?: string; note?: string } | null>(null)
+
+  useEffect(() => {
+    api<{ enabled: boolean; username?: string; password?: string; note?: string }>('/api/v1/public/demo-info', { silentError: true })
+      .then((d) => {
+        if (d?.enabled) setDemoInfo(d)
+      })
+      .catch(() => {})
+  }, [])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -88,6 +97,21 @@ export function AuthGate({
             </Button>
           </div>
         </Card.Header>
+        {demoInfo?.enabled && !mfaTicket && (
+          <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] p-2.5 flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-[var(--text-muted)]">{demoInfo.note || t('只读演示环境已启用', 'Read-only demo enabled')}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => {
+                setUsername(demoInfo.username || 'demo')
+                setPassword(demoInfo.password || '')
+              }}
+            >
+              {t('填入演示账号', 'Fill Demo')}
+            </Button>
+          </div>
+        )}
 
         <Card.Content className="p-0">
           {!mfaTicket ? (

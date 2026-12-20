@@ -180,7 +180,7 @@ func (s *Server) handleAssetsSummary(w http.ResponseWriter, r *http.Request) {
 				m = 0
 			}
 			monthlyByCurrency[c] = math.Round((monthlyByCurrency[c]+m)*100) / 100
-			totalMonthlyCNY += monthlyCostCNY(n.RenewPrice, c, n.BillingCycle)
+			totalMonthlyCNY += s.monthlyCostCNYDynamic(n.RenewPrice, c, n.BillingCycle)
 		}
 		used, limit := int64(0), int64(0)
 		if n.IsLocal {

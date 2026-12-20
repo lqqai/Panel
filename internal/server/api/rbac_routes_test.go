@@ -49,6 +49,12 @@ func TestAllRegisteredRoutesHaveRBACMapping(t *testing.T) {
 	srv.registerDeployRoutes(func(pattern string, _ http.HandlerFunc) {
 		patterns = append(patterns, pattern)
 	})
+	srv.registerFleetExtraRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerAIInspectRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
 
 	for _, pat := range patterns {
 		parts := strings.SplitN(pat, " ", 2)

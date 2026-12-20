@@ -14,7 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"panel/internal/agentcore/website"
 	"panel/internal/auth"
+	"panel/internal/server/acme"
 	"panel/internal/server/appstore"
 )
 
@@ -24,6 +26,7 @@ func (s *Server) registerAppStoreRoutes(reg func(string, http.HandlerFunc)) {
 	reg("GET /api/v1/apps/templates", s.handleAppStoreListTemplates)
 	reg("POST /api/v1/apps/templates", s.handleSaveAppTemplate)
 	reg("POST /api/v1/apps/templates/sync", s.handleAppStoreSync)
+	reg("POST /api/v1/apps/templates/import-compose", s.handleAppStoreImportCompose)
 	reg("DELETE /api/v1/apps/templates/{id}", s.handleDeleteAppTemplate)
 	reg("GET /api/v1/apps/sources", s.handleAppStoreGetSources)
 	reg("PUT /api/v1/apps/sources", s.handleAppStorePutSources)
@@ -121,6 +124,97 @@ func (s *Server) handleAppStoreSync(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, 200, 0, res, "ok")
 }
 
+func (s *Server) handleAppStoreImportCompose(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name        string `json:"name"`
+		Slug        string `json:"slug"`
+		Category    string `json:"category"`
+		ComposeYAML string `json:"compose_yaml"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	tpl, err := appstore.ParseComposeToTemplate(req.ComposeYAML, req.Name, req.Slug, req.Category)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	fieldsJSON, _ := json.Marshal(tpl.Fields)
+	tagsJSON, _ := json.Marshal(tpl.Tags)
+	now := time.Now().Unix()
+	id := "tpl_" + tpl.Slug
+	_, err = s.st.DB.Exec(`INSERT INTO app_templates(id, slug, name, category, version, compose_yaml, env_schema_json, description, icon, tags_json, is_builtin, source_url, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'custom', ?, ?)
+		ON CONFLICT(slug) DO UPDATE SET name=excluded.name, category=excluded.category, version=excluded.version, compose_yaml=excluded.compose_yaml, env_schema_json=excluded.env_schema_json, source_url='custom', updated_at=excluded.updated_at WHERE app_templates.is_builtin=0`,
+		id, tpl.Slug, tpl.Name, tpl.Category, tpl.Version, tpl.ComposeYAML, string(fieldsJSON), tpl.Description, tpl.Icon, string(tagsJSON), now, now)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, tpl, "ok")
+}
+
+// attachAppProxyAndSSL optionally creates a reverse proxy website and attempts HTTP-01 ACME issuance.
+func (s *Server) attachAppProxyAndSSL(ctx context.Context, targetNode, appName, domain string, port int, autoSSL bool, appendLog func(string)) {
+	domain = strings.TrimSpace(domain)
+	if domain == "" || port <= 0 {
+		return
+	}
+	appendLog(fmt.Sprintf("[proxy] creating reverse proxy %s -> 127.0.0.1:%d ...\n", domain, port))
+	spec := website.Site{
+		Name:             appName,
+		Domains:          []string{domain},
+		SiteType:         "proxy",
+		ProxyTarget:      fmt.Sprintf("http://127.0.0.1:%d", port),
+		WebsocketEnabled: true,
+	}
+	var siteID string
+	if targetNode == "local" {
+		site, err := s.wm.Create(spec)
+		if err != nil {
+			appendLog(fmt.Sprintf("[proxy] warning: create site failed: %v\n", err))
+			return
+		}
+		siteID = site.ID
+	} else {
+		payload, _ := json.Marshal(spec)
+		resp, err := s.hub.ForwardWithOptions(ctx, targetNode, http.MethodPost, "/api/v1/websites", map[string]string{"Content-Type": "application/json"}, payload, 30*time.Second)
+		if err != nil || resp.Status >= 400 {
+			appendLog(fmt.Sprintf("[proxy] warning: remote create site failed: %v %s\n", err, string(resp.Body)))
+			return
+		}
+		var env struct {
+			Data website.Site `json:"data"`
+		}
+		_ = json.Unmarshal(resp.Body, &env)
+		siteID = env.Data.ID
+	}
+	appendLog(fmt.Sprintf("[proxy] website %s bound to %s\n", siteID, domain))
+	if !autoSSL || siteID == "" {
+		return
+	}
+	appendLog(fmt.Sprintf("[ssl] requesting HTTP-01 ACME certificate for %s ...\n", domain))
+	cert, err := s.acmeSvc.Issue(acme.IssueRequest{
+		NodeID:        targetNode,
+		Domains:       []string{domain},
+		ChallengeType: "http-01",
+		CAProvider:    "letsencrypt",
+		AutoRenew:     true,
+	}, appendLog)
+	if err != nil {
+		appendLog(fmt.Sprintf("[ssl] warning: certificate issuance skipped/failed: %v\n", err))
+		return
+	}
+	if targetNode == "local" {
+		_ = s.wm.BindCert(siteID, cert.ID, true, true)
+	} else {
+		sslPayload, _ := json.Marshal(map[string]any{"cert_id": cert.ID, "force_https": true})
+		_, _ = s.hub.ForwardWithOptions(ctx, targetNode, http.MethodPost, "/api/v1/websites/"+siteID+"/ssl", map[string]string{"Content-Type": "application/json"}, sslPayload, 20*time.Second)
+	}
+	appendLog(fmt.Sprintf("[ssl] HTTPS enabled on %s (cert %s)\n", domain, cert.ID))
+}
+
 func checkLocalPortAvailable(port int) bool {
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
@@ -155,6 +249,9 @@ func (s *Server) handleAppStoreInstall(w http.ResponseWriter, r *http.Request) {
 		Env         json.RawMessage   `json:"env"`
 		ComposeYAML string            `json:"compose_yaml"`
 		PurgeData   bool              `json:"purge_data"`
+		Domain      string            `json:"domain"`
+		AutoSSL     bool              `json:"auto_ssl"`
+		ProxyPort   int               `json:"proxy_port"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -250,6 +347,11 @@ func (s *Server) handleAppStoreInstall(w http.ResponseWriter, r *http.Request) {
 	for _, k := range rendered.GeneratedKeys {
 		genSecrets[k] = rendered.Values[k]
 	}
+	proxyPort := req.ProxyPort
+	if proxyPort <= 0 && len(rendered.HostPorts) > 0 {
+		proxyPort = rendered.HostPorts[0]
+	}
+	cleanDomain := strings.TrimSpace(req.Domain)
 
 	if targetNode != "local" {
 		payload, _ := json.Marshal(map[string]any{
@@ -278,6 +380,9 @@ func (s *Server) handleAppStoreInstall(w http.ResponseWriter, r *http.Request) {
 			}
 			_, _ = s.st.DB.Exec(`UPDATE installed_apps SET status='running', updated_at=? WHERE id=?`, time.Now().Unix(), appID)
 			appendLog(string(resp.Body) + "\n")
+			if cleanDomain != "" {
+				s.attachAppProxyAndSSL(ctx, targetNode, stackName, cleanDomain, proxyPort, req.AutoSSL, appendLog)
+			}
 			return nil
 		})
 		auth.WriteJSON(w, 200, 0, map[string]any{
@@ -297,6 +402,9 @@ func (s *Server) handleAppStoreInstall(w http.ResponseWriter, r *http.Request) {
 			st = "failed"
 		}
 		_, _ = s.st.DB.Exec(`UPDATE installed_apps SET status=?, updated_at=? WHERE id=?`, st, time.Now().Unix(), appID)
+		if err == nil && cleanDomain != "" {
+			s.attachAppProxyAndSSL(ctx, "local", stackName, cleanDomain, proxyPort, req.AutoSSL, appendLog)
+		}
 		return err
 	})
 	auth.WriteJSON(w, 200, 0, map[string]any{

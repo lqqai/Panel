@@ -1118,6 +1118,290 @@
       "post_install": "访问 https://127.0.0.1:9443（或反代域名）设置管理员密码。",
       "upgrade_strategy": "recreate",
       "compose_yaml": "services:\n  portainer:\n    image: portainer/portainer-ce:2.27.3\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PORTAINER_PORT:-9443}:9443\"\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n      - ./data:/data\n"
+    },
+    {
+      "slug": "nextcloud",
+      "name": "Nextcloud",
+      "category": "文件 / 网盘",
+      "description": "开源全功能私有云盘、协同文档、日历与联系人套件。",
+      "icon": "☁️",
+      "homepage": "https://nextcloud.com",
+      "tags": [
+        "cloud",
+        "storage",
+        "sync"
+      ],
+      "version": "30-apache",
+      "fields": [
+        {
+          "key": "NC_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8086",
+          "required": true
+        },
+        {
+          "key": "NEXTCLOUD_ADMIN_USER",
+          "label_zh": "管理员账号",
+          "label_en": "Admin User",
+          "type": "text",
+          "default": "admin",
+          "required": true
+        },
+        {
+          "key": "NEXTCLOUD_ADMIN_PASSWORD",
+          "label_zh": "管理员密码",
+          "label_en": "Admin Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "默认使用 SQLite 开箱即用；绑定域名 HTTPS 后可在后台配置可信域名。",
+      "compose_yaml": "services:\n  nextcloud:\n    image: nextcloud:30-apache\n    restart: unless-stopped\n    environment:\n      SQLITE_DATABASE: nextcloud\n      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER:-admin}\n      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:-panel_nc_pass}\n    ports:\n      - \"127.0.0.1:${NC_PORT:-8086}:80\"\n    volumes:\n      - ./data:/var/www/html\n"
+    },
+    {
+      "slug": "paperless-ngx",
+      "name": "Paperless-ngx",
+      "category": "效率 / 阅读",
+      "description": "带 OCR 识别与全文检索的自托管电子文档管理系统。",
+      "icon": "📄",
+      "homepage": "https://docs.paperless-ngx.com",
+      "tags": [
+        "docs",
+        "ocr",
+        "archive"
+      ],
+      "version": "2.14",
+      "fields": [
+        {
+          "key": "PL_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8010",
+          "required": true
+        },
+        {
+          "key": "PAPERLESS_SECRET_KEY",
+          "label_zh": "Secret Key",
+          "label_en": "Secret Key",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        },
+        {
+          "key": "PAPERLESS_ADMIN_USER",
+          "label_zh": "管理员账号",
+          "label_en": "Admin User",
+          "type": "text",
+          "default": "admin",
+          "required": true
+        },
+        {
+          "key": "PAPERLESS_ADMIN_PASSWORD",
+          "label_zh": "管理员密码",
+          "label_en": "Admin Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        }
+      ],
+      "backup_paths": [
+        "./data",
+        "./media"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "密码与 Secret Key 留空自动生成；支持丢入 ./consume 自动归档。",
+      "compose_yaml": "services:\n  broker:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n  webserver:\n    image: ghcr.io/paperless-ngx/paperless-ngx:2.14\n    restart: unless-stopped\n    depends_on:\n      - broker\n    ports:\n      - \"127.0.0.1:${PL_PORT:-8010}:8000\"\n    environment:\n      PAPERLESS_REDIS: redis://broker:6379\n      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:-panel_pl_secret}\n      PAPERLESS_ADMIN_USER: ${PAPERLESS_ADMIN_USER:-admin}\n      PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_ADMIN_PASSWORD:-panel_pl_pass}\n      PAPERLESS_TIME_ZONE: ${TZ:-Asia/Shanghai}\n    volumes:\n      - ./data:/usr/src/paperless/data\n      - ./media:/usr/src/paperless/media\n      - ./consume:/usr/src/paperless/consume\n"
+    },
+    {
+      "slug": "beszel",
+      "name": "Beszel Hub",
+      "category": "监控",
+      "description": "超轻量级多服务器历史指标与 Docker 容器监控平台。",
+      "icon": "📊",
+      "homepage": "https://beszel.dev",
+      "tags": [
+        "monitor",
+        "vps",
+        "docker"
+      ],
+      "version": "0.10",
+      "fields": [
+        {
+          "key": "BESZEL_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8095",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./beszel_data"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "打开 Web 界面创建管理员并按提示接入受控节点。",
+      "compose_yaml": "services:\n  beszel:\n    image: henrygd/beszel:0.10\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${BESZEL_PORT:-8095}:8090\"\n    volumes:\n      - ./beszel_data:/beszel_data\n"
+    },
+    {
+      "slug": "immich",
+      "name": "Immich",
+      "category": "影音媒体",
+      "description": "高性能自托管相册与照片备份服务（精简单栈编排）。",
+      "icon": "🖼️",
+      "homepage": "https://immich.app",
+      "tags": [
+        "photo",
+        "backup",
+        "media"
+      ],
+      "version": "v1.129.0",
+      "fields": [
+        {
+          "key": "IMMICH_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "2283",
+          "required": true
+        },
+        {
+          "key": "DB_PASSWORD",
+          "label_zh": "数据库密码",
+          "label_en": "DB Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        },
+        {
+          "key": "UPLOAD_LOCATION",
+          "label_zh": "照片存储路径",
+          "label_en": "Upload Path",
+          "type": "path",
+          "default": "./library",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./postgres",
+        "./library"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "请至少预留 2 GiB 内存并配合 HTTPS 反向代理访问。",
+      "compose_yaml": "services:\n  redis:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n  database:\n    image: tensorchord/pgvecto-rs:pg14-v0.2.0\n    restart: unless-stopped\n    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD:-immich_pass}\n      POSTGRES_USER: postgres\n      POSTGRES_DB: immich\n    volumes:\n      - ./postgres:/var/lib/postgresql/data\n  immich-server:\n    image: ghcr.io/immich-app/immich-server:v1.129.0\n    restart: unless-stopped\n    depends_on:\n      - redis\n      - database\n    ports:\n      - \"127.0.0.1:${IMMICH_PORT:-2283}:2283\"\n    environment:\n      DB_HOSTNAME: database\n      DB_USERNAME: postgres\n      DB_PASSWORD: ${DB_PASSWORD:-immich_pass}\n      DB_DATABASE_NAME: immich\n      REDIS_HOSTNAME: redis\n    volumes:\n      - ${UPLOAD_LOCATION:-./library}:/usr/src/app/upload\n"
+    },
+    {
+      "slug": "npm",
+      "name": "Nginx Proxy Manager",
+      "category": "Web / 网关",
+      "description": "可视化 Nginx 反向代理与 SSL 证书管理面板。",
+      "icon": "🧭",
+      "homepage": "https://nginxproxymanager.com",
+      "tags": [
+        "proxy",
+        "nginx",
+        "ssl"
+      ],
+      "version": "2.12.3",
+      "fields": [
+        {
+          "key": "NPM_HTTP_PORT",
+          "label_zh": "HTTP 端口",
+          "label_en": "HTTP Port",
+          "type": "port",
+          "default": "80",
+          "required": true
+        },
+        {
+          "key": "NPM_HTTPS_PORT",
+          "label_zh": "HTTPS 端口",
+          "label_en": "HTTPS Port",
+          "type": "port",
+          "default": "443",
+          "required": true
+        },
+        {
+          "key": "NPM_ADMIN_PORT",
+          "label_zh": "管理端口",
+          "label_en": "Admin Port",
+          "type": "port",
+          "default": "81",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data",
+        "./letsencrypt"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "初始账号 admin@example.com / changeme，登录后立即修改。",
+      "compose_yaml": "services:\n  npm:\n    image: jc21/nginx-proxy-manager:2.12.3\n    restart: unless-stopped\n    ports:\n      - \"${NPM_HTTP_PORT:-80}:80\"\n      - \"${NPM_HTTPS_PORT:-443}:443\"\n      - \"127.0.0.1:${NPM_ADMIN_PORT:-81}:81\"\n    volumes:\n      - ./data:/data\n      - ./letsencrypt:/etc/letsencrypt\n"
+    },
+    {
+      "slug": "pgvector",
+      "name": "PostgreSQL + pgvector",
+      "category": "数据库",
+      "description": "内置 pgvector 扩展的 PostgreSQL 17，适用于 RAG 与 AI 应用向量检索。",
+      "icon": "🧠",
+      "homepage": "https://github.com/pgvector/pgvector",
+      "tags": [
+        "database",
+        "ai",
+        "vector"
+      ],
+      "version": "pg17",
+      "fields": [
+        {
+          "key": "PGV_PORT",
+          "label_zh": "监听端口",
+          "label_en": "Port",
+          "type": "port",
+          "default": "5433",
+          "required": true
+        },
+        {
+          "key": "POSTGRES_USER",
+          "label_zh": "管理员用户",
+          "label_en": "Admin User",
+          "type": "text",
+          "default": "postgres",
+          "required": true
+        },
+        {
+          "key": "POSTGRES_PASSWORD",
+          "label_zh": "管理员密码",
+          "label_en": "Admin Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        },
+        {
+          "key": "POSTGRES_DB",
+          "label_zh": "默认数据库",
+          "label_en": "Default DB",
+          "type": "text",
+          "default": "vectors",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./pgdata"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "仅绑定 127.0.0.1；连接后执行 CREATE EXTENSION vector; 启用扩展。",
+      "compose_yaml": "services:\n  pgvector:\n    image: pgvector/pgvector:pg17\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PGV_PORT:-5433}:5432\"\n    environment:\n      POSTGRES_USER: ${POSTGRES_USER:-postgres}\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pgv_pass}\n      POSTGRES_DB: ${POSTGRES_DB:-vectors}\n    volumes:\n      - ./pgdata:/var/lib/postgresql/data\n"
     }
   ]
 }

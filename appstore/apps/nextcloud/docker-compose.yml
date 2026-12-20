@@ -1,0 +1,12 @@
+services:
+  nextcloud:
+    image: nextcloud:30-apache
+    restart: unless-stopped
+    environment:
+      SQLITE_DATABASE: nextcloud
+      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER:-admin}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:-panel_nc_pass}
+    ports:
+      - "127.0.0.1:${NC_PORT:-8086}:80"
+    volumes:
+      - ./data:/var/www/html

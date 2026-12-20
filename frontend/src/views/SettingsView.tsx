@@ -6,6 +6,7 @@ import { navigateTo, useHashTab } from '../lib/nav'
 import { QrCodeSvg } from '../components/QrCodeSvg'
 import { SettingsUsersTab } from '../components/settings/SettingsUsersTab'
 import { AccessControl } from '../components/settings/AccessControl'
+import { AiInspectCard } from '../components/settings/AiInspectCard'
 import {
   AutoScrollPre,
   ConfirmDialog,
@@ -1350,6 +1351,7 @@ export function SettingsView({
                   onChange={(v) => saveSettings({ ai_allow_dangerous_exec: v ? 'true' : 'false' })}
                 />
               </div>
+              <AiInspectCard settings={settings} onSaveSettings={saveSettings} toast={toast} />
             </div>
           </ViewportCard>
 

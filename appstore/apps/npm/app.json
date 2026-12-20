@@ -1,0 +1,46 @@
+{
+  "slug": "npm",
+  "name": "Nginx Proxy Manager",
+  "category": "Web / 网关",
+  "description": "可视化 Nginx 反向代理与 SSL 证书管理面板。",
+  "icon": "🧭",
+  "homepage": "https://nginxproxymanager.com",
+  "tags": [
+    "proxy",
+    "nginx",
+    "ssl"
+  ],
+  "version": "2.12.3",
+  "fields": [
+    {
+      "key": "NPM_HTTP_PORT",
+      "label_zh": "HTTP 端口",
+      "label_en": "HTTP Port",
+      "type": "port",
+      "default": "80",
+      "required": true
+    },
+    {
+      "key": "NPM_HTTPS_PORT",
+      "label_zh": "HTTPS 端口",
+      "label_en": "HTTPS Port",
+      "type": "port",
+      "default": "443",
+      "required": true
+    },
+    {
+      "key": "NPM_ADMIN_PORT",
+      "label_zh": "管理端口",
+      "label_en": "Admin Port",
+      "type": "port",
+      "default": "81",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data",
+    "./letsencrypt"
+  ],
+  "upgrade_strategy": "recreate",
+  "post_install": "初始账号 admin@example.com / changeme，登录后立即修改。"
+}

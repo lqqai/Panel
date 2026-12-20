@@ -100,6 +100,7 @@ $env:PANEL_ALLOW_HTTP="1"; go run ./cmd/panel-server
 - 术语表：[docs/GLOSSARY.md](docs/GLOSSARY.md)
 - 应用商店模板提交指南：[appstore/README.md](appstore/README.md)
 - 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 公开只读 Demo 部署与录屏指南：[docs/DEMO.md](docs/DEMO.md)
 - 安全策略：[SECURITY.md](SECURITY.md)
 
 ## Roadmap

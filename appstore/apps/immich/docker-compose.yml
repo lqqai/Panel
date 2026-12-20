@@ -1,0 +1,29 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+  database:
+    image: tensorchord/pgvecto-rs:pg14-v0.2.0
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-immich_pass}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:v1.129.0
+    restart: unless-stopped
+    depends_on:
+      - redis
+      - database
+    ports:
+      - "127.0.0.1:${IMMICH_PORT:-2283}:2283"
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:-immich_pass}
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: redis
+    volumes:
+      - ${UPLOAD_LOCATION:-./library}:/usr/src/app/upload

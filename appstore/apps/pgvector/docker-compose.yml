@@ -1,0 +1,12 @@
+services:
+  pgvector:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PGV_PORT:-5433}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pgv_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-vectors}
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data

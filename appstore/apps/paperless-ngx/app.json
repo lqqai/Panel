@@ -1,0 +1,56 @@
+{
+  "slug": "paperless-ngx",
+  "name": "Paperless-ngx",
+  "category": "效率 / 阅读",
+  "description": "带 OCR 识别与全文检索的自托管电子文档管理系统。",
+  "icon": "📄",
+  "homepage": "https://docs.paperless-ngx.com",
+  "tags": [
+    "docs",
+    "ocr",
+    "archive"
+  ],
+  "version": "2.14",
+  "fields": [
+    {
+      "key": "PL_PORT",
+      "label_zh": "Web 端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8010",
+      "required": true
+    },
+    {
+      "key": "PAPERLESS_SECRET_KEY",
+      "label_zh": "Secret Key",
+      "label_en": "Secret Key",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    },
+    {
+      "key": "PAPERLESS_ADMIN_USER",
+      "label_zh": "管理员账号",
+      "label_en": "Admin User",
+      "type": "text",
+      "default": "admin",
+      "required": true
+    },
+    {
+      "key": "PAPERLESS_ADMIN_PASSWORD",
+      "label_zh": "管理员密码",
+      "label_en": "Admin Password",
+      "type": "password",
+      "default": "",
+      "required": false,
+      "random": true
+    }
+  ],
+  "backup_paths": [
+    "./data",
+    "./media"
+  ],
+  "upgrade_strategy": "recreate",
+  "post_install": "密码与 Secret Key 留空自动生成；支持丢入 ./consume 自动归档。"
+}

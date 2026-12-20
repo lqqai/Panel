@@ -145,6 +145,7 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 		dlTickets: make(map[string]time.Time),
 		pruneStop: make(chan struct{}),
 	}
+	s.aiSvc.SeedCloudflareFromEnv()
 	s.mc.SetTrafficRecorder(s.trf.AddDelta)
 	s.trf.OnQuotaAction = func(stage string, usedBytes, limitBytes int64, cfg traffic.Config) {
 		usedGiB := float64(usedBytes) / (1024 * 1024 * 1024)

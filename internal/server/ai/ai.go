@@ -155,9 +155,65 @@ func (s *Service) FetchModels() ([]string, error) {
 }
 
 func (s *Service) FetchModelsContext(ctx context.Context, providerID string) ([]string, error) {
-	baseURL, apiKey, _, err := s.activeCreds(providerID)
-	if err != nil {
-		return nil, err
+	return s.FetchModelsWithCreds(ctx, providerID, "", "")
+}
+
+func sanitizeModelOverride(raw string) string {
+	m := strings.TrimSpace(raw)
+	if m == "" || len(m) > 128 {
+		return ""
+	}
+	for _, r := range m {
+		if r < 0x20 || r == 0x7f {
+			return ""
+		}
+	}
+	return m
+}
+
+func (s *Service) FetchModelsWithCreds(ctx context.Context, providerID, draftBaseURL, draftAPIKey string) ([]string, error) {
+	baseURL := strings.TrimRight(strings.TrimSpace(draftBaseURL), "/")
+	apiKey := strings.TrimSpace(draftAPIKey)
+	if strings.HasPrefix(apiKey, "••") {
+		apiKey = ""
+	}
+	if baseURL == "" || apiKey == "" {
+		if sBase, sKey, _, err := s.activeCreds(providerID); err == nil {
+			if baseURL == "" {
+				baseURL = sBase
+			}
+			if apiKey == "" && (strings.TrimSpace(draftBaseURL) == "" || strings.EqualFold(sBase, baseURL)) {
+				apiKey = sKey
+			}
+		}
+	}
+	if baseURL == "" {
+		return nil, errors.New("no enabled AI provider configured in Settings -> AI")
+	}
+	if searchURL, _, isCF := cloudflareModelsSearchURL(baseURL); isCF {
+		if searchURL == "" || apiKey == "" {
+			return cloudflareFreeModelsCopy(), nil
+		}
+		if err := validateProviderURL(searchURL); err != nil {
+			return cloudflareFreeModelsCopy(), nil
+		}
+		req, err := http.NewRequestWithContext(ctx, "GET", searchURL, nil)
+		if err != nil {
+			return cloudflareFreeModelsCopy(), nil
+		}
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		resp, err := proxyhttp.SafeClient(s.st, 12*time.Second).Do(req)
+		if err != nil {
+			return cloudflareFreeModelsCopy(), nil
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			return cloudflareFreeModelsCopy(), nil
+		}
+		if models, perr := parseCloudflareModelsResponse(io.LimitReader(resp.Body, 1<<20)); perr == nil && len(models) > 0 {
+			return models, nil
+		}
+		return cloudflareFreeModelsCopy(), nil
 	}
 	if err := validateProviderURL(baseURL); err != nil {
 		return nil, err
@@ -195,14 +251,21 @@ func (s *Service) FetchModelsContext(ctx context.Context, providerID string) ([]
 
 // StreamChat proxies an OpenAI-compatible SSE stream to w, injecting module context.
 func (s *Service) StreamChat(w http.ResponseWriter, scene, contextText string, messages []Message) {
-	s.StreamChatContext(context.Background(), w, "", scene, contextText, messages)
+	s.StreamChatWithModelContext(context.Background(), w, "", "", scene, contextText, messages)
 }
 
 func (s *Service) StreamChatContext(ctx context.Context, w http.ResponseWriter, providerID, scene, contextText string, messages []Message) {
+	s.StreamChatWithModelContext(ctx, w, providerID, "", scene, contextText, messages)
+}
+
+func (s *Service) StreamChatWithModelContext(ctx context.Context, w http.ResponseWriter, providerID, modelOverride, scene, contextText string, messages []Message) {
 	baseURL, apiKey, model, err := s.activeCreds(providerID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	if override := sanitizeModelOverride(modelOverride); override != "" {
+		model = override
 	}
 	if err := validateProviderURL(baseURL); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

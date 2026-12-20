@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Chip, Input } from '@heroui/react'
 import { Copy, Play, Send, Sparkles, Square, X } from 'lucide-react'
 import { api, copyText, getActiveNodeId, streamAIChat } from '../lib/api'
+import { CLOUDFLARE_FREE_MODELS, isCloudflareAIBaseURL } from '../lib/aiPresets'
 import { useI18n } from '../lib/i18n'
+import { navigateTo } from '../lib/nav'
 import { HeroSelect, Modal } from './UiPrimitives'
 
 interface AiProviderOpt {
   id: string
   name: string
+  base_url?: string
   model: string
   is_default: boolean
   enabled: boolean
@@ -73,6 +76,7 @@ export function AiDrawer({
   const [aiStreaming, setAiStreaming] = useState(false)
   const [providers, setProviders] = useState<AiProviderOpt[]>([])
   const [providerId, setProviderId] = useState('')
+  const [modelOverride, setModelOverride] = useState('')
   const aiScrollRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const lastMsgsRef = useRef(aiMsgs)
@@ -167,7 +171,7 @@ export function AiDrawer({
         abortRef.current = null
         setAiStreaming(false)
       },
-      { providerId: providerId || undefined, signal: ctrl.signal },
+      { providerId: providerId || undefined, model: modelOverride || undefined, signal: ctrl.signal },
     )
   }
 
@@ -240,6 +244,9 @@ export function AiDrawer({
         ]
 
   const activeNode = getActiveNodeId() || 'local'
+  const activeProvider = providers.find((p) => p.id === providerId) || providers[0]
+  const isActiveCF = Boolean(activeProvider && isCloudflareAIBaseURL(activeProvider.base_url || ''))
+  const activeModelValue = modelOverride || activeProvider?.model || ''
   const isDangerousBlocked = pendingCmd?.risk.level === 'dangerous' && !pendingCmd.risk.allow_dangerous
   const needsNodeConfirm = pendingCmd?.risk.level === 'dangerous' && pendingCmd.risk.allow_dangerous
 
@@ -262,7 +269,10 @@ export function AiDrawer({
                 size="sm"
                 ariaLabel={t('AI 模型', 'AI Provider')}
                 value={providerId}
-                onChange={setProviderId}
+                onChange={(v) => {
+                  setProviderId(v)
+                  setModelOverride('')
+                }}
                 options={providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` }))}
                 className="w-36"
               />
@@ -272,6 +282,24 @@ export function AiDrawer({
             </Button>
           </div>
         </div>
+        {isActiveCF && (
+          <div className="px-3 py-1.5 border-b border-[var(--border)] bg-[var(--bg-elevated)] flex items-center gap-2">
+            <span className="text-[11px] text-[var(--text-muted)] shrink-0">{t('CF 免费模型', 'CF Model')}</span>
+            <HeroSelect
+              size="sm"
+              ariaLabel={t('切换 Cloudflare 免费模型', 'Switch Cloudflare Free Model')}
+              value={activeModelValue}
+              onChange={setModelOverride}
+              className="flex-1 min-w-0"
+              options={[
+                ...CLOUDFLARE_FREE_MODELS.map((m) => ({ value: m.id, label: `${m.label} · ${t(m.descZh, m.descEn)}` })),
+                ...(activeProvider?.model && !CLOUDFLARE_FREE_MODELS.some((m) => m.id === activeProvider.model)
+                  ? [{ value: activeProvider.model, label: activeProvider.model }]
+                  : []),
+              ]}
+            />
+          </div>
+        )}
         <div className="px-3 py-2 border-b border-[var(--border)] flex flex-wrap gap-1.5 bg-[var(--surface-2)]">
           {aiQuickChips.map((chip) => (
             <button key={chip} className="panel-badge cursor-pointer hover:border-[var(--text)]" onClick={() => sendAI(chip)}>
@@ -281,11 +309,25 @@ export function AiDrawer({
         </div>
         <div ref={aiScrollRef} className="flex-1 overflow-y-auto p-3 space-y-3">
           {aiMsgs.length === 0 && (
-            <Card className="bg-[var(--surface-2)] border border-[var(--border)] rounded-xl p-3 text-[11px] text-[var(--text-muted)]">
-              {t(
-                '已关联当前页面上下文 ({nav}) 与目标节点 ({node})。AI 给出的 bash 命令可经服务端风险分级与人工确认后直接执行。',
-                'Context attached ({nav}) / node ({node}). Proposed bash commands can be executed after risk check and confirmation.',
-                { nav: navLabel, node: activeNode },
+            <Card className="bg-[var(--surface-2)] border border-[var(--border)] rounded-xl p-3 text-[11px] text-[var(--text-muted)] space-y-2">
+              <div>
+                {t(
+                  '已关联当前页面上下文 ({nav}) 与目标节点 ({node})。AI 给出的 bash 命令可经服务端风险分级与人工确认后直接执行。',
+                  'Context attached ({nav}) / node ({node}). Proposed bash commands can be executed after risk check and confirmation.',
+                  { nav: navLabel, node: activeNode },
+                )}
+              </div>
+              {providers.length === 0 && !isViewer && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onPress={() => {
+                    navigateTo('settings', 'ai')
+                    onClose()
+                  }}
+                >
+                  {t('前往配置 Cloudflare 免费 AI →', 'Configure Cloudflare Free AI →')}
+                </Button>
               )}
             </Card>
           )}

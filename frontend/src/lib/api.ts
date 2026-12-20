@@ -253,7 +253,7 @@ export async function streamAIChat(
   onDelta: (chunk: string) => void,
   onDone: () => void,
   onError: (msg: string) => void,
-  opts?: { providerId?: string; signal?: AbortSignal },
+  opts?: { providerId?: string; model?: string; signal?: AbortSignal },
 ) {
   try {
     const res = await fetch('/api/v1/ai/chat/stream', {
@@ -270,6 +270,7 @@ export async function streamAIChat(
         context,
         messages,
         ...(opts?.providerId ? { provider_id: opts.providerId } : {}),
+        ...(opts?.model ? { model: opts.model } : {}),
       }),
     })
     if (!res.ok || !res.body) {

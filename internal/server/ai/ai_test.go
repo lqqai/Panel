@@ -146,3 +146,51 @@ func TestActiveCredsFallbackOnDeletedProvider(t *testing.T) {
 		t.Fatalf("unexpected fallback creds: base=%q key=%q model=%q", base, key, model)
 	}
 }
+
+func TestCloudflareModelsSearchAndEnvSeed(t *testing.T) {
+	if sURL, acct, isCF := cloudflareModelsSearchURL("https://api.cloudflare.com/client/v4/accounts/abc123def/ai/v1/"); !isCF || acct != "abc123def" || !strings.Contains(sURL, "/accounts/abc123def/ai/models/search") {
+		t.Fatalf("unexpected cf search url: %q %q %v", sURL, acct, isCF)
+	}
+	if sURL, acct, isCF := cloudflareModelsSearchURL("https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"); !isCF || acct != "" || sURL != "" {
+		t.Fatalf("placeholder cf url should return isCF=true empty searchURL: %q %q %v", sURL, acct, isCF)
+	}
+	if _, _, isCF := cloudflareModelsSearchURL("https://openrouter.ai/api/v1"); isCF {
+		t.Fatal("openrouter should not match cloudflare")
+	}
+
+	raw := `{"success":true,"result":[{"name":"@cf/qwen/qwq-32b"},{"name":"@cf/openai/gpt-oss-20b"},{"name":"@cf/meta/llama-3.3-70b-instruct-fp8-fast"},{"name":"custom/ignore"}]}`
+	models, err := parseCloudflareModelsResponse(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 3 || models[0] != DefaultCloudflareModel {
+		t.Fatalf("expected default %s first and 3 models, got %+v", DefaultCloudflareModel, models)
+	}
+
+	dir := t.TempDir()
+	v, _ := vault.LoadOrInit(dir)
+	st, err := store.Open(dir, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	svc := NewService(st)
+
+	// Unsaved CF draft without API key returns curated free list.
+	freeList, err := svc.FetchModelsWithCreds(t.Context(), "", "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1", "")
+	if err != nil || len(freeList) < 5 || freeList[0] != DefaultCloudflareModel {
+		t.Fatalf("expected curated CF free models, got %+v err=%v", freeList, err)
+	}
+
+	t.Setenv("PANEL_CF_ACCOUNT_ID", "cfacc123456")
+	t.Setenv("PANEL_CF_API_TOKEN", "cf_tok_secret_987")
+	svc.SeedCloudflareFromEnv()
+	svc.SeedCloudflareFromEnv() // idempotent
+	list, err := svc.ListProviders()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("expected 1 seeded CF provider, got %+v err=%v", list, err)
+	}
+	if list[0].Model != DefaultCloudflareModel || !list[0].IsDefault || !strings.Contains(list[0].BaseURL, "cfacc123456") {
+		t.Fatalf("unexpected seeded CF provider: %+v", list[0])
+	}
+}

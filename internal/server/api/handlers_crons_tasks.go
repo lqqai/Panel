@@ -339,7 +339,17 @@ func (s *Server) handleDeleteAIProvider(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleFetchAIModels(w http.ResponseWriter, r *http.Request) {
-	models, err := s.aiSvc.FetchModelsContext(r.Context(), r.URL.Query().Get("provider_id"))
+	var req struct {
+		ProviderID string `json:"provider_id"`
+		BaseURL    string `json:"base_url"`
+		APIKey     string `json:"api_key"`
+	}
+	_ = decodeBody(r, &req)
+	pid := strings.TrimSpace(req.ProviderID)
+	if pid == "" {
+		pid = strings.TrimSpace(r.URL.Query().Get("provider_id"))
+	}
+	models, err := s.aiSvc.FetchModelsWithCreds(r.Context(), pid, req.BaseURL, req.APIKey)
 	if err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
@@ -350,6 +360,7 @@ func (s *Server) handleFetchAIModels(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ProviderID string       `json:"provider_id"`
+		Model      string       `json:"model"`
 		Scene      string       `json:"scene"`
 		Context    string       `json:"context"`
 		Messages   []ai.Message `json:"messages"`
@@ -358,7 +369,7 @@ func (s *Server) handleAIChatStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	s.aiSvc.StreamChatContext(r.Context(), w, req.ProviderID, req.Scene, req.Context, req.Messages)
+	s.aiSvc.StreamChatWithModelContext(r.Context(), w, req.ProviderID, req.Model, req.Scene, req.Context, req.Messages)
 }
 
 func (s *Server) handleListNotifyChannels(w http.ResponseWriter, r *http.Request) {

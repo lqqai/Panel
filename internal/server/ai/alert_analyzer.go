@@ -54,7 +54,8 @@ func (s *Service) Complete(ctx context.Context, providerID, sysPrompt, userPromp
 	var parsed struct {
 		Choices []struct {
 			Message struct {
-				Content string `json:"content"`
+				Content          string `json:"content"`
+				ReasoningContent string `json:"reasoning_content"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
@@ -65,6 +66,9 @@ func (s *Service) Complete(ctx context.Context, providerID, sysPrompt, userPromp
 		return "", errors.New("empty AI completion choices")
 	}
 	txt := strings.TrimSpace(parsed.Choices[0].Message.Content)
+	if txt == "" {
+		txt = strings.TrimSpace(parsed.Choices[0].Message.ReasoningContent)
+	}
 	if len(txt) > 16384 {
 		txt = txt[:16384] + "\n…(truncated)"
 	}

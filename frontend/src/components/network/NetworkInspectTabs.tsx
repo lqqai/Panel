@@ -320,9 +320,15 @@ export function TrafficTab({
           <div>
             <div className="flex justify-between mono text-[11px] mb-1">
               <span>{t('计费口径折算', 'Counted')}: {fmtBytes(traffic.counted_bytes)}</span>
-              <span>{traffic.used_pct.toFixed(1)}% / {traffic.config.limit_gb} GiB</span>
+              <span>
+                {traffic.limit_bytes > 0
+                  ? `${traffic.used_pct.toFixed(1)}% / ${traffic.config.limit_gb} GiB`
+                  : `∞ (${t('不限流量', 'Unlimited')})`}
+              </span>
             </div>
-            <HeroProgress value={traffic.used_pct} ariaLabel="Monthly Quota" />
+            {traffic.limit_bytes > 0 && (
+              <HeroProgress value={Math.min(100, traffic.used_pct)} ariaLabel="Monthly Quota" />
+            )}
           </div>
         </Card>
 
@@ -360,8 +366,9 @@ export function TrafficTab({
                 type="number"
                 disabled={isViewer}
                 className="mono h-8 w-full"
-                value={String(traffic.config.limit_gb)}
-                onChange={(e) => setTraffic({ ...traffic, config: { ...traffic.config, limit_gb: Number(e.target.value) || 1000 } })}
+                value={traffic.config.limit_gb > 0 ? String(traffic.config.limit_gb) : ''}
+                placeholder={t('0 或留空为 ∞', '0 = ∞')}
+                onChange={(e) => setTraffic({ ...traffic, config: { ...traffic.config, limit_gb: Math.max(0, Number(e.target.value) || 0) } })}
               />
             </div>
             <div>

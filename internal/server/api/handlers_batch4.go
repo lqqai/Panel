@@ -426,6 +426,8 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 			pv.NetTxText = fmtPublicBps(pv.NetTxBps)
 			if pv.TrafficLimitBytes > 0 {
 				pv.TrafficText = fmt.Sprintf("%s / %s", fmtPublicBytes(pv.TrafficUsedBytes), fmtPublicBytes(pv.TrafficLimitBytes))
+			} else if pv.TrafficUsedBytes > 0 {
+				pv.TrafficText = fmt.Sprintf("%s / ∞", fmtPublicBytes(pv.TrafficUsedBytes))
 			}
 			if status == "online" {
 				onlineNodes++
@@ -776,13 +778,13 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
           <span>↓ {{.NetRxText}}</span>
           <span>↑ {{.NetTxText}}</span>
         </div>
-        {{if gt .TrafficLimitBytes 0}}
+        {{if or (gt .TrafficLimitBytes 0) (gt .TrafficUsedBytes 0)}}
         <div class="traffic-box">
           <div class="traffic-meta">
             <span>Monthly Traffic</span>
-            <span>{{.TrafficText}} ({{printf "%.1f" .TrafficUsedPct}}%)</span>
+            <span>{{.TrafficText}}{{if gt .TrafficLimitBytes 0}} ({{printf "%.1f" .TrafficUsedPct}}%){{end}}</span>
           </div>
-          <div class="track"><div class="fill {{barClass .TrafficUsedPct}}" style="width:{{printf "%.1f" (clampPct .TrafficUsedPct)}}%"></div></div>
+          {{if gt .TrafficLimitBytes 0}}<div class="track"><div class="fill {{barClass .TrafficUsedPct}}" style="width:{{printf "%.1f" (clampPct .TrafficUsedPct)}}%"></div></div>{{end}}
         </div>
         {{end}}
       </div>

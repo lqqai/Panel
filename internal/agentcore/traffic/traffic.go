@@ -64,7 +64,7 @@ func defaultConfig() Config {
 	return Config{
 		Enabled:  false,
 		ResetDay: 1,
-		LimitGB:  1000,
+		LimitGB:  0,
 		Mode:     "both",
 		Warn80:   true,
 	}
@@ -74,8 +74,8 @@ func normalizeConfig(c Config) Config {
 	if c.ResetDay < 1 || c.ResetDay > 28 {
 		c.ResetDay = 1
 	}
-	if c.LimitGB <= 0 {
-		c.LimitGB = 1000
+	if c.LimitGB < 0 {
+		c.LimitGB = 0
 	}
 	switch c.Mode {
 	case "both", "tx_only", "max_dir":
@@ -222,7 +222,10 @@ func (m *Manager) Summary() Summary {
 	}
 
 	counted := CountedBytes(rxSum, txSum, cfg.Mode)
-	limitBytes := int64(math.Round(cfg.LimitGB * 1024 * 1024 * 1024))
+	var limitBytes int64
+	if cfg.Enabled && cfg.LimitGB > 0 {
+		limitBytes = int64(math.Round(cfg.LimitGB * 1024 * 1024 * 1024))
+	}
 	usedPct := 0.0
 	if limitBytes > 0 {
 		usedPct = math.Round((float64(counted)/float64(limitBytes))*1000) / 10

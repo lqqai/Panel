@@ -312,7 +312,7 @@ func (s *Server) tgCommands() []tgbot.Command {
 						b.WriteString("\n⚠️ 已触发配额保护")
 					}
 				} else {
-					b.WriteString("（未设置配额）")
+					b.WriteString(" / ∞")
 				}
 				return b.String(), nil
 			},

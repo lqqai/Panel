@@ -50,6 +50,12 @@ func (s *Server) handleTrafficSaveConfig(w http.ResponseWriter, r *http.Request)
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
 	}
+	limitGB := 0.0
+	if saved.Enabled && saved.LimitGB > 0 {
+		limitGB = saved.LimitGB
+	}
+	_, _ = s.st.DB.Exec(`UPDATE nodes SET traffic_limit_gb=?, traffic_reset_day=?, traffic_mode=? WHERE id='local'`,
+		limitGB, saved.ResetDay, saved.Mode)
 	auth.WriteJSON(w, 200, 0, saved, "ok")
 }
 

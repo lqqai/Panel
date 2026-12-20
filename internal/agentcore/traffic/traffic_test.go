@@ -61,3 +61,37 @@ func TestManagerDeltaFlushAndQuota(t *testing.T) {
 		t.Fatal("expected 0 counted bytes after reset")
 	}
 }
+
+func TestDefaultConfigIsUnlimited(t *testing.T) {
+	dir := t.TempDir()
+	v, _ := vault.LoadOrInit(dir)
+	st, err := store.Open(dir, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	m := NewManager(st)
+	cfg := m.GetConfig()
+	if cfg.Enabled || cfg.LimitGB != 0 {
+		t.Fatalf("expected default config disabled with LimitGB=0, got %+v", cfg)
+	}
+	sum := m.Summary()
+	if sum.LimitBytes != 0 || sum.UsedPct != 0 || sum.QuotaExceeded {
+		t.Fatalf("expected unlimited summary (limit=0, pct=0), got %+v", sum)
+	}
+
+	if _, err := m.SaveConfig(Config{Enabled: false, ResetDay: 1, LimitGB: 1000, Mode: "both"}); err != nil {
+		t.Fatal(err)
+	}
+	if sum := m.Summary(); sum.LimitBytes != 0 || sum.UsedPct != 0 {
+		t.Fatalf("disabled quota should yield LimitBytes=0, got %+v", sum)
+	}
+
+	if _, err := m.SaveConfig(Config{Enabled: true, ResetDay: 1, LimitGB: 0, Mode: "both"}); err != nil {
+		t.Fatal(err)
+	}
+	if sum := m.Summary(); sum.Config.LimitGB != 0 || sum.LimitBytes != 0 || sum.UsedPct != 0 {
+		t.Fatalf("enabled quota with LimitGB=0 should remain unlimited, got %+v", sum)
+	}
+}

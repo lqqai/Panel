@@ -436,9 +436,9 @@ export function NodesView({
               <div className="text-[11px] text-[var(--text-muted)]">{t('总流量使用', 'Total Traffic')}</div>
               <div className="text-[18px] font-semibold mono mt-1">
                 {fmtBytes(assetsSummary?.total_traffic_used || 0)}
-                {(assetsSummary?.total_traffic_limit || 0) > 0 && (
-                  <span className="text-[12px] font-normal text-[var(--text-muted)]"> / {fmtBytes(assetsSummary?.total_traffic_limit)}</span>
-                )}
+                <span className="text-[12px] font-normal text-[var(--text-muted)]">
+                  {' / '}{(assetsSummary?.total_traffic_limit || 0) > 0 ? fmtBytes(assetsSummary?.total_traffic_limit) : '∞'}
+                </span>
               </div>
               {(assetsSummary?.total_traffic_limit || 0) > 0 && (
                 <HeroProgress value={Math.min(100, assetsSummary?.total_traffic_pct || 0)} ariaLabel="Total Traffic" />
@@ -553,13 +553,15 @@ export function NodesView({
                   </div>
                 </div>
 
-                {(n.traffic_limit_bytes || 0) > 0 || (n.traffic_used_bytes || 0) > 0 ? (
+                {(n.traffic_limit_bytes || 0) > 0 || (n.traffic_used_bytes || 0) > 0 || n.status === 'online' ? (
                   <div className="text-[11px]">
                     <div className="flex justify-between mono mb-1 text-[var(--text-muted)]">
                       <span>{t('本月流量', 'Traffic')} ({t('重置日', 'Reset')} {n.traffic_reset_day || 1})</span>
                       <span>
                         {fmtBytes(n.traffic_used_bytes || 0)}
-                        {(n.traffic_limit_bytes || 0) > 0 ? ` / ${fmtBytes(n.traffic_limit_bytes)} (${(n.traffic_used_pct || 0).toFixed(0)}%)` : ''}
+                        {(n.traffic_limit_bytes || 0) > 0
+                          ? ` / ${fmtBytes(n.traffic_limit_bytes)} (${(n.traffic_used_pct || 0).toFixed(0)}%)`
+                          : ' / ∞'}
                       </span>
                     </div>
                     {(n.traffic_limit_bytes || 0) > 0 && (
@@ -996,7 +998,7 @@ export function NodesView({
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('流量配额 (GB)', 'Quota (GB)')}</Label>
-                  <Input type="number" className="w-full h-8 mono" placeholder="1000" value={eTrafficLimitGB} onChange={(e) => setETrafficLimitGB(e.target.value)} />
+                  <Input type="number" className="w-full h-8 mono" placeholder={t('留空或 0 为 ∞', '0 = ∞')} value={eTrafficLimitGB} onChange={(e) => setETrafficLimitGB(e.target.value)} />
                 </div>
                 <div>
                   <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('重置日', 'Reset Day')}</Label>

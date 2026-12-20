@@ -361,14 +361,24 @@ export function DashboardView({
           <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
             <span>{t('本月流量', 'Monthly Traffic')}</span>
             <span className="mono text-[10px]">
-              {trafficSum?.config?.enabled ? `${trafficSum.used_pct.toFixed(0)}%` : `R${trafficSum?.config?.reset_day || 1}`}
+              {(trafficSum?.limit_bytes || 0) > 0 ? `${trafficSum!.used_pct.toFixed(0)}%` : `R${trafficSum?.config?.reset_day || 1}`}
             </span>
           </div>
           <div className="text-[14px] font-semibold mono mt-1 truncate">
-            {fmtBytes((trafficSum?.rx_bytes || 0) + (trafficSum?.tx_bytes || 0))}
+            {(trafficSum?.limit_bytes || 0) > 0 ? (
+              <>
+                {fmtBytes(trafficSum?.counted_bytes || 0)}
+                <span className="text-[11px] font-normal text-[var(--text-muted)]"> / {fmtBytes(trafficSum?.limit_bytes)}</span>
+              </>
+            ) : (
+              <>
+                {fmtBytes((trafficSum?.rx_bytes || 0) + (trafficSum?.tx_bytes || 0))}
+                <span className="text-[11px] font-normal text-[var(--text-muted)]"> / ∞</span>
+              </>
+            )}
           </div>
-          {trafficSum?.config?.enabled && (
-            <HeroProgress value={trafficSum.used_pct} ariaLabel="Monthly Quota" className="mt-1.5" />
+          {(trafficSum?.limit_bytes || 0) > 0 && (
+            <HeroProgress value={Math.min(100, trafficSum?.used_pct || 0)} ariaLabel="Monthly Quota" className="mt-1.5" />
           )}
         </Card>
         <Card

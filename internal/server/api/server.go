@@ -1184,7 +1184,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 					return
 				}
 				if !s.authSvc.CheckEntrance(r) {
-					if trimmed != "" && trimmed != "favicon.ico" && trimmed != "robots.txt" && !strings.HasPrefix(trimmed, "apple-touch-icon") {
+					if trimmed != "" && trimmed != "favicon.ico" && trimmed != "robots.txt" && !strings.HasPrefix(trimmed, "apple-touch-icon") && !isPWAStaticAsset(trimmed) {
 						s.authSvc.RecordEntranceFail(s.authSvc.ClientIP(r), r.UserAgent())
 					}
 					w.WriteHeader(http.StatusNotFound)

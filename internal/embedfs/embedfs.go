@@ -16,6 +16,23 @@ const LiteBuild = false
 //go:embed all:dist
 var distFS embed.FS
 
+// setStaticHeaders applies cache policy and explicit content types for assets whose
+// extension is missing from Go's builtin MIME table (served with nosniff, so a wrong
+// sniffed type would make browsers ignore e.g. the PWA manifest).
+func setStaticHeaders(h http.Header, p string) {
+	switch {
+	case p == "index.html":
+		h.Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	case strings.HasPrefix(p, "assets/"):
+		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	case strings.HasSuffix(p, ".webmanifest"):
+		h.Set("Content-Type", "application/manifest+json; charset=utf-8")
+		h.Set("Cache-Control", "no-cache")
+	case strings.HasPrefix(p, "icons/") || p == "apple-touch-icon.png" || p == "favicon.svg":
+		h.Set("Cache-Control", "public, max-age=86400")
+	}
+}
+
 func Handler() http.Handler {
 	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
@@ -28,11 +45,7 @@ func Handler() http.Handler {
 			p = "index.html"
 		}
 		if _, err := fs.Stat(sub, p); err == nil {
-			if p == "index.html" {
-				w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-			} else if strings.HasPrefix(p, "assets/") {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			}
+			setStaticHeaders(w.Header(), p)
 			fileServer.ServeHTTP(w, r)
 			return
 		}

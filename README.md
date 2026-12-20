@@ -1,10 +1,24 @@
 # Panel
 
-面向**多台 VPS 玩家的集中运维面板** — 极简黑白设计，React 19 + HeroUI v3 + Go `CGO_ENABLED=0` 单二进制（Web UI `:18888` / Agent Hub `:19999`）。
+面向**多台 VPS 玩家的集中运维面板** — 柔和护眼的深炭灰/极简浅色双主题，React 19 + HeroUI v3 + Go `CGO_ENABLED=0` 单二进制（Web UI `:18888` / Agent Hub `:19999`）。
+
+> **在线只读演示（Read-Only Sandbox）**  
+> 演示地址：[http://94.16.105.240](http://94.16.105.240) ｜ 只读账号：`demo` ｜ 密码：`DemoPanel123!`（登录页支持「一键登录演示」）  
+> 演示环境运行在非 root `systemd` 沙箱中，`PANEL_DEMO_MODE=1` 强制屏蔽全部写操作、交互终端、文件浏览与敏感接口，仅用于功能展示。
 
 <p align="center">
-  <img src="docs/assets/preview-dark.svg" alt="Panel Dark UI" width="49%" />
-  <img src="docs/assets/preview-light.svg" alt="Panel Light UI" width="49%" />
+  <img src="docs/assets/preview-dark.png" alt="Panel Dark Dashboard" width="49%" />
+  <img src="docs/assets/preview-light.png" alt="Panel Light Dashboard" width="49%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/preview-fleet.png" alt="Multi-Node Fleet & Assets" width="49%" />
+  <img src="docs/assets/preview-appstore.png" alt="App Store 32+ Templates" width="49%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/preview-files.png" alt="Dual-Pane File Manager" width="49%" />
+  <img src="docs/assets/preview-tools.png" alt="Tools & Diagnostics" width="49%" />
 </p>
 
 ## 为什么选择 Panel？
@@ -21,7 +35,7 @@
 ## 核心亮点
 
 - **节点资产管理与跨节点视图**：记录每台机器的商家、分组、到期时间、计费周期、续费价格、月流量配额与重置日，提供总月费折算、到期预警与跨节点流量告警；「跨节点汇总」一屏查看全部在线节点的容器、网站、证书与告警，并支持按分组批量执行指令和下发 Compose。
-- **远程应用商店（26+ 内置模板）**：支持 `appstore/index.json` 远程在线同步与社区 PR 投稿，离线内置兜底；表单化填写参数（服务端自动生成随机密钥、端口冲突检测），支持一键升级（自动升级前备份 + 失败回滚）、一键备份到备份中心、卸载可选保留数据。
+- **远程应用商店（32+ 内置模板）**：支持 `appstore/index.json` 远程在线同步、CasaOS / 1Panel / Compose 一键导入转表单，离线内置兜底；表单化填写参数（服务端自动生成随机密钥、端口冲突检测），支持安装时可选一键绑定域名反向代理并自动签发证书、一键升级（自动升级前备份 + 失败回滚）及一键备份到备份中心。
 - **可执行 AI 运维闭环**：支持告警触发后异步 AI 根因分析（内置去重与每小时 12 次限流）与日志一键分析（容器 / systemd journal / 网站 / 计划任务 / 失败任务，自动脱敏凭据）；AI 给出的 `bash` 命令经服务端风险分级（只读 / 修改 / 高危）与确认后直接执行并记录审计，高危命令默认拦截、开启后仍需输入目标节点名确认。
 - **细粒度权限与安全基线**：预置 `admin` / `operator` / `viewer` 三种角色并支持自定义权限矩阵，可按节点甚至单个容器授权（分享单台机器给朋友或合租伙伴）；默认强制 HTTPS、Argon2id、TOTP 2FA + 备用恢复码、隐藏安全入口、SSH 防爆破自动封禁、TOFU `known_hosts`、高危操作 `X-Confirm-Action: true`。
 - **Git 部署发布流水线**：配合 Node / Python / Go / 静态运行时，支持 HTTPS Token / 自动生成 Ed25519 部署密钥、GitHub / Gitea / GitLab 验签 Webhook、原子 `current` 软链切换、受管 `systemd` 服务、健康检查失败自动回滚与历史版本一键回滚。
@@ -106,6 +120,5 @@ $env:PANEL_ALLOW_HTTP="1"; go run ./cmd/panel-server
 ## Roadmap
 
 - 社区远程应用商店持续扩充（目标 100+ 模板）
-- 节点监控历史图对比与延迟/丢包烟雾图（SmokePing 风格）
-- 资产续费账单与多节点成本报表导出
-- 更多 AI 运维诊断剧本与只读自动巡检报告
+- 更丰富的 AI 自动化诊断剧本与自定义巡检模板
+- 面向第三种语言的多语言独立字典包与按 key 查找改造

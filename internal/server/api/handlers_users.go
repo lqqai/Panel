@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"strings"
@@ -25,24 +26,24 @@ func validatePasswordMsg(pw string) string {
 	return ""
 }
 
-func parseStrictRole(raw string) (string, bool) {
+func (s *Server) parseValidRole(raw string) (string, bool) {
 	r := strings.ToLower(strings.TrimSpace(raw))
-	switch r {
-	case "admin", "viewer":
+	if r == "admin" || r == "viewer" || s.roleExists(r) {
 		return r, true
-	default:
-		return "", false
 	}
+	return "", false
 }
 
 type userSummary struct {
-	ID          string `json:"id"`
-	Username    string `json:"username"`
-	Role        string `json:"role"`
-	TOTPEnabled bool   `json:"totp_enabled"`
-	LastLoginAt int64  `json:"last_login_at"`
-	LastLoginIP string `json:"last_login_ip"`
-	CreatedAt   int64  `json:"created_at"`
+	ID              string              `json:"id"`
+	Username        string              `json:"username"`
+	Role            string              `json:"role"`
+	NodeGrants      []string            `json:"node_grants"`
+	ContainerGrants map[string][]string `json:"container_grants"`
+	TOTPEnabled     bool                `json:"totp_enabled"`
+	LastLoginAt     int64               `json:"last_login_at"`
+	LastLoginIP     string              `json:"last_login_ip"`
+	CreatedAt       int64               `json:"created_at"`
 }
 
 func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
@@ -67,7 +68,7 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
 		return
 	}
-	rows, err := s.st.DB.Query(`SELECT id, username, COALESCE(NULLIF(role,''), 'admin'), totp_enabled, last_login_at, last_login_ip, created_at FROM users ORDER BY created_at ASC`)
+	rows, err := s.st.DB.Query(`SELECT id, username, COALESCE(NULLIF(role,''), 'admin'), COALESCE(node_grants_json,'["*"]'), COALESCE(container_grants_json,'{}'), totp_enabled, last_login_at, last_login_ip, created_at FROM users ORDER BY created_at ASC`)
 	if err != nil {
 		auth.WriteJSON(w, 500, 50001, nil, err.Error())
 		return
@@ -76,9 +77,16 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	out := make([]userSummary, 0)
 	for rows.Next() {
 		var u userSummary
+		var ngRaw, cgRaw string
 		var totp int
-		if rows.Scan(&u.ID, &u.Username, &u.Role, &totp, &u.LastLoginAt, &u.LastLoginIP, &u.CreatedAt) == nil {
-			u.Role = auth.NormalizeRole(u.Role)
+		if rows.Scan(&u.ID, &u.Username, &u.Role, &ngRaw, &cgRaw, &totp, &u.LastLoginAt, &u.LastLoginIP, &u.CreatedAt) == nil {
+			u.Role = auth.NormalizeRoleKey(u.Role)
+			_ = json.Unmarshal([]byte(ngRaw), &u.NodeGrants)
+			if len(u.NodeGrants) == 0 {
+				u.NodeGrants = []string{"*"}
+			}
+			u.ContainerGrants = map[string][]string{}
+			_ = json.Unmarshal([]byte(cgRaw), &u.ContainerGrants)
 			u.TOTPEnabled = totp == 1
 			out = append(out, u)
 		}
@@ -91,9 +99,11 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-		Role     string `json:"role"`
+		Username        string              `json:"username"`
+		Password        string              `json:"password"`
+		Role            string              `json:"role"`
+		NodeGrants      []string            `json:"node_grants"`
+		ContainerGrants map[string][]string `json:"container_grants"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -110,18 +120,28 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	role := "viewer"
 	if strings.TrimSpace(req.Role) != "" {
-		parsedRole, ok := parseStrictRole(req.Role)
+		parsedRole, ok := s.parseValidRole(req.Role)
 		if !ok {
-			auth.WriteJSON(w, 400, 40001, nil, "role must be admin or viewer")
+			auth.WriteJSON(w, 400, 40001, nil, "unknown role: "+req.Role)
 			return
 		}
 		role = parsedRole
 	}
+	nodeGrants := req.NodeGrants
+	if len(nodeGrants) == 0 {
+		nodeGrants = []string{"*"}
+	}
+	contGrants := req.ContainerGrants
+	if contGrants == nil {
+		contGrants = map[string][]string{}
+	}
+	ngBytes, _ := json.Marshal(nodeGrants)
+	cgBytes, _ := json.Marshal(contGrants)
 	id := newID("usr")
 	now := time.Now().Unix()
 	_, err := s.st.DB.Exec(
-		`INSERT INTO users(id, username, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		id, uname, store.HashPassword(req.Password), role, now, now,
+		`INSERT INTO users(id, username, password_hash, role, node_grants_json, container_grants_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, uname, store.HashPassword(req.Password), role, string(ngBytes), string(cgBytes), now, now,
 	)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
@@ -132,10 +152,12 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth.WriteJSON(w, 200, 0, userSummary{
-		ID:        id,
-		Username:  uname,
-		Role:      role,
-		CreatedAt: now,
+		ID:              id,
+		Username:        uname,
+		Role:            role,
+		NodeGrants:      nodeGrants,
+		ContainerGrants: contGrants,
+		CreatedAt:       now,
 	}, "ok")
 }
 
@@ -149,9 +171,11 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Role     string `json:"role"`
-		Password string `json:"password"`
-		Reset2FA bool   `json:"reset_2fa"`
+		Role            string               `json:"role"`
+		Password        string               `json:"password"`
+		Reset2FA        bool                 `json:"reset_2fa"`
+		NodeGrants      *[]string            `json:"node_grants"`
+		ContainerGrants *map[string][]string `json:"container_grants"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -165,9 +189,9 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().Unix()
 	newRole := auth.NormalizeRole(curRole)
 	if strings.TrimSpace(req.Role) != "" {
-		parsedRole, ok := parseStrictRole(req.Role)
+		parsedRole, ok := s.parseValidRole(req.Role)
 		if !ok {
-			auth.WriteJSON(w, 400, 40001, nil, "role must be admin or viewer")
+			auth.WriteJSON(w, 400, 40001, nil, "unknown role: "+req.Role)
 			return
 		}
 		newRole = parsedRole
@@ -210,6 +234,28 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Reset2FA {
 		if _, err := s.st.DB.Exec(`UPDATE users SET totp_enabled=0, totp_secret_enc='', totp_pending_secret_enc='', totp_recovery_codes_json='[]', totp_last_step=0, updated_at=? WHERE id=?`, now, targetID); err != nil {
+			auth.WriteJSON(w, 500, 50001, nil, err.Error())
+			return
+		}
+	}
+	if req.NodeGrants != nil {
+		ng := *req.NodeGrants
+		if len(ng) == 0 {
+			ng = []string{"*"}
+		}
+		ngBytes, _ := json.Marshal(ng)
+		if _, err := s.st.DB.Exec(`UPDATE users SET node_grants_json=?, updated_at=? WHERE id=?`, string(ngBytes), now, targetID); err != nil {
+			auth.WriteJSON(w, 500, 50001, nil, err.Error())
+			return
+		}
+	}
+	if req.ContainerGrants != nil {
+		cg := *req.ContainerGrants
+		if cg == nil {
+			cg = map[string][]string{}
+		}
+		cgBytes, _ := json.Marshal(cg)
+		if _, err := s.st.DB.Exec(`UPDATE users SET container_grants_json=?, updated_at=? WHERE id=?`, string(cgBytes), now, targetID); err != nil {
 			auth.WriteJSON(w, 500, 50001, nil, err.Error())
 			return
 		}

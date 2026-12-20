@@ -42,14 +42,20 @@ func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSON(w, 500, 50001, nil, err.Error())
 		return
 	}
+	p, _ := auth.GetPrincipal(r)
+	filtered := make([]nodehub.NodeInfo, 0, len(nodes))
 	for i := range nodes {
+		if p != nil && !p.AllowsNode(nodes[i].ID) {
+			continue
+		}
 		fillLocalNodeIP(r, &nodes[i])
 		if cc, cn := s.lookupNodeGeo(nodes[i].PublicIP); cc != "" {
 			nodes[i].CountryCode = cc
 			nodes[i].CountryName = cn
 		}
+		filtered = append(filtered, nodes[i])
 	}
-	auth.WriteJSON(w, 200, 0, nodes, "ok")
+	auth.WriteJSON(w, 200, 0, filtered, "ok")
 }
 
 func (s *Server) handleReorderNodes(w http.ResponseWriter, r *http.Request) {
@@ -71,14 +77,20 @@ func (s *Server) handleReorderNodes(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSON(w, 500, 50001, nil, err.Error())
 		return
 	}
+	p, _ := auth.GetPrincipal(r)
+	filtered := make([]nodehub.NodeInfo, 0, len(nodes))
 	for i := range nodes {
+		if p != nil && !p.AllowsNode(nodes[i].ID) {
+			continue
+		}
 		fillLocalNodeIP(r, &nodes[i])
 		if cc, cn := s.lookupNodeGeo(nodes[i].PublicIP); cc != "" {
 			nodes[i].CountryCode = cc
 			nodes[i].CountryName = cn
 		}
+		filtered = append(filtered, nodes[i])
 	}
-	auth.WriteJSON(w, 200, 0, nodes, "ok")
+	auth.WriteJSON(w, 200, 0, filtered, "ok")
 }
 
 func (s *Server) handleCreateNode(w http.ResponseWriter, r *http.Request) {

@@ -375,8 +375,25 @@ func (a *Service) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !p.AllowsUserRole(r.Method, r.URL.Path) {
-			WriteJSON(w, http.StatusForbidden, 40304, nil, "read-only role does not permit this operation")
+			if rbacDenyLimiter.allow(p.UserID + "|" + r.Method + "|" + r.URL.Path) {
+				a.st.WriteAudit(p.UserID, p.Username, "security", strings.TrimSpace(r.Header.Get("X-Node-ID")), inferModule(r.URL.Path), "rbac_denied", r.URL.Path, a.ClientIP(r), r.UserAgent(), http.StatusForbidden, 0, `{}`)
+			}
+			WriteJSON(w, http.StatusForbidden, 40304, nil, "role does not permit this operation")
 			return
+		}
+		// Enforce per-node grant for node-targeted API & WebSocket requests.
+		targetNode := strings.TrimSpace(r.Header.Get("X-Node-ID"))
+		if targetNode == "" {
+			targetNode = strings.TrimSpace(r.URL.Query().Get("node_id"))
+		}
+		if targetNode != "" && !p.AllowsNode(targetNode) {
+			if rm, _, _ := ResolveRoutePermission(r.Method, r.URL.Path); rm != "self" {
+				if rbacDenyLimiter.allow(p.UserID + "|node|" + targetNode) {
+					a.st.WriteAudit(p.UserID, p.Username, "security", targetNode, inferModule(r.URL.Path), "node_grant_denied", targetNode, a.ClientIP(r), r.UserAgent(), http.StatusForbidden, 0, `{}`)
+				}
+				WriteJSON(w, http.StatusForbidden, 40304, nil, "user is not authorized to access node "+targetNode)
+				return
+			}
 		}
 		mod := inferModule(r.URL.Path)
 		if p.ViaAPITok && !p.AllowsRequestPath(r.Method, mod, r.URL.Path) {

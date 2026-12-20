@@ -81,8 +81,12 @@ func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	localWebPort, _ := strconv.Atoi(s.effectiveWebPort())
 
+	p, _ := auth.GetPrincipal(r)
 	out := make([]NodeOverviewItem, 0, len(nodes))
 	for i := range nodes {
+		if p != nil && !p.AllowsNode(nodes[i].ID) {
+			continue
+		}
 		fillLocalNodeIP(r, &nodes[i])
 		if cc, cn := s.lookupNodeGeo(nodes[i].PublicIP); cc != "" {
 			nodes[i].CountryCode = cc

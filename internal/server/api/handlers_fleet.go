@@ -231,14 +231,15 @@ func (s *Server) handleAssetsSummary(w http.ResponseWriter, r *http.Request) {
 	}, "ok")
 }
 
-func (s *Server) fleetOnlineNodes() []nodehub.NodeInfo {
+func (s *Server) fleetOnlineNodesFor(r *http.Request) []nodehub.NodeInfo {
+	p, _ := auth.GetPrincipal(r)
 	all, err := s.hub.ListNodes()
 	if err != nil {
 		return nil
 	}
 	out := make([]nodehub.NodeInfo, 0, len(all))
 	for _, n := range all {
-		if n.IsLocal || n.Status == "online" {
+		if (n.IsLocal || n.Status == "online") && (p == nil || p.AllowsNode(n.ID)) {
 			out = append(out, n)
 		}
 	}
@@ -257,7 +258,7 @@ func (s *Server) handleFleetContainers(w http.ResponseWriter, r *http.Request) {
 		Status    string `json:"status"`
 		Ports     string `json:"ports"`
 	}
-	nodes := s.fleetOnlineNodes()
+	nodes := s.fleetOnlineNodesFor(r)
 	var (
 		mu   sync.Mutex
 		wg   sync.WaitGroup
@@ -339,7 +340,7 @@ func (s *Server) handleFleetWebsites(w http.ResponseWriter, r *http.Request) {
 		Enabled      bool     `json:"enabled"`
 		Status       string   `json:"status"`
 	}
-	nodes := s.fleetOnlineNodes()
+	nodes := s.fleetOnlineNodesFor(r)
 	var (
 		mu   sync.Mutex
 		wg   sync.WaitGroup

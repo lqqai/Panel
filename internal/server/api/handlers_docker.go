@@ -18,11 +18,56 @@ import (
 
 // ==================== CONTAINERS & DOCKER ====================
 
+func requestAllowedContainers(r *http.Request) []string {
+	if raw := strings.TrimSpace(r.Header.Get("X-Panel-Container-Scope")); raw != "" {
+		parts := strings.Split(raw, ",")
+		out := make([]string, 0, len(parts))
+		for _, p := range parts {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, p)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	if p, ok := auth.GetPrincipal(r); ok && p != nil {
+		nid := strings.TrimSpace(r.Header.Get("X-Node-ID"))
+		if nid == "" {
+			nid = "local"
+		}
+		return p.AllowedContainersForNode(nid)
+	}
+	return nil
+}
+
+func containerAllowedByScope(scope []string, idOrName string) bool {
+	if len(scope) == 0 {
+		return true
+	}
+	clean := strings.TrimPrefix(strings.TrimSpace(idOrName), "/")
+	for _, s := range scope {
+		if s == "*" || strings.EqualFold(s, clean) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) handleListContainers(w http.ResponseWriter, r *http.Request) {
 	installed := s.dm.Available()
 	var list []docker.ContainerSummary
 	if installed {
 		list, _ = s.dm.ListContainers()
+		if scope := requestAllowedContainers(r); len(scope) > 0 {
+			filtered := make([]docker.ContainerSummary, 0, len(list))
+			for _, c := range list {
+				if containerAllowedByScope(scope, c.Name) || containerAllowedByScope(scope, c.ID) {
+					filtered = append(filtered, c)
+				}
+			}
+			list = filtered
+		}
 	}
 	auth.WriteJSON(w, 200, 0, map[string]any{"installed": installed, "items": list}, "ok")
 }
@@ -42,6 +87,10 @@ func (s *Server) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleInspectContainer(w http.ResponseWriter, r *http.Request) {
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, r.PathValue("id")) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
 	info, err := s.dm.InspectContainer(r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, docker.ErrContainerNotFound) {
@@ -66,6 +115,10 @@ func (s *Server) handleInspectContainer(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleUpdateContainer(w http.ResponseWriter, r *http.Request) {
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, r.PathValue("id")) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
 	if !auth.RequireConfirm(w, r) {
 		return
 	}
@@ -91,6 +144,10 @@ func (s *Server) handleUpdateContainer(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleContainerAction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	action := r.PathValue("action")
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, id) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
 	if err := s.dm.ContainerAction(id, action); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
@@ -99,6 +156,10 @@ func (s *Server) handleContainerAction(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteContainer(w http.ResponseWriter, r *http.Request) {
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, r.PathValue("id")) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
 	if !auth.RequireConfirm(w, r) {
 		return
 	}

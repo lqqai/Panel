@@ -342,6 +342,7 @@ func (s *Server) MetricsSnapshot() nodehub.NodeMetricSnapshot {
 // NewServer initializes the full Master control plane server with background schedulers.
 func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s := newBaseServer(st, prov)
+	s.seedBuiltinRoles()
 	// Clear stale online markers from unclean exits
 	_, _ = st.DB.Exec(`UPDATE nodes SET status='offline' WHERE is_local=0 AND status='online'`)
 	s.mc.Start()
@@ -743,6 +744,7 @@ func (s *Server) AgentLocalRouter() http.Handler {
 	reg("POST /api/v1/agent/acme-challenge", s.handleAgentACMEChallengeWrite)
 	reg("DELETE /api/v1/agent/acme-challenge/{token}", s.handleAgentACMEChallengeDelete)
 	reg("POST /api/v1/agent/monitor-probe", s.handleAgentMonitorProbe)
+	s.registerDeployAgentRoutes(reg)
 	return mux
 }
 
@@ -784,6 +786,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("POST /api/v1/docker/stacks/{name}/{action}", s.handleStackAction)
 	reg("DELETE /api/v1/docker/stacks/{id}", s.handleDeleteStack)
 	s.registerAppStoreRoutes(reg)
+	s.registerDeployRoutes(reg)
 
 	// Websites, Certs & DNS
 	reg("GET /api/v1/websites", s.handleListWebsites)
@@ -1044,6 +1047,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/agent/install.sh", s.handleAgentInstallScript)
 	mux.HandleFunc("GET /api/v1/agent/binary", s.handleAgentBinary)
 	mux.HandleFunc("GET /api/v1/public/status/{slug}", s.handlePublicStatusJSON)
+	mux.HandleFunc("POST /api/v1/public/deploy-webhook/{id}", s.authSvc.RateLimit(true, s.handleDeployWebhook))
 	if withUI {
 		mux.HandleFunc("GET /status/{slug}", s.handlePublicStatusHTML)
 		mux.HandleFunc("GET /status/{slug}/", s.handlePublicStatusHTML)
@@ -1070,6 +1074,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("POST /api/v1/auth/users", s.handleCreateUser)
 	reg("PUT /api/v1/auth/users/{id}", s.handleUpdateUser)
 	reg("DELETE /api/v1/auth/users/{id}", s.handleDeleteUser)
+	s.registerRBACRoutes(reg)
 	s.registerOnboardingRoutes(reg)
 
 	// WebSocket streams (browser <-> master or master <-> remote agent)
@@ -1295,6 +1300,7 @@ func isNodeProxyBypass(path string) bool {
 		"/api/v1/storages",
 		"/api/v1/backups",
 		"/api/v1/apps",
+		"/api/v1/deploys",
 		"/api/v1/ssh/keys",
 		"/api/v1/ssh/hosts",
 		"/api/v1/files/transfer-node",
@@ -1351,6 +1357,9 @@ func (s *Server) withNodeProxy(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if p, ok := auth.GetPrincipal(r); ok && p != nil {
 			fwdHeaders["X-Panel-Role"] = auth.NormalizeRole(p.Role)
+			if allow := p.AllowedContainersForNode(nodeID); len(allow) > 0 {
+				fwdHeaders["X-Panel-Container-Scope"] = strings.Join(allow, ",")
+			}
 		}
 
 		if isStreamProxyPath(r.URL.Path) {

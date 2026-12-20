@@ -4,6 +4,7 @@ import { api, clearApiCache, sanitizeErrorMessage } from './lib/api'
 import { translateDynamic, useI18n } from './lib/i18n'
 import { AuthGate } from './components/AuthGate'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { PermProvider } from './lib/perm'
 import { NAV_ITEMS, NavKey, Shell } from './components/Shell'
 
 const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })))
@@ -28,7 +29,11 @@ const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ de
 interface MeData {
   user_id: string
   username: string
-  role?: 'admin' | 'viewer'
+  role?: string
+  is_admin?: boolean
+  permissions?: Record<string, string[]>
+  node_grants?: string[]
+  container_grants?: Record<string, string[]>
   totp_enabled: boolean
   settings: Record<string, string>
 }
@@ -167,7 +172,13 @@ export default function App() {
   const userRole: 'admin' | 'viewer' = me?.role === 'admin' ? 'admin' : 'viewer'
 
   return (
-    <>
+    <PermProvider
+      role={me?.role || userRole}
+      isAdmin={me?.is_admin ?? me?.role === 'admin'}
+      permissions={me?.permissions}
+      nodeGrants={me?.node_grants}
+      containerGrants={me?.container_grants}
+    >
       {authed === null ? (
         <div className="min-h-screen flex flex-col items-center justify-center gap-3 mono text-[12px] text-[var(--text-muted)]">
           <Spinner size="md" color="current" />
@@ -258,6 +269,6 @@ export default function App() {
           </div>
         ))}
       </div>
-    </>
+    </PermProvider>
   )
 }

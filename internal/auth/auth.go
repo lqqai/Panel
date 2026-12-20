@@ -35,12 +35,15 @@ type BannedIP struct {
 }
 
 type Principal struct {
-	UserID     string
-	Username   string
-	Role       string // "admin" | "viewer"
-	SessionID  string
-	ViaAPITok  bool
-	TokenScope string
+	UserID          string
+	Username        string
+	Role            string // "admin" | "viewer" | custom role name
+	SessionID       string
+	ViaAPITok       bool
+	TokenScope      string
+	Permissions     map[string][]string
+	NodeGrants      []string
+	ContainerGrants map[string][]string
 }
 
 // NormalizeRole normalizes a user role to "admin" or "viewer" (fail-closed to "viewer").
@@ -51,21 +54,40 @@ func NormalizeRole(r string) string {
 	return "viewer"
 }
 
+// NormalizeRoleKey returns a lowercased role identifier preserving custom role names (empty defaults to "viewer").
+func NormalizeRoleKey(r string) string {
+	clean := strings.ToLower(strings.TrimSpace(r))
+	if clean == "" {
+		return "viewer"
+	}
+	return clean
+}
+
 func (p *Principal) IsAdmin() bool {
-	return p != nil && NormalizeRole(p.Role) == "admin"
+	return p != nil && strings.EqualFold(strings.TrimSpace(p.Role), "admin")
 }
 
 func (p *Principal) IsViewer() bool {
-	return p != nil && NormalizeRole(p.Role) == "viewer"
+	return p != nil && (strings.TrimSpace(p.Role) == "" || strings.EqualFold(strings.TrimSpace(p.Role), "viewer"))
 }
 
-// AllowsUserRole enforces read-only viewer restrictions before API token scopes.
+// AllowsUserRole enforces builtin viewer restrictions and custom role RBAC before API token scopes.
 func (p *Principal) AllowsUserRole(method, path string) bool {
 	if p == nil {
 		return false
 	}
-	if !p.IsViewer() {
+	if p.IsAdmin() {
 		return true
+	}
+	if p.IsCustomRole() {
+		mod, act, mapped := ResolveRoutePermission(method, path)
+		if !mapped {
+			return false
+		}
+		return p.HasPerm(mod, act)
+	}
+	if !p.IsViewer() {
+		return false
 	}
 	isRead := method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
 	if isRead {
@@ -476,11 +498,12 @@ func (a *Service) AuthenticateRequest(r *http.Request) (*Principal, bool) {
 	now := time.Now().Unix()
 	if strings.HasPrefix(tok, "pnl_live_") {
 		tokHash := vault.SHA256Hex(tok)
-		var id, userID, username, role, scopes, allowedIPs string
+		var id, userID, username, role, scopes, allowedIPs, nodeGrantsRaw, contGrantsRaw, permsRaw string
 		var expiresAt int64
-		err := a.st.DB.QueryRow(`SELECT t.id, t.user_id, u.username, COALESCE(NULLIF(u.role,''), 'admin'), t.scopes_json, t.allowed_ips_json, t.expires_at
-			FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`, tokHash).
-			Scan(&id, &userID, &username, &role, &scopes, &allowedIPs, &expiresAt)
+		err := a.st.DB.QueryRow(`SELECT t.id, t.user_id, u.username, COALESCE(NULLIF(u.role,''), 'admin'), t.scopes_json, t.allowed_ips_json, t.expires_at,
+			COALESCE(u.node_grants_json,'["*"]'), COALESCE(u.container_grants_json,'{}'), COALESCE(r.permissions_json,'')
+			FROM api_tokens t JOIN users u ON u.id = t.user_id LEFT JOIN roles r ON r.name = u.role WHERE t.token_hash = ?`, tokHash).
+			Scan(&id, &userID, &username, &role, &scopes, &allowedIPs, &expiresAt, &nodeGrantsRaw, &contGrantsRaw, &permsRaw)
 		if err != nil || (expiresAt > 0 && expiresAt < now) {
 			return nil, false
 		}
@@ -490,22 +513,41 @@ func (a *Service) AuthenticateRequest(r *http.Request) (*Principal, bool) {
 			}
 		}
 		_, _ = a.st.DB.Exec(`UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, now, id)
-		return &Principal{UserID: userID, Username: username, Role: NormalizeRole(role), SessionID: id, ViaAPITok: true, TokenScope: scopes}, true
+		return &Principal{
+			UserID:          userID,
+			Username:        username,
+			Role:            NormalizeRoleKey(role),
+			SessionID:       id,
+			ViaAPITok:       true,
+			TokenScope:      scopes,
+			Permissions:     parsePermissionsMap(permsRaw),
+			NodeGrants:      parseJSONStringList(nodeGrantsRaw),
+			ContainerGrants: parseContainerGrants(contGrantsRaw),
+		}, true
 	}
 
 	tokHash := vault.SHA256Hex(tok)
-	var sid, userID, username, role string
+	var sid, userID, username, role, nodeGrantsRaw, contGrantsRaw, permsRaw string
 	var expiresAt, lastSeen int64
-	err := a.st.DB.QueryRow(`SELECT s.id, s.user_id, u.username, COALESCE(NULLIF(u.role,''), 'admin'), s.expires_at, s.last_seen_at
-		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokHash).
-		Scan(&sid, &userID, &username, &role, &expiresAt, &lastSeen)
+	err := a.st.DB.QueryRow(`SELECT s.id, s.user_id, u.username, COALESCE(NULLIF(u.role,''), 'admin'), s.expires_at, s.last_seen_at,
+		COALESCE(u.node_grants_json,'["*"]'), COALESCE(u.container_grants_json,'{}'), COALESCE(r.permissions_json,'')
+		FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN roles r ON r.name = u.role WHERE s.token_hash = ?`, tokHash).
+		Scan(&sid, &userID, &username, &role, &expiresAt, &lastSeen, &nodeGrantsRaw, &contGrantsRaw, &permsRaw)
 	if err != nil || expiresAt < now {
 		return nil, false
 	}
 	if now-lastSeen >= 60 {
 		_, _ = a.st.DB.Exec(`UPDATE sessions SET last_seen_at = ? WHERE id = ?`, now, sid)
 	}
-	return &Principal{UserID: userID, Username: username, Role: NormalizeRole(role), SessionID: sid}, true
+	return &Principal{
+		UserID:          userID,
+		Username:        username,
+		Role:            NormalizeRoleKey(role),
+		SessionID:       sid,
+		Permissions:     parsePermissionsMap(permsRaw),
+		NodeGrants:      parseJSONStringList(nodeGrantsRaw),
+		ContainerGrants: parseContainerGrants(contGrantsRaw),
+	}, true
 }
 
 func (a *Service) Logout(r *http.Request) {

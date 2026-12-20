@@ -163,7 +163,7 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.GetPrincipal(r)
 	var totpEnabled int
 	_ = s.st.DB.QueryRow(`SELECT totp_enabled FROM users WHERE id=?`, p.UserID).Scan(&totpEnabled)
-	role := auth.NormalizeRole(p.Role)
+	role := auth.NormalizeRoleKey(p.Role)
 	var settings map[string]string
 	if role == "viewer" {
 		settings = map[string]string{
@@ -175,12 +175,26 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	} else {
 		settings, _ = s.st.GetAllSettings()
 	}
+	perms := p.Permissions
+	if p.IsAdmin() {
+		perms = map[string][]string{"*": {"read", "write", "exec"}}
+	} else if len(perms) == 0 && p.IsViewer() {
+		perms = map[string][]string{"*": {"read"}}
+	}
+	nodeGrants := p.NodeGrants
+	if len(nodeGrants) == 0 {
+		nodeGrants = []string{"*"}
+	}
 	auth.WriteJSON(w, 200, 0, map[string]any{
-		"user_id":      p.UserID,
-		"username":     p.Username,
-		"role":         role,
-		"totp_enabled": totpEnabled == 1,
-		"settings":     settings,
+		"user_id":          p.UserID,
+		"username":         p.Username,
+		"role":             role,
+		"is_admin":         p.IsAdmin(),
+		"permissions":      perms,
+		"node_grants":      nodeGrants,
+		"container_grants": p.ContainerGrants,
+		"totp_enabled":     totpEnabled == 1,
+		"settings":         settings,
 	}, "ok")
 }
 

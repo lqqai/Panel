@@ -37,6 +37,7 @@ import { ApiError, api, getActiveNodeId, setActiveNodeId } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { navigateTo } from '../lib/nav'
+import { usePerm } from '../lib/perm'
 import { AiDrawer } from './AiDrawer'
 import { PanelLogo } from './PanelLogo'
 import { TaskItem, TasksDrawer } from './TasksDrawer'
@@ -132,9 +133,19 @@ export function Shell({
   children: React.ReactNode
 }) {
   const isViewer = role === 'viewer'
-  const visibleNavItems = isViewer
-    ? NAV_ITEMS.filter((i) => i.key !== 'ssh' && i.key !== 'files' && i.key !== 'hostsys')
-    : NAV_ITEMS
+  const { can, canNode, isAdmin: permIsAdmin } = usePerm()
+  const navToModule: Record<NavKey, string> = {
+    dashboard: 'dashboard', nodes: 'nodes', containers: 'containers', websites: 'websites',
+    databases: 'databases', runtimes: 'runtimes', tools: 'tools', files: 'files',
+    network: 'network', processes: 'processes', ssh: 'terminal', disks: 'disks',
+    hostsys: 'hostsys', backups: 'backups', monitors: 'monitors', crons: 'crons',
+    audits: 'security', settings: 'settings',
+  }
+  const visibleNavItems = permIsAdmin
+    ? NAV_ITEMS
+    : isViewer
+      ? NAV_ITEMS.filter((i) => i.key !== 'ssh' && i.key !== 'files' && i.key !== 'hostsys' && can(navToModule[i.key], 'read'))
+      : NAV_ITEMS.filter((i) => can(navToModule[i.key], 'read'))
   const { lang, setLang, toggleLang, t } = useI18n()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -173,8 +184,10 @@ export function Shell({
         api<TaskItem[]>('/api/v1/tasks', { nodeId: 'local', silentError: true }),
       ])
       if (Array.isArray(nList) && nList.length > 0) {
-        setNodes(nList)
-        if (currentNodeRef.current !== 'local' && !nList.some((n) => n.id === currentNodeRef.current)) {
+        const allowedNodes = nList.filter((n) => canNode(n.id))
+        const finalNodes = allowedNodes.length > 0 ? allowedNodes : nList
+        setNodes(finalNodes)
+        if (currentNodeRef.current !== 'local' && !finalNodes.some((n) => n.id === currentNodeRef.current)) {
           setCurrentNode('local')
           setActiveNodeId('local')
           window.dispatchEvent(new CustomEvent('panel:node-changed', { detail: 'local' }))

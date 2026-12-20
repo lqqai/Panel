@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n'
 import { navigateTo, useHashTab } from '../lib/nav'
 import { QrCodeSvg } from '../components/QrCodeSvg'
 import { SettingsUsersTab } from '../components/settings/SettingsUsersTab'
+import { AccessControl } from '../components/settings/AccessControl'
 import {
   AutoScrollPre,
   ConfirmDialog,
@@ -1269,7 +1270,10 @@ export function SettingsView({
 
       {/* Users & Roles (RBAC) */}
       {tab === 'users' && (
-        <SettingsUsersTab users={users} onReload={load} toast={toast} />
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
+          <SettingsUsersTab users={users} onReload={load} toast={toast} />
+          <AccessControl users={users} onReload={load} toast={toast} />
+        </div>
       )}
 
       {/* AI Providers — Full-Height 2-Column Split */}

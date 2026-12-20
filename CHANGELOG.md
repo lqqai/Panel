@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.0 (2026-12-19)
+## v1.0.0 (2026-12-20)
 
 - **架构与界面**：Go 单二进制（`go:embed` 内置 HeroUI v3 极简黑白前端，支持中英文切换、页面可见性感知轮询、严格 TypeScript `noUnusedLocals`/`noUnusedParameters` 校验与生产强制 HTTPS）。
 - **多节点集群与组网**：主控 + 轻量 `panel-agent` 出站 TLS/WSS WebSocket 长连接（支持自签证书 SHA-256 指纹钉扎、`enroll_token` 轮换密钥 `agent.secret` 与 `http_stream` 分块流式代理）；节点墙支持 **IP 自动解析国家并渲染内置矢量国旗**（默认 `ipinfo.io`，可切换 `无` / `ip-api.com` / `geojs.io`，SQLite 持久缓存 7 天）、卡片直接删除/解绑远程节点（自动重置 `wg_networks.hub_node_id` 避免外键阻塞）及本机 `MASTER` 版本显示同步；内置内核态 WireGuard (`wg0`) 自动 Mesh 组网、多节点前置负载均衡与端口转发、批量指令/文件分发。
@@ -22,3 +22,11 @@
   - **核心功能扩展**：网站结构化编辑 `PUT /api/v1/websites/{id}` 与主 `.conf` 手改检测/防覆盖保护；Compose 实时聚合日志流 `GET /ws/v1/docker/stacks/{id}/logs`；内置 12 个锁版本应用模板（补齐 `env_schema_json`）与远程 JSON 源导入 `POST /api/v1/apps/templates/sync`；DNS 服务商扩展至 7 家（新增腾讯云 API 3.0 / 华为云 / Porkbun / AWS Route 53）；通知渠道扩展至 10 家（新增企微 / 钉钉 / 飞书 / Server酱 / PushPlus / ntfy）并内置双向 Telegram Bot 运维控制；支持多节点指定 Uptime 拨测及 Prometheus `/api/v1/metrics/prometheus` 指标导出。
   - **安全、轻量与跨发行版**：`proxyhttp.SafeClient` 建连前校验 IP 防 DNS Rebinding 与云 Metadata SSRF（可选 `block_private_outbound`）；`.gitignore` 忽略 `/scratch/`、`*.tgz`、`*.tar`；支持 `--web-port=0` 与 `-tags agent_lite` 纯受控轻量 Agent 构建（体积缩减约 28%）；Web 引擎卸载/重载、`unzip` 及 CVE 修复全面兼容 `apt`/`dnf`/`yum`/`apk`。
   - **模块化与开源配套**：将后端 `handlers_net_sec.go`、`handlers_ops.go` 拆分为 12 个子域文件，抽离前端 5 个超大视图的子组件；同步 `docs/ARCHITECTURE.md`、`README.md`（含黑白双主题预览图），新增 `SECURITY.md`、`Makefile`、`Dockerfile`、`docker-compose.yml` 及 GitHub Issue/PR 模板。
+- **产品化与工程质量全面升级**：
+  - **版本化迁移、可观测性与测试**：升级为事务化版本迁移（`v1→v2→v3`，升级前自动 WAL checkpoint 备份，失败自动回滚）；支持可配置监控保留天数（`monitor_retention_days`）与资产到期提醒天数（`alert_node_expire_days`）；新增 `internal/logging` `slog` 结构化日志；补齐 10+ 核心 Go 包单元测试并将 6 个批次测试按领域重命名。
+  - **节点资产管理与跨节点汇总视图**：节点支持商家、分组、到期时间、计费周期、续费价格、币种、月流量配额与重置日、备注；Agent 心跳上报月流量快照；支持节点到期提醒与跨节点流量预警（80%/95%）；新增「跨节点汇总」视图（聚合容器/网站/证书/告警与按分组批量 Compose 下发）。
+  - **远程应用商店（26 个模板）**：新增 `appstore/` 社区 PR 模板仓库与 `builtin_index.json` 离线兜底；支持多源远程同步、表单化参数校验与服务端随机密钥生成、本机端口冲突检测、一键升级（自动升级前备份与失败回滚）、一键备份至备份中心及卸载可选保留数据。
+  - **可执行 AI 运维闭环**：告警触发后异步 AI 根因分析（脱敏、去重与每小时 12 次限流）并在监控事件区可展开展示；容器/journal/网站/计划任务/失败任务一键「AI 分析」；AI 给出的 `bash` 命令经服务端风险分级（只读/修改/高危）与确认后执行并记录审计（远端复用 `POST /api/v1/host/exec` 统一策略）。
+  - **细粒度 RBAC 与 Git 部署流水线**：预置 `admin`/`operator`/`viewer` 与自定义角色权限矩阵，支持按节点与单节点容器白名单授权并附带全路由覆盖测试；新增 Node/Python/Go/静态 Git 部署流水线（Ed25519 部署密钥、GitHub/Gitea/GitLab 验签 Webhook、原子 `current` 软链切换、健康检查失败自动回滚、历史版本回滚与一键绑定站点）。
+  - **体验、前端工程化与发布加固**：6 组可折叠任务导航（单一数据源 `navMeta.ts` 与 `docs/GLOSSARY.md`）、首次登录 6 步自动检测引导清单、移动端告警卡片与 PWA `manifest`/图标；接入 ESLint、Vitest、Playwright 冒烟测试、错误码国际化（`ERROR_CODE_EN`）、`.golangci.yml`、Dependabot、`shellcheck`、`govulncheck`、`go test -race`、`attest-build-provenance`、`docs/openapi.yaml`、`CONTRIBUTING.md` 及产品化 `README.md`（明确轻量化静态/反代站点与 WordPress Docker 模板定位）。
+  - **端口配置、ACME 与在线/离线更新增强**：支持安装脚本交互/参数自定义 Web 与 Hub 端口（`--web-port`/`--api-port`/`-y`/`PANEL_NON_INTERACTIVE=1`）、启动端口解析与同步、ACME 路径与续期单元规范化、系统容器/服务自检与 ELF 架构校验以及在线/离线更新脚本回滚加固。

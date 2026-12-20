@@ -7,6 +7,18 @@ export interface ContainerItem {
   ports: string
 }
 
+export interface ContainerUpdateItem {
+  container_id: string
+  container_name: string
+  image: string
+  local_digest?: string
+  remote_digest?: string
+  status: 'update_available' | 'up_to_date' | 'pinned' | 'error'
+  update_available: boolean
+  error?: string
+  checked_at: number
+}
+
 export interface ImageItem {
   id: string
   tags: string[]

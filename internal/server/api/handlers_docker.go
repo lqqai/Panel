@@ -137,6 +137,58 @@ func (s *Server) handleUpdateContainer(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, 200, 0, map[string]string{"id": newID}, "ok")
 }
 
+func (s *Server) handleCheckContainerUpdates(w http.ResponseWriter, r *http.Request) {
+	if !s.dm.Available() {
+		auth.WriteJSON(w, 200, 0, map[string]any{"items": []docker.ContainerImageUpdate{}, "checked_at": time.Now().Unix()}, "ok")
+		return
+	}
+	list, err := s.dm.ListContainers()
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	if scope := requestAllowedContainers(r); len(scope) > 0 {
+		filtered := make([]docker.ContainerSummary, 0, len(list))
+		for _, c := range list {
+			if containerAllowedByScope(scope, c.Name) || containerAllowedByScope(scope, c.ID) {
+				filtered = append(filtered, c)
+			}
+		}
+		list = filtered
+	}
+	items := s.dm.CheckContainerImageUpdates(r.Context(), list)
+	auth.WriteJSON(w, 200, 0, map[string]any{"items": items, "checked_at": time.Now().Unix()}, "ok")
+}
+
+func (s *Server) handleUpgradeContainer(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, id) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
+	if !auth.RequireConfirm(w, r) {
+		return
+	}
+	info, err := s.dm.InspectContainer(id)
+	if err != nil {
+		if errors.Is(err, docker.ErrContainerNotFound) {
+			auth.WriteJSON(w, 404, 40404, nil, err.Error())
+			return
+		}
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	info.Spec.ForcePull = true
+	newID, err := s.dm.RecreateContainer(id, info.Spec)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "operation", "local", "docker", "container_upgrade", info.Spec.Name+":"+info.Spec.Image, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	auth.WriteJSON(w, 200, 0, map[string]string{"id": newID, "image": info.Spec.Image}, "ok")
+}
+
 func (s *Server) handleContainerAction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	action := r.PathValue("action")

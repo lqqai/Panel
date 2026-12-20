@@ -196,6 +196,19 @@ var schemaMigrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 5,
+		Name:    "status_pages_probe_nodes",
+		Up: func(tx *sql.Tx) error {
+			if err := ensureColumnTx(tx, "status_pages", "show_nodes", "INTEGER NOT NULL DEFAULT 1"); err != nil {
+				return fmt.Errorf("status_pages.show_nodes: %w", err)
+			}
+			if err := ensureColumnTx(tx, "status_pages", "node_ids_json", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
+				return fmt.Errorf("status_pages.node_ids_json: %w", err)
+			}
+			return nil
+		},
+	},
 }
 
 // runMigrations executes all pending migrations strictly in version order, each wrapped in a SQL transaction.

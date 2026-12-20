@@ -1,0 +1,15 @@
+.git
+.github
+release
+bin
+data
+docs/assets
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+*.bak
+*.db
+*.db-shm
+*.db-wal
+.env*

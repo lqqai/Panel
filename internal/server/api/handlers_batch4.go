@@ -3,7 +3,9 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -14,6 +16,7 @@ import (
 	"panel/internal/agentcore/disk"
 	"panel/internal/agentcore/hostsys"
 	"panel/internal/auth"
+	"panel/internal/server/nodehub"
 	"panel/internal/vault"
 )
 
@@ -27,21 +30,56 @@ type StatusPageItem struct {
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
 	MonitorIDs  []string `json:"monitor_ids"`
+	NodeIDs     []string `json:"node_ids"`
 	Enabled     bool     `json:"enabled"`
 	ShowTargets bool     `json:"show_targets"`
+	ShowNodes   bool     `json:"show_nodes"`
 	CreatedAt   int64    `json:"created_at"`
 	UpdatedAt   int64    `json:"updated_at"`
 }
 
+type PublicCheckTick struct {
+	Status    string `json:"status"`
+	LatencyMs int    `json:"latency_ms"`
+	CheckedAt int64  `json:"checked_at"`
+}
+
 type PublicMonitorView struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name"`
-	MonitorType   string  `json:"monitor_type"`
-	Target        string  `json:"target,omitempty"`
-	LastStatus    string  `json:"last_status"`
-	LastLatencyMs int     `json:"last_latency_ms"`
-	UptimePct     float64 `json:"uptime_pct"`
-	LastCheckedAt int64   `json:"last_checked_at"`
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	MonitorType   string            `json:"monitor_type"`
+	Target        string            `json:"target,omitempty"`
+	LastStatus    string            `json:"last_status"`
+	LastLatencyMs int               `json:"last_latency_ms"`
+	UptimePct     float64           `json:"uptime_pct"`
+	LastCheckedAt int64             `json:"last_checked_at"`
+	RecentChecks  []PublicCheckTick `json:"recent_checks,omitempty"`
+}
+
+// PublicNodeView exposes sanitized non-sensitive node probe telemetry.
+// Never add PublicIP, billing price, expiration, SSH info, or secrets here.
+type PublicNodeView struct {
+	ID                string  `json:"id"`
+	Name              string  `json:"name"`
+	NodeGroup         string  `json:"node_group,omitempty"`
+	Status            string  `json:"status"`
+	CountryCode       string  `json:"country_code,omitempty"`
+	CountryName       string  `json:"country_name,omitempty"`
+	OS                string  `json:"os,omitempty"`
+	Arch              string  `json:"arch,omitempty"`
+	CPUPct            float64 `json:"cpu_pct"`
+	MemPct            float64 `json:"mem_pct"`
+	DiskPct           float64 `json:"disk_pct"`
+	Load1             float64 `json:"load1"`
+	NetRxBps          int64   `json:"net_rx_bps"`
+	NetTxBps          int64   `json:"net_tx_bps"`
+	TrafficUsedBytes  int64   `json:"traffic_used_bytes"`
+	TrafficLimitBytes int64   `json:"traffic_limit_bytes"`
+	TrafficUsedPct    float64 `json:"traffic_used_pct"`
+	UptimeText        string  `json:"uptime_text,omitempty"`
+	NetRxText         string  `json:"-"`
+	NetTxText         string  `json:"-"`
+	TrafficText       string  `json:"-"`
 }
 
 type PublicStatusPayload struct {
@@ -50,13 +88,56 @@ type PublicStatusPayload struct {
 	Description   string              `json:"description"`
 	OverallStatus string              `json:"overall_status"` // operational | degraded | outage
 	UpdatedAt     int64               `json:"updated_at"`
+	ShowNodes     bool                `json:"show_nodes"`
+	OnlineNodes   int                 `json:"online_nodes"`
+	TotalNodes    int                 `json:"total_nodes"`
+	UpMonitors    int                 `json:"up_monitors"`
+	TotalMonitors int                 `json:"total_monitors"`
+	Nodes         []PublicNodeView    `json:"nodes"`
 	Monitors      []PublicMonitorView `json:"monitors"`
 	Dark          bool                `json:"-"`
+	ThemeQuery    string              `json:"-"`
 	GeneratedText string              `json:"-"`
 }
 
+func fmtPublicBps(bps int64) string {
+	if bps < 0 {
+		bps = 0
+	}
+	v := float64(bps)
+	switch {
+	case v >= 1024*1024*1024:
+		return fmt.Sprintf("%.1f GB/s", v/(1024*1024*1024))
+	case v >= 1024*1024:
+		return fmt.Sprintf("%.1f MB/s", v/(1024*1024))
+	case v >= 1024:
+		return fmt.Sprintf("%.1f KB/s", v/1024)
+	default:
+		return fmt.Sprintf("%d B/s", bps)
+	}
+}
+
+func fmtPublicBytes(b int64) string {
+	if b < 0 {
+		b = 0
+	}
+	v := float64(b)
+	switch {
+	case v >= 1024*1024*1024*1024:
+		return fmt.Sprintf("%.2f TiB", v/(1024*1024*1024*1024))
+	case v >= 1024*1024*1024:
+		return fmt.Sprintf("%.1f GiB", v/(1024*1024*1024))
+	case v >= 1024*1024:
+		return fmt.Sprintf("%.1f MiB", v/(1024*1024))
+	case v >= 1024:
+		return fmt.Sprintf("%.0f KiB", v/1024)
+	default:
+		return fmt.Sprintf("%d B", b)
+	}
+}
+
 func (s *Server) handleListStatusPages(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.st.DB.Query(`SELECT id, slug, title, description, monitor_ids_json, enabled, show_targets, created_at, updated_at FROM status_pages ORDER BY created_at DESC`)
+	rows, err := s.st.DB.Query(`SELECT id, slug, title, description, monitor_ids_json, COALESCE(node_ids_json,'[]'), enabled, show_targets, COALESCE(show_nodes,1), created_at, updated_at FROM status_pages ORDER BY created_at DESC`)
 	if err != nil {
 		auth.WriteJSON(w, 500, 50001, nil, err.Error())
 		return
@@ -65,24 +146,39 @@ func (s *Server) handleListStatusPages(w http.ResponseWriter, r *http.Request) {
 	out := make([]StatusPageItem, 0)
 	for rows.Next() {
 		var sp StatusPageItem
-		var idsJSON string
-		var en, st int
-		if rows.Scan(&sp.ID, &sp.Slug, &sp.Title, &sp.Description, &idsJSON, &en, &st, &sp.CreatedAt, &sp.UpdatedAt) != nil {
+		var idsJSON, nidsJSON string
+		var en, st, sn int
+		if rows.Scan(&sp.ID, &sp.Slug, &sp.Title, &sp.Description, &idsJSON, &nidsJSON, &en, &st, &sn, &sp.CreatedAt, &sp.UpdatedAt) != nil {
 			continue
 		}
 		_ = json.Unmarshal([]byte(idsJSON), &sp.MonitorIDs)
 		if sp.MonitorIDs == nil {
 			sp.MonitorIDs = []string{}
 		}
+		_ = json.Unmarshal([]byte(nidsJSON), &sp.NodeIDs)
+		if sp.NodeIDs == nil {
+			sp.NodeIDs = []string{}
+		}
 		sp.Enabled = en != 0
 		sp.ShowTargets = st != 0
+		sp.ShowNodes = sn != 0
 		out = append(out, sp)
 	}
 	auth.WriteJSON(w, 200, 0, out, "ok")
 }
 
 func (s *Server) handleSaveStatusPage(w http.ResponseWriter, r *http.Request) {
-	var req StatusPageItem
+	var req struct {
+		ID          string   `json:"id"`
+		Slug        string   `json:"slug"`
+		Title       string   `json:"title"`
+		Description string   `json:"description"`
+		MonitorIDs  []string `json:"monitor_ids"`
+		NodeIDs     []string `json:"node_ids"`
+		Enabled     bool     `json:"enabled"`
+		ShowTargets bool     `json:"show_targets"`
+		ShowNodes   *bool    `json:"show_nodes"`
+	}
 	if err := decodeBody(r, &req); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
@@ -101,35 +197,57 @@ func (s *Server) handleSaveStatusPage(w http.ResponseWriter, r *http.Request) {
 	if req.MonitorIDs == nil {
 		req.MonitorIDs = []string{}
 	}
+	if req.NodeIDs == nil {
+		req.NodeIDs = []string{}
+	}
+	showNodes := true
+	if req.ShowNodes != nil {
+		showNodes = *req.ShowNodes
+	}
 	idsB, _ := json.Marshal(req.MonitorIDs)
-	en, st := 0, 0
+	nidsB, _ := json.Marshal(req.NodeIDs)
+	en, st, sn := 0, 0, 0
 	if req.Enabled {
 		en = 1
 	}
 	if req.ShowTargets {
 		st = 1
 	}
+	if showNodes {
+		sn = 1
+	}
 	now := time.Now().Unix()
 
-	if req.ID == "" {
-		req.ID = "sp_" + vault.RandomHex(6)
-		req.CreatedAt = now
-		req.UpdatedAt = now
+	out := StatusPageItem{
+		ID:          req.ID,
+		Slug:        req.Slug,
+		Title:       req.Title,
+		Description: req.Description,
+		MonitorIDs:  req.MonitorIDs,
+		NodeIDs:     req.NodeIDs,
+		Enabled:     req.Enabled,
+		ShowTargets: req.ShowTargets,
+		ShowNodes:   showNodes,
+		UpdatedAt:   now,
+	}
+	if out.ID == "" {
+		out.ID = "sp_" + vault.RandomHex(6)
+		out.CreatedAt = now
 		_, err := s.st.DB.Exec(
-			`INSERT INTO status_pages(id, slug, title, description, monitor_ids_json, enabled, show_targets, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			req.ID, req.Slug, req.Title, req.Description, string(idsB), en, st, now, now,
+			`INSERT INTO status_pages(id, slug, title, description, monitor_ids_json, node_ids_json, enabled, show_targets, show_nodes, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			out.ID, out.Slug, out.Title, out.Description, string(idsB), string(nidsB), en, st, sn, now, now,
 		)
 		if err != nil {
 			auth.WriteJSON(w, 400, 40001, nil, err.Error())
 			return
 		}
-		auth.WriteJSON(w, 200, 0, req, "ok")
+		auth.WriteJSON(w, 200, 0, out, "ok")
 		return
 	}
 
 	res, err := s.st.DB.Exec(
-		`UPDATE status_pages SET slug=?, title=?, description=?, monitor_ids_json=?, enabled=?, show_targets=?, updated_at=? WHERE id=?`,
-		req.Slug, req.Title, req.Description, string(idsB), en, st, now, req.ID,
+		`UPDATE status_pages SET slug=?, title=?, description=?, monitor_ids_json=?, node_ids_json=?, enabled=?, show_targets=?, show_nodes=?, updated_at=? WHERE id=?`,
+		out.Slug, out.Title, out.Description, string(idsB), string(nidsB), en, st, sn, now, out.ID,
 	)
 	if err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -139,8 +257,7 @@ func (s *Server) handleSaveStatusPage(w http.ResponseWriter, r *http.Request) {
 		auth.WriteJSON(w, 404, 40404, nil, "status page not found")
 		return
 	}
-	req.UpdatedAt = now
-	auth.WriteJSON(w, 200, 0, req, "ok")
+	auth.WriteJSON(w, 200, 0, out, "ok")
 }
 
 func (s *Server) handleDeleteStatusPage(w http.ResponseWriter, r *http.Request) {
@@ -151,20 +268,47 @@ func (s *Server) handleDeleteStatusPage(w http.ResponseWriter, r *http.Request) 
 	auth.WriteJSON(w, 200, 0, nil, "ok")
 }
 
+func (s *Server) recentMonitorTicks(monitorID string, limit int) []PublicCheckTick {
+	if limit <= 0 {
+		limit = 24
+	}
+	rows, err := s.st.DB.Query(
+		`SELECT status, latency_ms, checked_at FROM monitor_checks WHERE monitor_id=? ORDER BY id DESC LIMIT ?`,
+		monitorID, limit,
+	)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	rev := make([]PublicCheckTick, 0, limit)
+	for rows.Next() {
+		var tk PublicCheckTick
+		if rows.Scan(&tk.Status, &tk.LatencyMs, &tk.CheckedAt) == nil {
+			rev = append(rev, tk)
+		}
+	}
+	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
+		rev[i], rev[j] = rev[j], rev[i]
+	}
+	return rev
+}
+
 func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, bool) {
 	slug = strings.ToLower(strings.TrimSpace(slug))
 	var sp StatusPageItem
-	var idsJSON string
-	var en, st int
+	var idsJSON, nidsJSON string
+	var en, st, sn int
 	err := s.st.DB.QueryRow(
-		`SELECT id, slug, title, description, monitor_ids_json, enabled, show_targets, created_at, updated_at FROM status_pages WHERE slug=? AND enabled=1`,
+		`SELECT id, slug, title, description, monitor_ids_json, COALESCE(node_ids_json,'[]'), enabled, show_targets, COALESCE(show_nodes,1), created_at, updated_at FROM status_pages WHERE slug=? AND enabled=1`,
 		slug,
-	).Scan(&sp.ID, &sp.Slug, &sp.Title, &sp.Description, &idsJSON, &en, &st, &sp.CreatedAt, &sp.UpdatedAt)
+	).Scan(&sp.ID, &sp.Slug, &sp.Title, &sp.Description, &idsJSON, &nidsJSON, &en, &st, &sn, &sp.CreatedAt, &sp.UpdatedAt)
 	if err != nil {
 		return PublicStatusPayload{}, false
 	}
 	_ = json.Unmarshal([]byte(idsJSON), &sp.MonitorIDs)
+	_ = json.Unmarshal([]byte(nidsJSON), &sp.NodeIDs)
 	showTargets := st != 0
+	showNodes := sn != 0
 
 	allMons, _ := s.monSvc.ListMonitors()
 	monMap := make(map[string]int, len(allMons))
@@ -193,6 +337,7 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 			LastLatencyMs: m.LastLatencyMs,
 			UptimePct:     float64(int(pct*10+0.5)) / 10,
 			LastCheckedAt: m.LastCheckedAt,
+			RecentChecks:  s.recentMonitorTicks(m.ID, 24),
 		}
 		if showTargets {
 			v.Target = m.Target
@@ -208,10 +353,95 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 		selected = append(selected, v)
 	}
 
+	publicNodes := make([]PublicNodeView, 0)
+	onlineNodes, offlineNodes := 0, 0
+	if showNodes && s.hub != nil {
+		allNodes, _ := s.hub.ListNodes()
+		statsMap := make(map[string]nodehub.NodeMetricSnapshot)
+		for _, nst := range s.hub.NodeStats() {
+			statsMap[nst.NodeID] = nst
+		}
+		allowNode := make(map[string]bool, len(sp.NodeIDs))
+		for _, nid := range sp.NodeIDs {
+			if nid = strings.TrimSpace(nid); nid != "" {
+				allowNode[nid] = true
+			}
+		}
+		localOv := s.mc.Overview()
+		for _, n := range allNodes {
+			if len(allowNode) > 0 && !allowNode[n.ID] {
+				continue
+			}
+			cc, cn := s.lookupNodeGeo(n.PublicIP)
+			status := n.Status
+			if n.IsLocal {
+				status = "online"
+			} else if status == "" {
+				status = "offline"
+			}
+			pv := PublicNodeView{
+				ID:          n.ID,
+				Name:        n.Name,
+				NodeGroup:   n.NodeGroup,
+				Status:      status,
+				CountryCode: cc,
+				CountryName: cn,
+				OS:          n.OS,
+				Arch:        n.Arch,
+			}
+			if n.IsLocal {
+				pv.OS = localOv.OS
+				pv.Arch = localOv.Arch
+				pv.CPUPct = math.Round(localOv.Latest.CPUPct*10) / 10
+				pv.MemPct = math.Round(localOv.Latest.MemPct*10) / 10
+				pv.DiskPct = math.Round(localOv.DiskPct*10) / 10
+				pv.Load1 = math.Round(localOv.Latest.Load1*100) / 100
+				pv.NetRxBps = int64(localOv.Latest.NetRxBps)
+				pv.NetTxBps = int64(localOv.Latest.NetTxBps)
+				pv.UptimeText = localOv.UptimeText
+				if s.trf != nil {
+					ts := s.trf.Summary()
+					pv.TrafficUsedBytes = ts.CountedBytes
+					pv.TrafficLimitBytes = ts.LimitBytes
+					pv.TrafficUsedPct = math.Round(ts.UsedPct*10) / 10
+				}
+			} else if nst, ok := statsMap[n.ID]; ok {
+				pv.CPUPct = math.Round(nst.CPUPct*10) / 10
+				pv.MemPct = math.Round(nst.MemPct*10) / 10
+				pv.DiskPct = math.Round(nst.DiskPct*10) / 10
+				pv.Load1 = math.Round(nst.Load1*100) / 100
+				pv.NetRxBps = nst.NetRxBps
+				pv.NetTxBps = nst.NetTxBps
+				pv.TrafficUsedBytes = nst.TrafficUsedBytes
+				pv.TrafficLimitBytes = nst.TrafficLimitBytes
+				pv.TrafficUsedPct = math.Round(nst.TrafficUsedPct*10) / 10
+			}
+			if pv.TrafficLimitBytes <= 0 && n.TrafficLimitGB > 0 {
+				pv.TrafficLimitBytes = int64(n.TrafficLimitGB * 1024 * 1024 * 1024)
+			}
+			if pv.TrafficLimitBytes > 0 && pv.TrafficUsedPct <= 0 {
+				pv.TrafficUsedPct = math.Round((float64(pv.TrafficUsedBytes)/float64(pv.TrafficLimitBytes))*1000) / 10
+			}
+			pv.NetRxText = fmtPublicBps(pv.NetRxBps)
+			pv.NetTxText = fmtPublicBps(pv.NetTxBps)
+			if pv.TrafficLimitBytes > 0 {
+				pv.TrafficText = fmt.Sprintf("%s / %s", fmtPublicBytes(pv.TrafficUsedBytes), fmtPublicBytes(pv.TrafficLimitBytes))
+			}
+			if status == "online" {
+				onlineNodes++
+			} else {
+				offlineNodes++
+			}
+			publicNodes = append(publicNodes, pv)
+		}
+	}
+
 	overall := "operational"
-	if downCount > 0 && upCount == 0 && len(selected) > 0 {
+	totalItems := len(selected) + len(publicNodes)
+	badItems := downCount + offlineNodes
+	if totalItems > 0 && badItems == totalItems {
 		overall = "outage"
-	} else if downCount > 0 {
+	} else if badItems > 0 {
 		overall = "degraded"
 	}
 	if maxChecked == 0 {
@@ -223,6 +453,12 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 		Description:   sp.Description,
 		OverallStatus: overall,
 		UpdatedAt:     maxChecked,
+		ShowNodes:     showNodes,
+		OnlineNodes:   onlineNodes,
+		TotalNodes:    len(publicNodes),
+		UpMonitors:    upCount,
+		TotalMonitors: len(selected),
+		Nodes:         publicNodes,
 		Monitors:      selected,
 		GeneratedText: time.Unix(maxChecked, 0).UTC().Format("2006-01-02 15:04:05 UTC"),
 	}, true
@@ -237,62 +473,358 @@ func (s *Server) handlePublicStatusJSON(w http.ResponseWriter, r *http.Request) 
 	auth.WriteJSON(w, 200, 0, payload, "ok")
 }
 
-var publicStatusHTMLTmpl = template.Must(template.New("status").Parse(`<!doctype html>
-<html lang="zh-CN" data-theme="{{if .Dark}}dark{{else}}light{{end}}">
+func barColorClass(pct float64) string {
+	switch {
+	case pct >= 90:
+		return "fill-bad"
+	case pct >= 75:
+		return "fill-warn"
+	default:
+		return "fill-ok"
+	}
+}
+
+func clampBarPct(pct float64) float64 {
+	if pct < 0 {
+		return 0
+	}
+	if pct > 100 {
+		return 100
+	}
+	return pct
+}
+
+var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.FuncMap{
+	"barClass": barColorClass,
+	"clampPct": clampBarPct,
+	"upper":    strings.ToUpper,
+}).Parse(`<!doctype html>
+<html lang="zh-CN"{{if .ThemeQuery}} data-theme="{{.ThemeQuery}}"{{end}}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta http-equiv="refresh" content="30" />
   <title>{{.Title}} - Status</title>
   <style>
-    :root { --bg: #ffffff; --card: #fafafa; --border: #e4e4e7; --text: #09090b; --muted: #71717a; }
-    @media (prefers-color-scheme: dark) {
-      :root { --bg: #09090b; --card: #111113; --border: #27272a; --text: #fafafa; --muted: #a1a1aa; }
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --card-2: #f8f9fb;
+      --border: #e2e6ee;
+      --text: #111827;
+      --muted: #6b7280;
+      --track: #e8ecf2;
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.12);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.12);
+      --bad: #ef4444;
+      --bad-soft: rgba(239, 68, 68, 0.12);
     }
-    html[data-theme="dark"] { --bg: #09090b; --card: #111113; --border: #27272a; --text: #fafafa; --muted: #a1a1aa; }
-    html[data-theme="light"] { --bg: #ffffff; --card: #fafafa; --border: #e4e4e7; --text: #09090b; --muted: #71717a; }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #13151a;
+        --card: #1a1d24;
+        --card-2: #20242d;
+        --border: #2c313d;
+        --text: #e2e6ee;
+        --muted: #8c96a8;
+        --track: #262b36;
+      }
+    }
+    html[data-theme="dark"] {
+      --bg: #13151a;
+      --card: #1a1d24;
+      --card-2: #20242d;
+      --border: #2c313d;
+      --text: #e2e6ee;
+      --muted: #8c96a8;
+      --track: #262b36;
+    }
+    html[data-theme="light"] {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --card-2: #f8f9fb;
+      --border: #e2e6ee;
+      --text: #111827;
+      --muted: #6b7280;
+      --track: #e8ecf2;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 32px 16px; }
-    .wrap { max-width: 780px; margin: 0 auto; }
-    .head { border: 1px solid var(--border); background: var(--card); border-radius: 14px; padding: 20px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 28px 16px 40px;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    .hero {
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 16px;
+      padding: 20px 22px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .title-row { display: flex; align-items: center; gap: 10px; }
+    h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
     .desc { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
-    .badge { font-family: ui-monospace, monospace; font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); text-transform: uppercase; }
+    .hero-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .kpis { display: flex; gap: 8px; flex-wrap: wrap; }
+    .kpi {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 10px;
+    }
+    .kpi b { color: var(--text); font-weight: 600; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+    }
+    .badge.operational { color: var(--ok); background: var(--ok-soft); border-color: rgba(16,185,129,0.28); }
+    .badge.degraded { color: var(--warn); background: var(--warn-soft); border-color: rgba(245,158,11,0.28); }
+    .badge.outage { color: var(--bad); background: var(--bad-soft); border-color: rgba(239,68,68,0.28); }
+    .dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+    .dot.bad { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
+    .dot.muted { background: var(--muted); }
+    .theme-btn {
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      text-decoration: none;
+    }
+    .theme-btn:hover { border-color: var(--muted); }
+    .sec-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 18px 2px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+    }
+    .node-card {
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 14px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .node-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .node-name { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
+    .node-name span.nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .node-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      flex-wrap: wrap;
+    }
+    .bars { display: flex; flex-direction: column; gap: 7px; }
+    .bar-row { display: grid; grid-template-columns: 38px 1fr 44px; align-items: center; gap: 8px; font-size: 11px; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .bar-row .lbl { color: var(--muted); }
+    .bar-row .val { text-align: right; color: var(--text); }
+    .track { height: 6px; background: var(--track); border-radius: 999px; overflow: hidden; }
+    .fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+    .fill-ok { background: var(--ok); }
+    .fill-warn { background: var(--warn); }
+    .fill-bad { background: var(--bad); }
+    .traffic-box {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+    }
+    .traffic-meta { display: flex; justify-content: space-between; color: var(--muted); }
     .list { border: 1px solid var(--border); background: var(--card); border-radius: 14px; overflow: hidden; }
-    .row { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+    .row {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      flex-wrap: wrap;
+    }
     .row:last-child { border-bottom: none; }
-    .mono { font-family: ui-monospace, monospace; }
-    .muted { color: var(--muted); font-size: 12px; }
-    .foot { margin-top: 14px; font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+    .mon-left { display: flex; align-items: center; gap: 10px; min-width: 180px; flex: 1; }
+    .mon-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .ticks { display: flex; align-items: flex-end; gap: 2px; height: 22px; }
+    .tick { width: 5px; height: 18px; border-radius: 2px; background: var(--track); }
+    .tick.up { background: var(--ok); }
+    .tick.down { background: var(--bad); height: 22px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+    .muted { color: var(--muted); font-size: 11px; }
+    .foot { margin-top: 18px; font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    @media (max-width: 640px) {
+      body { padding: 18px 12px 28px; }
+      .hero { padding: 16px; }
+      .mon-right { width: 100%; justify-content: space-between; }
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="head">
+    <div class="hero">
       <div>
-        <h1>{{.Title}}</h1>
+        <div class="title-row">
+          <span class="dot {{if eq .OverallStatus "operational"}}ok{{else if eq .OverallStatus "degraded"}}warn{{else}}bad{{end}}"></span>
+          <h1>{{.Title}}</h1>
+        </div>
         {{if .Description}}<p class="desc">{{.Description}}</p>{{end}}
       </div>
-      <div class="badge">{{.OverallStatus}}</div>
+      <div class="hero-right">
+        <div class="kpis">
+          {{if .ShowNodes}}<span class="kpi">Nodes <b>{{.OnlineNodes}}/{{.TotalNodes}}</b></span>{{end}}
+          <span class="kpi">Monitors <b>{{.UpMonitors}}/{{.TotalMonitors}}</b></span>
+        </div>
+        <div class="badge {{.OverallStatus}}">{{.OverallStatus}}</div>
+        <a class="theme-btn" href="?theme={{if .Dark}}light{{else}}dark{{end}}">{{if .Dark}}Light{{else}}Dark{{end}}</a>
+      </div>
+    </div>
+
+    {{if and .ShowNodes (gt (len .Nodes) 0)}}
+    <div class="sec-title">
+      <span>Node Probes</span>
+      <span class="mono">{{.OnlineNodes}} / {{.TotalNodes}} Online</span>
+    </div>
+    <div class="grid">
+      {{range .Nodes}}
+      <div class="node-card">
+        <div class="node-head">
+          <div class="node-name">
+            <span class="dot {{if eq .Status "online"}}ok{{else}}bad{{end}}"></span>
+            <span class="nm">{{.Name}}</span>
+          </div>
+          <div style="display:flex;gap:4px;align-items:center">
+            {{if .CountryCode}}<span class="chip">{{upper .CountryCode}}</span>{{end}}
+            {{if .NodeGroup}}<span class="chip">{{.NodeGroup}}</span>{{end}}
+          </div>
+        </div>
+        <div class="node-meta">
+          <span>{{if .OS}}{{.OS}}{{else}}linux{{end}}{{if .Arch}} · {{.Arch}}{{end}}</span>
+          <span>{{if .UptimeText}}up {{.UptimeText}}{{else}}load {{printf "%.2f" .Load1}}{{end}}</span>
+        </div>
+        <div class="bars">
+          <div class="bar-row">
+            <span class="lbl">CPU</span>
+            <div class="track"><div class="fill {{barClass .CPUPct}}" style="width:{{printf "%.1f" (clampPct .CPUPct)}}%"></div></div>
+            <span class="val">{{printf "%.1f" .CPUPct}}%</span>
+          </div>
+          <div class="bar-row">
+            <span class="lbl">RAM</span>
+            <div class="track"><div class="fill {{barClass .MemPct}}" style="width:{{printf "%.1f" (clampPct .MemPct)}}%"></div></div>
+            <span class="val">{{printf "%.1f" .MemPct}}%</span>
+          </div>
+          <div class="bar-row">
+            <span class="lbl">DISK</span>
+            <div class="track"><div class="fill {{barClass .DiskPct}}" style="width:{{printf "%.1f" (clampPct .DiskPct)}}%"></div></div>
+            <span class="val">{{printf "%.1f" .DiskPct}}%</span>
+          </div>
+        </div>
+        <div class="node-meta">
+          <span>↓ {{.NetRxText}}</span>
+          <span>↑ {{.NetTxText}}</span>
+        </div>
+        {{if gt .TrafficLimitBytes 0}}
+        <div class="traffic-box">
+          <div class="traffic-meta">
+            <span>Monthly Traffic</span>
+            <span>{{.TrafficText}} ({{printf "%.1f" .TrafficUsedPct}}%)</span>
+          </div>
+          <div class="track"><div class="fill {{barClass .TrafficUsedPct}}" style="width:{{printf "%.1f" (clampPct .TrafficUsedPct)}}%"></div></div>
+        </div>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+
+    <div class="sec-title">
+      <span>Service Monitors</span>
+      <span class="mono">{{.UpMonitors}} / {{.TotalMonitors}} Up</span>
     </div>
     <div class="list">
       {{range .Monitors}}
       <div class="row">
-        <div>
-          <div style="font-weight:600">{{.Name}}</div>
-          <div class="muted mono">{{.MonitorType}}{{if .Target}} · {{.Target}}{{end}}</div>
+        <div class="mon-left">
+          <span class="dot {{if eq .LastStatus "up"}}ok{{else if eq .LastStatus "down"}}bad{{else}}muted{{end}}"></span>
+          <div>
+            <div style="font-weight:600">{{.Name}}</div>
+            <div class="muted mono">{{upper .MonitorType}}{{if .Target}} · {{.Target}}{{end}}</div>
+          </div>
         </div>
-        <div class="mono" style="text-align:right">
-          <div>{{.LastStatus}} · {{.LastLatencyMs}}ms</div>
-          <div class="muted">{{.UptimePct}}% uptime</div>
+        <div class="mon-right">
+          {{if gt (len .RecentChecks) 0}}
+          <div class="ticks" aria-label="Recent checks">
+            {{range .RecentChecks}}
+            <span class="tick {{if eq .Status "up"}}up{{else if eq .Status "down"}}down{{end}}" title="{{.Status}} · {{.LatencyMs}}ms"></span>
+            {{end}}
+          </div>
+          {{end}}
+          <div class="mono" style="text-align:right;min-width:98px">
+            <div>{{upper .LastStatus}} · {{.LastLatencyMs}}ms</div>
+            <div class="muted">{{printf "%.1f" .UptimePct}}% uptime</div>
+          </div>
         </div>
       </div>
       {{else}}
       <div class="row muted">No monitors configured</div>
       {{end}}
     </div>
+
     <div class="foot mono">
-      <span>Auto-refresh 30s</span>
+      <span>Powered by Panel · Auto-refresh 30s</span>
       <span>Updated {{.GeneratedText}}</span>
     </div>
   </div>
@@ -305,7 +837,11 @@ func (s *Server) handlePublicStatusHTML(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	payload.Dark = strings.EqualFold(r.URL.Query().Get("theme"), "dark")
+	tq := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("theme")))
+	if tq == "dark" || tq == "light" {
+		payload.ThemeQuery = tq
+		payload.Dark = tq == "dark"
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = publicStatusHTMLTmpl.Execute(w, payload)

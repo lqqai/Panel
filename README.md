@@ -62,7 +62,11 @@ curl -fsSL https://raw.githubusercontent.com/lqqai/Panel/main/scripts/install.sh
 - `PANEL_SKIP_CHECKSUM=1`（默认强制校验 SHA-256，仅内网自建镜像可跳过）
 - `PANEL_LOG_LEVEL=info`、`PANEL_LOG_FORMAT=text|json`（结构化日志配置）
 
-### Docker Compose 部署（可选）
+### Docker Compose 部署（可选，免编译开箱即用）
+
+官方多架构镜像（`linux/amd64` / `linux/arm64`）自动发布至 GHCR 与 Docker Hub：
+- GHCR：`ghcr.io/lqqai/panel:latest`
+- Docker Hub：`lqqai/panel:latest`
 
 ```bash
 docker compose up -d

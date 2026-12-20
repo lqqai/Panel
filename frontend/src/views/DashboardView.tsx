@@ -4,6 +4,7 @@ import { Activity, Box, Cpu, Globe, HardDrive, MemoryStick, Network, CalendarClo
 import { api, fmtBps, fmtBytes, getCached, wsURL } from '../lib/api'
 import { useActiveNodeId } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
+import { usePerm } from '../lib/perm'
 import { navigateTo } from '../lib/nav'
 import { HeroProgress, HeroTabs, PageShell, StatusDot, ViewportCard } from '../components/UiPrimitives'
 import { NavKey } from '../components/Shell'
@@ -141,6 +142,7 @@ export function DashboardView({
   onNavigate: (nav: NavKey) => void
 }) {
   const { t } = useI18n()
+  const { can } = usePerm()
   const activeNodeId = useActiveNodeId()
   const cachedOv = getCached<Overview>('/api/v1/metrics/overview')
   const [ov, setOv] = useState<Overview | null>(() => cachedOv ?? null)
@@ -167,12 +169,24 @@ export function DashboardView({
         setSeries(data.series || [])
       }
       Promise.allSettled([
-        api<{ items?: { state: string }[] }>('/api/v1/docker/containers'),
-        api<{ items?: unknown[] }>('/api/v1/websites'),
-        api<unknown[]>('/api/v1/forwards'),
-        api<{ enabled: boolean }>('/api/v1/firewall/status'),
-        api<unknown[]>('/api/v1/crons'),
-        api<{ counted_bytes: number; limit_bytes: number; used_pct: number; rx_bytes: number; tx_bytes: number; config: { enabled: boolean; reset_day: number } }>('/api/v1/network/traffic', { silentError: true }),
+        can('containers', 'read')
+          ? api<{ items?: { state: string }[] }>('/api/v1/docker/containers', { silentError: true })
+          : Promise.resolve({ items: [] }),
+        can('websites', 'read')
+          ? api<{ items?: unknown[] }>('/api/v1/websites', { silentError: true })
+          : Promise.resolve({ items: [] }),
+        can('network', 'read')
+          ? api<unknown[]>('/api/v1/forwards', { silentError: true })
+          : Promise.resolve([]),
+        can('network', 'read')
+          ? api<{ enabled: boolean }>('/api/v1/firewall/status', { silentError: true })
+          : Promise.resolve({ enabled: false }),
+        can('crons', 'read')
+          ? api<unknown[]>('/api/v1/crons', { silentError: true })
+          : Promise.resolve([]),
+        can('network', 'read')
+          ? api<{ counted_bytes: number; limit_bytes: number; used_pct: number; rx_bytes: number; tx_bytes: number; config: { enabled: boolean; reset_day: number } }>('/api/v1/network/traffic', { silentError: true })
+          : Promise.resolve(null),
       ]).then(([dc, ws, fw, fwall, cr, tr]) => {
         const cItems = dc.status === 'fulfilled' && Array.isArray(dc.value.items) ? dc.value.items : []
         setSummary({

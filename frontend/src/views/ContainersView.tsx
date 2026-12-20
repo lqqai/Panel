@@ -36,6 +36,7 @@ import {
   ContainerPortSpec,
   ContainerSpec,
   ContainerStatItem,
+  ContainerUpdateItem,
   ImageItem,
   NetworkItem,
   RegistryItem,
@@ -152,6 +153,9 @@ export function ContainersView({
   const execTermRef = useRef<HTMLDivElement>(null)
   const [delTarget, setDelTarget] = useState<ContainerItem | null>(null)
   const [statsMap, setStatsMap] = useState<Record<string, ContainerStatItem>>({})
+  const [updateMap, setUpdateMap] = useState<Record<string, ContainerUpdateItem>>({})
+  const [checkingUpdates, setCheckingUpdates] = useState(false)
+  const [upgradingId, setUpgradingId] = useState('')
   const [stackDelName, setStackDelName] = useState<string | null>(null)
   const [appInstTpl, setAppInstTpl] = useState<AppTemplate | null>(null)
   const [appInstName, setAppInstName] = useState('')
@@ -181,9 +185,9 @@ export function ContainersView({
       setContainers(cRes.items || [])
       setLoaded(true)
       if (cRes.installed) {
-        api<ImageItem[]>('/api/v1/docker/images').then((d) => setImages(d || [])).catch(() => {})
-        api<VolumeItem[]>('/api/v1/docker/volumes').then((d) => setVolumes(d || [])).catch(() => {})
-        api<NetworkItem[]>('/api/v1/docker/networks').then((d) => setNetworks(d || [])).catch(() => {})
+        api<ImageItem[]>('/api/v1/docker/images', { silentError: true }).then((d) => setImages(d || [])).catch(() => {})
+        api<VolumeItem[]>('/api/v1/docker/volumes', { silentError: true }).then((d) => setVolumes(d || [])).catch(() => {})
+        api<NetworkItem[]>('/api/v1/docker/networks', { silentError: true }).then((d) => setNetworks(d || [])).catch(() => {})
         api<ContainerStatItem[]>('/api/v1/docker/stats', { silentError: true })
           .then((list) => {
             const mp: Record<string, ContainerStatItem> = {}
@@ -195,8 +199,8 @@ export function ContainersView({
           })
           .catch(() => {})
       }
-      api<AppTemplate[]>('/api/v1/apps/templates').then((d) => setTemplates(d || [])).catch(() => {})
-      api<ComposeStack[]>('/api/v1/docker/stacks').then((d) => setStacks(d || [])).catch(() => {})
+      api<AppTemplate[]>('/api/v1/apps/templates', { silentError: true }).then((d) => setTemplates(d || [])).catch(() => {})
+      api<ComposeStack[]>('/api/v1/docker/stacks', { silentError: true }).then((d) => setStacks(d || [])).catch(() => {})
       if (!isViewer) {
         api<RegistryItem[]>('/api/v1/docker/registries', { silentError: true }).then((d) => setRegistries(d || [])).catch(() => {})
       }
@@ -215,7 +219,10 @@ export function ContainersView({
       }
     }
     openRegFromNav()
-    const onNode = () => load()
+    const onNode = () => {
+      setUpdateMap({})
+      load()
+    }
     const onTaskDone = () => {
       setInstallingDocker(false)
       load()
@@ -579,6 +586,40 @@ export function ContainersView({
                 </Button>
               </>
             )}
+            {tab === 'containers' && installed && (
+              <Button
+                size="sm"
+                variant="outline"
+                isDisabled={checkingUpdates || containers.length === 0}
+                onPress={async () => {
+                  setCheckingUpdates(true)
+                  try {
+                    const res = await api<{ items?: ContainerUpdateItem[] }>('/api/v1/docker/containers/check-updates', {
+                      method: 'POST',
+                    })
+                    const mp: Record<string, ContainerUpdateItem> = {}
+                    let avail = 0
+                    for (const it of res?.items || []) {
+                      mp[it.container_id] = it
+                      if (it.update_available) avail++
+                    }
+                    setUpdateMap(mp)
+                    toast(
+                      avail > 0
+                        ? t('检测完成：发现 {n} 个容器有新镜像', 'Check complete: {n} container(s) have updates', { n: avail })
+                        : t('检测完成：全部容器镜像已是最新', 'Check complete: all checked images are up to date'),
+                    )
+                  } catch {
+                    // handled by api() error toast
+                  } finally {
+                    setCheckingUpdates(false)
+                  }
+                }}
+              >
+                {checkingUpdates && <Spinner size="sm" color="current" />}
+                {checkingUpdates ? t('检测中...', 'Checking...') : t('检查镜像更新', 'Check Updates')}
+              </Button>
+            )}
             <Button size="sm" variant="outline" onPress={openMirrorsModal}>
               {t('仓库与加速配置', 'Registries & Mirrors')}
             </Button>
@@ -645,6 +686,7 @@ export function ContainersView({
                 )}
                 {containers.map((c) => {
                   const st = statsMap[c.name] || statsMap[c.id] || statsMap[c.id.slice(0, 12)]
+                  const upd = updateMap[c.id]
                   return (
                   <tr key={c.id}>
                     <td className="mono font-medium">
@@ -653,7 +695,34 @@ export function ContainersView({
                         <span>{c.name}</span>
                       </div>
                     </td>
-                    <td className="mono text-[var(--text-muted)]">{c.image}</td>
+                    <td className="mono text-[var(--text-muted)]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{c.image}</span>
+                        {upd?.status === 'update_available' && (
+                          <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-300">
+                            {t('有新镜像', 'Update')}
+                          </span>
+                        )}
+                        {upd?.status === 'up_to_date' && (
+                          <span className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
+                            {t('最新', 'Latest')}
+                          </span>
+                        )}
+                        {upd?.status === 'pinned' && (
+                          <span className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] text-[var(--text-subtle)]">
+                            {t('固定摘要', 'Pinned')}
+                          </span>
+                        )}
+                        {upd?.status === 'error' && (
+                          <span
+                            title={upd.error || ''}
+                            className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] text-[var(--text-subtle)] cursor-help"
+                          >
+                            {t('检测失败', 'Err')}
+                          </span>
+                        )}
+                      </div>
+                    </td>
                     <td className="mono text-[11px]">
                       <div>{c.status}</div>
                       {st && (
@@ -667,6 +736,47 @@ export function ContainersView({
                       <div className="inline-flex items-center gap-1">
                         {!isViewer && (
                           <>
+                            {upd?.update_available && (
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                isDisabled={Boolean(upgradingId)}
+                                onPress={() => {
+                                  confirm({
+                                    title: t('拉取新镜像并重建容器', 'Pull Image & Recreate'),
+                                    message: t(
+                                      '将拉取最新镜像 {image} 并使用原有配置重建容器 {name}，期间服务会短暂中断。',
+                                      'Pull latest image {image} and recreate container {name} with existing config. Service will briefly restart.',
+                                      { image: c.image, name: c.name },
+                                    ),
+                                    confirmText: t('确认更新', 'Upgrade'),
+                                    onConfirm: async () => {
+                                      setUpgradingId(c.id)
+                                      try {
+                                        await api(`/api/v1/docker/containers/${encodeURIComponent(c.id)}/upgrade`, {
+                                          method: 'POST',
+                                          confirm: true,
+                                        })
+                                        setUpdateMap((prev) => {
+                                          const next = { ...prev }
+                                          delete next[c.id]
+                                          return next
+                                        })
+                                        toast(t('容器 {name} 已更新至最新镜像', 'Container {name} upgraded to latest image', { name: c.name }))
+                                        load()
+                                      } catch {
+                                        // handled by api() error toast
+                                      } finally {
+                                        setUpgradingId('')
+                                      }
+                                    },
+                                  })
+                                }}
+                              >
+                                {upgradingId === c.id && <Spinner size="sm" color="current" />}
+                                {t('更新', 'Upgrade')}
+                              </Button>
+                            )}
                             {c.state === 'running' ? (
                               <Button
                                 size="sm"

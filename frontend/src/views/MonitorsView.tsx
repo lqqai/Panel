@@ -169,8 +169,10 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
     title: string
     description: string
     monitor_ids: string[]
+    node_ids?: string[]
     enabled: boolean
     show_targets: boolean
+    show_nodes?: boolean
     created_at: number
     updated_at: number
   }
@@ -182,6 +184,8 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
   const [spDesc, setSpDesc] = useState('')
   const [spEnabled, setSpEnabled] = useState(true)
   const [spShowTargets, setSpShowTargets] = useState(false)
+  const [spShowNodes, setSpShowNodes] = useState(true)
+  const [spNodeIds, setSpNodeIds] = useState<Record<string, boolean>>({})
   const [spMonitorIds, setSpMonitorIds] = useState<Record<string, boolean>>({})
 
   const load = async () => {
@@ -699,6 +703,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                   <th>{t('状态页标题', 'Title')}</th>
                   <th>{t('公开路径', 'Public URL')}</th>
                   <th>{t('关联拨测项', 'Monitors')}</th>
+                  <th>{t('节点探针', 'Node Probes')}</th>
                   <th>{t('显示目标地址', 'Show Targets')}</th>
                   <th>{t('状态')}</th>
                   <th className="text-right">{t('操作')}</th>
@@ -707,7 +712,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
               <tbody>
                 {statusPages.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="text-center text-[var(--text-subtle)] py-12">
+                    <td colSpan={7} className="text-center text-[var(--text-subtle)] py-12">
                       {t('暂无公开状态页，点击右上角创建免登录状态页面 (/status/slug)', 'No public status pages yet')}
                     </td>
                   </tr>
@@ -726,6 +731,13 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                         </a>
                       </td>
                       <td className="mono">{(sp.monitor_ids || []).length}</td>
+                      <td className="mono">
+                        {sp.show_nodes === false
+                          ? t('隐藏', 'Hidden')
+                          : (sp.node_ids || []).length > 0
+                            ? `${(sp.node_ids || []).length}`
+                            : t('全部', 'All')}
+                      </td>
                       <td className="mono">{sp.show_targets ? t('是', 'Yes') : t('隐藏', 'Hidden')}</td>
                       <td className="mono">
                         <StatusDot ok={sp.enabled} /> {sp.enabled ? t('已启用') : t('停用')}
@@ -761,6 +773,10 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                                   setSpDesc(sp.description || '')
                                   setSpEnabled(sp.enabled)
                                   setSpShowTargets(sp.show_targets)
+                                  setSpShowNodes(sp.show_nodes !== false)
+                                  const np: Record<string, boolean> = {}
+                                  ;(sp.node_ids || []).forEach((id) => { np[id] = true })
+                                  setSpNodeIds(np)
                                   const mp: Record<string, boolean> = {}
                                   ;(sp.monitor_ids || []).forEach((id) => { mp[id] = true })
                                   setSpMonitorIds(mp)
@@ -819,8 +835,26 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
             </div>
             <div className="flex flex-wrap gap-4">
               <HeroSwitch checked={spEnabled} onChange={setSpEnabled} label={t('启用公开访问', 'Enabled')} />
+              <HeroSwitch checked={spShowNodes} onChange={setSpShowNodes} label={t('展示多节点探针状态墙', 'Show Node Probes')} />
               <HeroSwitch checked={spShowTargets} onChange={setSpShowTargets} label={t('公开展示目标地址', 'Show Targets')} />
             </div>
+            {spShowNodes && nodes.length > 0 && (
+              <div>
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                  {t('选择展示的节点（不勾选默认全部展示，自动隐藏 IP 与价格）', 'Select Nodes (none checked = all; IP & billing hidden)')}
+                </Label>
+                <div className="max-h-36 overflow-y-auto panel-surface p-2.5 flex flex-wrap gap-3">
+                  {nodes.map((n) => (
+                    <HeroCheckbox
+                      key={n.id}
+                      checked={!!spNodeIds[n.id]}
+                      onChange={(chk) => setSpNodeIds((prev) => ({ ...prev, [n.id]: chk }))}
+                      label={<span className="text-[12px]">{n.name}</span>}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
             <div>
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('选择公开展示的拨测项', 'Select Monitors')}</Label>
               <div className="max-h-44 overflow-y-auto panel-surface p-2.5 space-y-1.5">
@@ -852,8 +886,10 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                     title: spTitle.trim(),
                     description: spDesc.trim(),
                     monitor_ids: Object.entries(spMonitorIds).filter(([, v]) => v).map(([k]) => k),
+                    node_ids: Object.entries(spNodeIds).filter(([, v]) => v).map(([k]) => k),
                     enabled: spEnabled,
                     show_targets: spShowTargets,
+                    show_nodes: spShowNodes,
                   }),
                 })
                 toast(t('公开状态页已保存', 'Status page saved'))

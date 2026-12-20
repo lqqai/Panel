@@ -51,8 +51,10 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	// Containers, Run, Compose, Apps & Registries
 	reg("GET /api/v1/docker/containers", s.handleListContainers)
 	reg("POST /api/v1/docker/containers", s.handleCreateContainer)
+	reg("POST /api/v1/docker/containers/check-updates", s.handleCheckContainerUpdates)
 	reg("GET /api/v1/docker/containers/{id}", s.handleInspectContainer)
 	reg("PUT /api/v1/docker/containers/{id}", s.handleUpdateContainer)
+	reg("POST /api/v1/docker/containers/{id}/upgrade", s.handleUpgradeContainer)
 	reg("POST /api/v1/docker/containers/{id}/{action}", s.handleContainerAction)
 	reg("DELETE /api/v1/docker/containers/{id}", s.handleDeleteContainer)
 	reg("POST /api/v1/docker/run/parse", s.handleParseDockerRun)

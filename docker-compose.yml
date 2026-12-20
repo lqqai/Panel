@@ -1,7 +1,9 @@
 services:
   panel-server:
-    build: .
-    image: panel-server:latest
+    image: ghcr.io/lqqai/panel:latest
+    # Or use Docker Hub mirror: image: lqqai/panel:latest
+    # Uncomment to build locally from source:
+    # build: .
     container_name: panel-server
     restart: unless-stopped
     ports:

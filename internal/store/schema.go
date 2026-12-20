@@ -686,6 +686,8 @@ CREATE TABLE IF NOT EXISTS status_pages (
     monitor_ids_json TEXT NOT NULL DEFAULT '[]',
     enabled          INTEGER NOT NULL DEFAULT 1,
     show_targets     INTEGER NOT NULL DEFAULT 0,
+    show_nodes       INTEGER NOT NULL DEFAULT 1,
+    node_ids_json    TEXT NOT NULL DEFAULT '[]',
     created_at       INTEGER NOT NULL,
     updated_at       INTEGER NOT NULL
 );

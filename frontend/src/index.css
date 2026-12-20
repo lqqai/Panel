@@ -404,3 +404,14 @@ html.dark .panel-card {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+.app-icon-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+html.dark .app-icon-box,
+html[data-skin="black"] .app-icon-box {
+  background: #edf1f7;
+  border-color: rgba(255, 255, 255, 0.14);
+}

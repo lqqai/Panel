@@ -4,6 +4,7 @@ import { ArrowUpCircle, Download, HardDrive, RefreshCw, Settings2, Trash2 } from
 import { api, copyText, fmtTime, getActiveNodeId } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { HeroCheckbox, HeroSelect, HeroSwitch, HeroTabs, LoadingCard, Modal, StatusDot, useConfirmDialog } from '../components/UiPrimitives'
+import { AppIcon } from '../components/containers/AppIcon'
 
 interface AppField {
   key: string
@@ -329,8 +330,8 @@ export function AppStore({
             <Card key={tpl.slug} className="panel-card p-4 flex flex-col justify-between gap-3">
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[18px] leading-none shrink-0">{tpl.icon || '📦'}</span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AppIcon slug={tpl.slug} icon={tpl.icon} name={tpl.name} />
                     <div className="min-w-0">
                       <div className="font-semibold text-[13px] truncate">{tpl.name}</div>
                       <div className="text-[10px] mono text-[var(--text-muted)]">{tpl.category} · v{tpl.version}</div>
@@ -375,7 +376,7 @@ export function AppStore({
           {installed.map((a) => (
             <Card key={a.id} className="panel-card p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-[18px]">{a.icon || '📦'}</span>
+                <AppIcon slug={a.template_slug} icon={a.icon} name={a.template_name || a.name} />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-[13px]">{a.name}</span>

@@ -7,7 +7,7 @@
       "name": "OpenResty",
       "category": "Web / 网关",
       "description": "高性能 Web 平台与反向代理网关，兼容 Nginx 并内置 LuaJIT。",
-      "icon": "🌐",
+      "icon": "/app-icons/openresty.svg",
       "homepage": "https://openresty.org",
       "tags": [
         "proxy",
@@ -45,7 +45,7 @@
       "name": "Nginx",
       "category": "Web / 反代",
       "description": "轻量稳定的静态文件服务器与反向代理。",
-      "icon": "🧱",
+      "icon": "/app-icons/nginx.svg",
       "homepage": "https://nginx.org",
       "tags": [
         "proxy",
@@ -76,7 +76,7 @@
       "name": "Caddy",
       "category": "Web / 网关",
       "description": "自带自动 HTTPS 的现代 Web 服务器。",
-      "icon": "🔒",
+      "icon": "/app-icons/caddy.svg",
       "homepage": "https://caddyserver.com",
       "tags": [
         "proxy",
@@ -116,7 +116,7 @@
       "name": "PostgreSQL",
       "category": "数据库",
       "description": "功能强大的开源关系型数据库（Alpine 精简镜像）。",
-      "icon": "🐘",
+      "icon": "/app-icons/postgres.svg",
       "homepage": "https://www.postgresql.org",
       "tags": [
         "database",
@@ -170,7 +170,7 @@
       "name": "MySQL",
       "category": "数据库",
       "description": "广泛使用的开源关系型数据库（8.4 LTS）。",
-      "icon": "🐬",
+      "icon": "/app-icons/mysql.svg",
       "homepage": "https://www.mysql.com",
       "tags": [
         "database",
@@ -216,7 +216,7 @@
       "name": "Redis",
       "category": "缓存",
       "description": "高速内存键值数据库与消息队列（默认开启 AOF 持久化）。",
-      "icon": "⚡",
+      "icon": "/app-icons/redis.svg",
       "homepage": "https://redis.io",
       "tags": [
         "cache",
@@ -254,7 +254,7 @@
       "name": "MinIO S3",
       "category": "对象存储",
       "description": "兼容 AWS S3 协议的高性能私有对象存储。",
-      "icon": "🪣",
+      "icon": "/app-icons/minio.svg",
       "homepage": "https://min.io",
       "tags": [
         "s3",
@@ -309,7 +309,7 @@
       "name": "Vaultwarden",
       "category": "密码库",
       "description": "轻量级 Bitwarden 兼容服务端，Rust 编写低内存占用。",
-      "icon": "🔑",
+      "icon": "/app-icons/vaultwarden.svg",
       "homepage": "https://github.com/dani-garcia/vaultwarden",
       "tags": [
         "password",
@@ -354,7 +354,7 @@
       "name": "Uptime Kuma",
       "category": "监控",
       "description": "颜值出众的自托管可用性监控与公开状态页工具。",
-      "icon": "📈",
+      "icon": "/app-icons/uptime-kuma.svg",
       "homepage": "https://uptime.kuma.pet",
       "tags": [
         "monitor",
@@ -383,7 +383,7 @@
       "name": "Gitea",
       "category": "开发工具",
       "description": "轻量自托管 Git 代码托管与 CI/CD 平台，可配合 Panel Git 部署使用。",
-      "icon": "🍵",
+      "icon": "/app-icons/gitea.svg",
       "homepage": "https://about.gitea.com",
       "tags": [
         "git",
@@ -422,7 +422,7 @@
       "name": "Memos",
       "category": "笔记 / 知识库",
       "description": "极简隐私优先的碎片化笔记与微博客平台。",
-      "icon": "📝",
+      "icon": "/app-icons/memos.svg",
       "homepage": "https://usememos.com",
       "tags": [
         "notes",
@@ -451,7 +451,7 @@
       "name": "AList / OpenList",
       "category": "文件 / 网盘",
       "description": "支持 115、阿里云盘、OneDrive、WebDAV 等多存储挂载的文件列表程序。",
-      "icon": "🗂️",
+      "icon": "/app-icons/alist.svg",
       "homepage": "https://alist.nn.ci",
       "tags": [
         "storage",
@@ -497,7 +497,7 @@
       "name": "qBittorrent",
       "category": "PT / 下载",
       "description": "LinuxServer 版 qBittorrent，适合 Seedbox 刷流与日常 BT/PT 下载。",
-      "icon": "📥",
+      "icon": "/app-icons/qbittorrent.svg",
       "homepage": "https://www.qbittorrent.org",
       "tags": [
         "pt",
@@ -559,7 +559,7 @@
       "name": "Transmission",
       "category": "PT / 下载",
       "description": "极低内存占用的轻量 BT/PT 下载客户端。",
-      "icon": "🔽",
+      "icon": "/app-icons/transmission.svg",
       "homepage": "https://transmissionbt.com",
       "tags": [
         "pt",
@@ -621,7 +621,7 @@
       "name": "Jellyfin",
       "category": "影音媒体",
       "description": "完全免费开源的私有流媒体服务器，支持硬解与多端客户端。",
-      "icon": "🎬",
+      "icon": "/app-icons/jellyfin.svg",
       "homepage": "https://jellyfin.org",
       "tags": [
         "media",
@@ -658,7 +658,7 @@
       "name": "Navidrome",
       "category": "影音媒体",
       "description": "兼容 Subsonic 协议的轻量自托管音乐服务器。",
-      "icon": "🎵",
+      "icon": "/app-icons/navidrome.svg",
       "homepage": "https://www.navidrome.org",
       "tags": [
         "music",
@@ -695,7 +695,7 @@
       "name": "哪吒监控 (Nezha v1)",
       "category": "监控",
       "description": "轻量多服务器探针与状态展示面板（v1 架构单容器 Dashboard）。",
-      "icon": "🛰️",
+      "icon": "/app-icons/nezha.svg",
       "homepage": "https://nezha.wiki",
       "tags": [
         "monitor",
@@ -725,7 +725,7 @@
       "name": "sing-box",
       "category": "网络 / 代理",
       "description": "通用高性能多协议网络代理平台，配置目录挂载 ./config。",
-      "icon": "🔀",
+      "icon": "/app-icons/sing-box.svg",
       "homepage": "https://sing-box.sagernet.org",
       "tags": [
         "proxy",
@@ -766,7 +766,7 @@
       "name": "Xray-core",
       "category": "网络 / 代理",
       "description": "高性能可扩展网络代理核心，支持自定义 config.json。",
-      "icon": "🛡️",
+      "icon": "/app-icons/xray.svg",
       "homepage": "https://xtls.github.io",
       "tags": [
         "proxy",
@@ -807,7 +807,7 @@
       "name": "n8n",
       "category": "自动化",
       "description": "强大的开源工作流自动化平台，支持数百个 API 与 Webhook 节点。",
-      "icon": "🔄",
+      "icon": "/app-icons/n8n.svg",
       "homepage": "https://n8n.io",
       "tags": [
         "automation",
@@ -864,7 +864,7 @@
       "name": "WordPress",
       "category": "建站 / CMS",
       "description": "WordPress + MariaDB 一体化容器编排（Panel 推荐通过此模板运行 PHP 建站）。",
-      "icon": "📰",
+      "icon": "/app-icons/wordpress.svg",
       "homepage": "https://wordpress.org",
       "tags": [
         "php",
@@ -929,7 +929,7 @@
       "name": "Halo",
       "category": "建站 / CMS",
       "description": "开源现代化的博客与内容管理系统（内嵌 H2 数据库开箱即用）。",
-      "icon": "✨",
+      "icon": "/app-icons/halo.svg",
       "homepage": "https://halo.run",
       "tags": [
         "blog",
@@ -966,7 +966,7 @@
       "name": "Syncthing",
       "category": "文件 / 网盘",
       "description": "去中心化点对点持续文件同步工具，多设备加密互传。",
-      "icon": "🔁",
+      "icon": "/app-icons/syncthing.svg",
       "homepage": "https://syncthing.net",
       "tags": [
         "sync",
@@ -1011,7 +1011,7 @@
       "name": "AdGuard Home",
       "category": "网络 / DNS",
       "description": "全网去广告、DNS 过滤与加密 DNS（DoH/DoT）服务器。",
-      "icon": "🛑",
+      "icon": "/app-icons/adguard-home.svg",
       "homepage": "https://adguard.com/adguard-home.html",
       "tags": [
         "dns",
@@ -1057,7 +1057,7 @@
       "name": "FreshRSS",
       "category": "效率 / 阅读",
       "description": "轻量高速的自托管 RSS 阅读器，支持 Fever / Google Reader API。",
-      "icon": "📡",
+      "icon": "/app-icons/freshrss.svg",
       "homepage": "https://freshrss.org",
       "tags": [
         "rss",
@@ -1095,7 +1095,7 @@
       "name": "Portainer CE",
       "category": "容器工具",
       "description": "经典 Docker 可视化管理界面，支持多环境与 Compose 栈。",
-      "icon": "🐳",
+      "icon": "/app-icons/portainer.svg",
       "homepage": "https://www.portainer.io",
       "tags": [
         "docker",
@@ -1124,7 +1124,7 @@
       "name": "Nextcloud",
       "category": "文件 / 网盘",
       "description": "开源全功能私有云盘、协同文档、日历与联系人套件。",
-      "icon": "☁️",
+      "icon": "/app-icons/nextcloud.svg",
       "homepage": "https://nextcloud.com",
       "tags": [
         "cloud",
@@ -1171,7 +1171,7 @@
       "name": "Paperless-ngx",
       "category": "效率 / 阅读",
       "description": "带 OCR 识别与全文检索的自托管电子文档管理系统。",
-      "icon": "📄",
+      "icon": "/app-icons/paperless-ngx.svg",
       "homepage": "https://docs.paperless-ngx.com",
       "tags": [
         "docs",
@@ -1228,7 +1228,7 @@
       "name": "Beszel Hub",
       "category": "监控",
       "description": "超轻量级多服务器历史指标与 Docker 容器监控平台。",
-      "icon": "📊",
+      "icon": "/app-icons/beszel.svg",
       "homepage": "https://beszel.dev",
       "tags": [
         "monitor",
@@ -1258,7 +1258,7 @@
       "name": "Immich",
       "category": "影音媒体",
       "description": "高性能自托管相册与照片备份服务（精简单栈编排）。",
-      "icon": "🖼️",
+      "icon": "/app-icons/immich.svg",
       "homepage": "https://immich.app",
       "tags": [
         "photo",
@@ -1306,7 +1306,7 @@
       "name": "Nginx Proxy Manager",
       "category": "Web / 网关",
       "description": "可视化 Nginx 反向代理与 SSL 证书管理面板。",
-      "icon": "🧭",
+      "icon": "/app-icons/npm.svg",
       "homepage": "https://nginxproxymanager.com",
       "tags": [
         "proxy",
@@ -1353,7 +1353,7 @@
       "name": "PostgreSQL + pgvector",
       "category": "数据库",
       "description": "内置 pgvector 扩展的 PostgreSQL 17，适用于 RAG 与 AI 应用向量检索。",
-      "icon": "🧠",
+      "icon": "/app-icons/pgvector.svg",
       "homepage": "https://github.com/pgvector/pgvector",
       "tags": [
         "database",

@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     status            TEXT NOT NULL DEFAULT 'offline',
     latency_ms        INTEGER NOT NULL DEFAULT 0,
     tags_json         TEXT DEFAULT '[]',
+    sort_order        INTEGER NOT NULL DEFAULT 0,
     last_seen_at      INTEGER NOT NULL DEFAULT 0,
     created_at        INTEGER NOT NULL,
     updated_at        INTEGER NOT NULL

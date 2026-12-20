@@ -437,6 +437,36 @@ export function SshView({
                           variant="outline"
                           onPress={() => {
                             confirm({
+                              title: t('复制 SSH 私钥', 'Copy SSH Private Key'),
+                              message: t(
+                                '即将解密并复制密钥「{name}」的私钥到剪贴板，请妥善保管切勿泄露。',
+                                'This will decrypt and copy the private key for "{name}" to your clipboard. Keep it secret.',
+                                { name: k.name },
+                              ),
+                              danger: true,
+                              confirmText: t('确认复制私钥', 'Copy Private Key'),
+                              onConfirm: async () => {
+                                const res = await api<{ private_key: string; has_passphrase?: boolean }>(
+                                  `/api/v1/ssh/keys/${encodeURIComponent(k.id)}/private`,
+                                  { method: 'POST', confirm: true, nodeId: 'local' },
+                                )
+                                await copyText(res.private_key)
+                                toast(
+                                  res.has_passphrase
+                                    ? t('已复制私钥（该密钥设有口令保护）', 'Private key copied (passphrase protected)')
+                                    : t('已复制私钥', 'Private key copied'),
+                                )
+                              },
+                            })
+                          }}
+                        >
+                          {t('复制私钥', 'Copy Privkey')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={() => {
+                            confirm({
                               title: t('删除 SSH 密钥', 'Delete SSH Key'),
                               message: t('确认删除密钥「{name}」？', 'Delete SSH key "{name}"?', { name: k.name }),
                               danger: true,

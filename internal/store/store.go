@@ -79,6 +79,7 @@ func Open(dataDir string, v *vault.Vault) (*Store, error) {
 		{"users", "totp_recovery_codes_json", "TEXT NOT NULL DEFAULT '[]'"},
 		{"users", "totp_last_step", "INTEGER NOT NULL DEFAULT 0"},
 		{"nodes", "agent_secret_hash", "TEXT NOT NULL DEFAULT ''"},
+		{"nodes", "sort_order", "INTEGER NOT NULL DEFAULT 0"},
 		{"websites", "security_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"websites", "extra_conf", "TEXT NOT NULL DEFAULT ''"},
 		{"websites", "extra_conf_path", "TEXT NOT NULL DEFAULT ''"},

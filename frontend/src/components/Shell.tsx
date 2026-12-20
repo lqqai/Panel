@@ -212,8 +212,28 @@ export function Shell({
   useEffect(() => {
     loadNodesAndTasks()
     const syncNode = () => setCurrentNode(getActiveNodeId())
+    const syncNodeList = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail
+      if (!Array.isArray(detail) || detail.length === 0) return
+      const next: NodeSummary[] = detail.map((item: Partial<NodeSummary>) => ({
+        id: String(item.id || ''),
+        name: String(item.name || ''),
+        is_local: Boolean(item.is_local),
+        public_ip: String(item.public_ip || ''),
+        status: String(item.status || 'offline'),
+        latency_ms: Number(item.latency_ms || 0),
+      })).filter((item) => item.id)
+      if (next.length > 0) {
+        lastNodesKeyRef.current = nodesKey(next)
+        setNodes(next)
+      }
+    }
     window.addEventListener('panel:node-changed', syncNode)
-    return () => window.removeEventListener('panel:node-changed', syncNode)
+    window.addEventListener('panel:nodes-updated', syncNodeList)
+    return () => {
+      window.removeEventListener('panel:node-changed', syncNode)
+      window.removeEventListener('panel:nodes-updated', syncNodeList)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

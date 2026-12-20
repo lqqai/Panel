@@ -52,6 +52,7 @@ type NodeInfo struct {
 	Status        string   `json:"status"`
 	LatencyMs     int      `json:"latency_ms"`
 	Tags          []string `json:"tags"`
+	SortOrder     int      `json:"sort_order"`
 	LastSeenAt    int64    `json:"last_seen_at"`
 	CountryCode   string   `json:"country_code,omitempty"`
 	CountryName   string   `json:"country_name,omitempty"`
@@ -295,7 +296,7 @@ func parseTagsJSON(raw string) []string {
 }
 
 func (h *Hub) ListNodes() ([]NodeInfo, error) {
-	rows, err := h.st.DB.Query(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, last_seen_at FROM nodes ORDER BY is_local DESC, created_at ASC`)
+	rows, err := h.st.DB.Query(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, COALESCE(sort_order, 0), last_seen_at FROM nodes ORDER BY COALESCE(sort_order, 0) ASC, is_local DESC, created_at ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +306,7 @@ func (h *Hub) ListNodes() ([]NodeInfo, error) {
 		var n NodeInfo
 		var loc int
 		var tagsRaw string
-		if rows.Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.LastSeenAt) == nil {
+		if rows.Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder, &n.LastSeenAt) == nil {
 			n.IsLocal = loc == 1
 			n.Tags = parseTagsJSON(tagsRaw)
 			out = append(out, n)
@@ -318,8 +319,8 @@ func (h *Hub) GetNode(id string) (NodeInfo, error) {
 	var n NodeInfo
 	var loc int
 	var tagsRaw string
-	err := h.st.DB.QueryRow(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, last_seen_at FROM nodes WHERE id=?`, id).
-		Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.LastSeenAt)
+	err := h.st.DB.QueryRow(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, COALESCE(sort_order, 0), last_seen_at FROM nodes WHERE id=?`, id).
+		Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder, &n.LastSeenAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return NodeInfo{}, ErrNodeNotFound
@@ -424,10 +425,67 @@ func (h *Hub) CreatePendingNode(name, publicIP string) (id, enrollToken string, 
 	id = "node_" + vault.RandomHex(6)
 	enrollToken = "enr_" + vault.RandomHex(16)
 	now := time.Now().Unix()
-	_, err = h.st.DB.Exec(`INSERT INTO nodes(id, name, is_local, public_ip, enroll_token_hash, status, created_at, updated_at)
-		VALUES (?, ?, 0, ?, ?, 'pending', ?, ?)`,
-		id, name, publicIP, vault.SHA256Hex(enrollToken), now, now)
+	var maxOrder int
+	_ = h.st.DB.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM nodes`).Scan(&maxOrder)
+	_, err = h.st.DB.Exec(`INSERT INTO nodes(id, name, is_local, public_ip, enroll_token_hash, status, sort_order, created_at, updated_at)
+		VALUES (?, ?, 0, ?, ?, 'pending', ?, ?, ?)`,
+		id, name, publicIP, vault.SHA256Hex(enrollToken), maxOrder+1, now, now)
 	return id, enrollToken, err
+}
+
+// ReorderNodes persists a custom display order for nodes using a single SQLite transaction.
+func (h *Hub) ReorderNodes(ids []string) error {
+	if len(ids) == 0 {
+		return errors.New("ids required")
+	}
+	tx, err := h.st.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := tx.Query(`SELECT id FROM nodes ORDER BY COALESCE(sort_order, 0) ASC, is_local DESC, created_at ASC`)
+	if err != nil {
+		return err
+	}
+	var existingOrder []string
+	existingSet := make(map[string]bool)
+	for rows.Next() {
+		var nid string
+		if rows.Scan(&nid) == nil && nid != "" {
+			existingOrder = append(existingOrder, nid)
+			existingSet[nid] = true
+		}
+	}
+	_ = rows.Close()
+
+	seen := make(map[string]bool, len(existingOrder))
+	finalOrder := make([]string, 0, len(existingOrder))
+	for _, raw := range ids {
+		nid := strings.TrimSpace(raw)
+		if nid == "" || !existingSet[nid] || seen[nid] {
+			continue
+		}
+		seen[nid] = true
+		finalOrder = append(finalOrder, nid)
+	}
+	if len(finalOrder) == 0 {
+		return errors.New("no valid node ids")
+	}
+	for _, nid := range existingOrder {
+		if !seen[nid] {
+			seen[nid] = true
+			finalOrder = append(finalOrder, nid)
+		}
+	}
+
+	now := time.Now().Unix()
+	for i, nid := range finalOrder {
+		if _, err := tx.Exec(`UPDATE nodes SET sort_order=?, updated_at=? WHERE id=?`, i+1, now, nid); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // RotateNodeToken generates a fresh enrollment token for an existing remote node and disconnects any active socket.

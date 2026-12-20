@@ -144,6 +144,7 @@ func (p *Principal) AllowsRequest(method, module string) bool {
 // IsSecretReadPath reports whether a GET path returns sensitive secrets that generic "read" tokens must not read.
 func IsSecretReadPath(path string) bool {
 	if strings.HasSuffix(path, "/password") ||
+		strings.HasSuffix(path, "/private") ||
 		strings.HasSuffix(path, "/export") ||
 		strings.HasSuffix(path, "/download") ||
 		path == "/api/v1/files/content" ||
@@ -166,6 +167,9 @@ func IsAdminOnlyAuthPath(path string) bool {
 		if strings.HasPrefix(path, pre) {
 			return true
 		}
+	}
+	if strings.HasPrefix(path, "/api/v1/ssh/keys/") && strings.HasSuffix(path, "/private") {
+		return true
 	}
 	switch path {
 	case "/api/v1/settings/password",

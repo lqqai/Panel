@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"database/sql"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -177,6 +178,37 @@ func (m *Manager) loadSignerByKeyID(keyID string) (ssh.Signer, error) {
 		return ssh.ParsePrivateKeyWithPassphrase([]byte(priv), []byte(pass))
 	}
 	return ssh.ParsePrivateKey([]byte(priv))
+}
+
+// ErrKeyNotFound is returned when an SSH key record does not exist.
+var ErrKeyNotFound = errors.New("ssh key not found")
+
+// RevealPrivateKey decrypts and returns a stored SSH private key (and passphrase if present).
+func (m *Manager) RevealPrivateKey(id string) (name, privateKey, passphrase string, err error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", "", "", ErrKeyNotFound
+	}
+	var privEnc, passEnc string
+	if qerr := m.st.DB.QueryRow(`SELECT name, private_key_enc, COALESCE(passphrase_enc,'') FROM ssh_keys WHERE id=?`, id).Scan(&name, &privEnc, &passEnc); qerr != nil {
+		if errors.Is(qerr, sql.ErrNoRows) {
+			return "", "", "", ErrKeyNotFound
+		}
+		return "", "", "", qerr
+	}
+	priv, derr := m.st.Vault.Decrypt(privEnc)
+	if derr != nil {
+		return "", "", "", fmt.Errorf("decrypt ssh private key: %w", derr)
+	}
+	if strings.TrimSpace(priv) == "" {
+		return "", "", "", errors.New("stored ssh private key is empty")
+	}
+	if passEnc != "" {
+		if decPass, perr := m.st.Vault.Decrypt(passEnc); perr == nil {
+			passphrase = decPass
+		}
+	}
+	return name, priv, passphrase, nil
 }
 
 func (m *Manager) AuthorizeKey(id string) error {

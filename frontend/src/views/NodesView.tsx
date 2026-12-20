@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
-import { ExternalLink, Server, Terminal } from 'lucide-react'
+import { ExternalLink, GripVertical, Server, Terminal } from 'lucide-react'
 import { api, copyText, fmtBps, fmtTime, getActiveNodeId, getCached, setActiveNodeId } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
@@ -43,6 +43,7 @@ interface NodeOverview {
   uptime_text: string
   country_code?: string
   country_name?: string
+  sort_order?: number
   web_port?: number
   panel_url?: string
 }
@@ -79,6 +80,9 @@ export function NodesView({
   const [loaded, setLoaded] = useState(() => Boolean(cached))
   const [tagFilter, setTagFilter] = useState('__all__')
   const [geoProvider, setGeoProvider] = useState('ipinfo')
+  const [dragNodeId, setDragNodeId] = useState<string | null>(null)
+  const [dragOverId, setDragOverId] = useState<string | null>(null)
+  const reorderingRef = useRef(false)
 
   const [editNode, setEditNode] = useState<NodeOverview | null>(null)
   const [eName, setEName] = useState('')
@@ -114,12 +118,40 @@ export function NodesView({
   const [rotatedTokenRes, setRotatedTokenRes] = useState<{ name: string; token: string; install_cmd?: string } | null>(null)
 
   const load = async (silent = false) => {
+    if (silent && reorderingRef.current) return
     try {
       const list = await api<NodeOverview[]>('/api/v1/nodes/overview', { nodeId: 'local', silentError: silent })
+      if (silent && reorderingRef.current) return
       setNodes(list || [])
       setLoaded(true)
     } catch {
       setLoaded(true)
+    }
+  }
+
+  const reorderNodes = async (sourceId: string, targetId: string) => {
+    if (isViewer || !sourceId || !targetId || sourceId === targetId) return
+    const prevNodes = nodes
+    const fromIdx = prevNodes.findIndex((x) => x.id === sourceId)
+    const toIdx = prevNodes.findIndex((x) => x.id === targetId)
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return
+    const nextNodes = prevNodes.slice()
+    const [moved] = nextNodes.splice(fromIdx, 1)
+    nextNodes.splice(toIdx, 0, moved)
+    setNodes(nextNodes)
+    reorderingRef.current = true
+    try {
+      await api('/api/v1/nodes/reorder', {
+        method: 'PUT',
+        nodeId: 'local',
+        body: JSON.stringify({ ids: nextNodes.map((x) => x.id) }),
+      })
+      window.dispatchEvent(new CustomEvent('panel:nodes-updated', { detail: nextNodes }))
+      toast(t('节点排序已保存', 'Node order saved'))
+    } catch {
+      setNodes(prevNodes)
+    } finally {
+      reorderingRef.current = false
     }
   }
 
@@ -316,10 +348,63 @@ export function NodesView({
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {visibleNodes.map((n) => (
-              <Card key={n.id} className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
+              <div
+                key={n.id}
+                draggable={!isViewer}
+                onDragStart={(e) => {
+                  if (isViewer) return
+                  const target = e.target as HTMLElement | null
+                  if (target?.closest('button, a, input, select, textarea')) {
+                    e.preventDefault()
+                    return
+                  }
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', n.id)
+                  setDragNodeId(n.id)
+                }}
+                onDragOver={(e) => {
+                  if (isViewer || !dragNodeId || dragNodeId === n.id) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  if (dragOverId !== n.id) setDragOverId(n.id)
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragOverId === n.id) {
+                    setDragOverId(null)
+                  }
+                }}
+                onDrop={(e) => {
+                  if (isViewer) return
+                  e.preventDefault()
+                  const srcId = dragNodeId || e.dataTransfer.getData('text/plain')
+                  setDragNodeId(null)
+                  setDragOverId(null)
+                  void reorderNodes(srcId, n.id)
+                }}
+                onDragEnd={() => {
+                  setDragNodeId(null)
+                  setDragOverId(null)
+                }}
+                className={`h-full rounded-2xl transition-all duration-150 ${
+                  dragNodeId === n.id ? 'opacity-50 scale-[0.98]' : ''
+                } ${dragOverId === n.id && dragNodeId !== n.id ? 'ring-2 ring-[var(--text)]/60' : ''}`}
+              >
+              <Card
+                className={`h-full bg-[var(--bg-elevated)] border rounded-2xl p-4 space-y-3 shadow-xs ${
+                  dragOverId === n.id && dragNodeId !== n.id ? 'border-[var(--text)]' : 'border-[var(--border)]'
+                }`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 font-semibold text-[13px]">
+                      {!isViewer && (
+                        <span
+                          title={t('拖拽排序', 'Drag to reorder')}
+                          className="inline-flex items-center text-[var(--text-subtle)] hover:text-[var(--text)] shrink-0 cursor-grab active:cursor-grabbing"
+                        >
+                          <GripVertical className="w-3.5 h-3.5" />
+                        </span>
+                      )}
                       <NodeFlagIcon code={n.country_code} name={n.country_name} online={n.status === 'online'} />
                       <span className="truncate">{n.name}</span>
                       {n.is_local && (
@@ -435,6 +520,7 @@ export function NodesView({
                   )}
                 </div>
               </Card>
+              </div>
             ))}
           </div>
         </div>

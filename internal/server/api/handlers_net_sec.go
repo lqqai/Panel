@@ -1054,6 +1054,35 @@ func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, 200, 0, nodes, "ok")
 }
 
+func (s *Server) handleReorderNodes(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	if err := s.hub.ReorderNodes(req.IDs); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "ops", "local", "nodes", "nodes_reorder", strings.Join(req.IDs, ","), s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	nodes, err := s.hub.ListNodes()
+	if err != nil {
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	for i := range nodes {
+		fillLocalNodeIP(r, &nodes[i])
+		if cc, cn := s.lookupNodeGeo(nodes[i].PublicIP); cc != "" {
+			nodes[i].CountryCode = cc
+			nodes[i].CountryName = cn
+		}
+	}
+	auth.WriteJSON(w, 200, 0, nodes, "ok")
+}
+
 func (s *Server) handleCreateNode(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name     string `json:"name"`
@@ -1681,6 +1710,35 @@ func (s *Server) handleAuthorizeSSHKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth.WriteJSON(w, 200, 0, nil, "ok")
+}
+
+func (s *Server) handleRevealSSHPrivateKey(w http.ResponseWriter, r *http.Request) {
+	if p, ok := auth.GetPrincipal(r); !ok || !p.IsAdmin() || strings.EqualFold(r.Header.Get("X-Panel-Role"), "viewer") {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "admin role required to reveal SSH private key")
+		return
+	}
+	if !auth.RequireConfirm(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	name, priv, pass, err := s.sshm.RevealPrivateKey(id)
+	if err != nil {
+		if errors.Is(err, sshmgr.ErrKeyNotFound) {
+			auth.WriteJSON(w, http.StatusNotFound, 40404, nil, err.Error())
+			return
+		}
+		auth.WriteJSON(w, http.StatusInternalServerError, 50001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "security", "local", "ssh", "ssh_key_reveal_private", fmt.Sprintf("%s (%s)", name, id), s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	w.Header().Set("Cache-Control", "no-store")
+	auth.WriteJSON(w, 200, 0, map[string]any{
+		"id":             id,
+		"name":           name,
+		"private_key":    priv,
+		"has_passphrase": pass != "",
+	}, "ok")
 }
 
 func (s *Server) handleDeleteSSHKey(w http.ResponseWriter, r *http.Request) {

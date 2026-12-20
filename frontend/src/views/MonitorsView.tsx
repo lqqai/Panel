@@ -550,7 +550,32 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
 
       {tab === 'events' && (
         <ViewportCard>
-          <div className="table-wrap">
+          <div className="md:hidden p-3 space-y-2">
+            {events.length === 0 && (
+              <div className="text-center text-[var(--text-subtle)] py-10 text-[12px]">
+                {t('暂无历史告警事件', 'No alert events yet')}
+              </div>
+            )}
+            {events.map((ev) => (
+              <Card key={ev.id} className="panel-surface p-3 space-y-1.5 text-[12px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="mono text-[11px] font-medium">
+                    <StatusDot ok={ev.level === 'recovery'} warn={ev.level !== 'recovery'} /> {ev.level} · {ev.node_id}
+                  </span>
+                  <span className="mono text-[10px] text-[var(--text-muted)]">{fmtTime(ev.created_at)}</span>
+                </div>
+                <div className="font-semibold">{ev.title}</div>
+                <div className="text-[11px] text-[var(--text-muted)] break-words">{ev.message}</div>
+                {ev.ai_analysis && (
+                  <details className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-2">
+                    <summary className="cursor-pointer font-medium text-[11px]">{t('AI 根因分析', 'AI Analysis')}</summary>
+                    <div className="mt-1 whitespace-pre-wrap break-words text-[11px] text-[var(--text-muted)]">{ev.ai_analysis}</div>
+                  </details>
+                )}
+              </Card>
+            ))}
+          </div>
+          <div className="hidden md:block table-wrap">
             <table className="panel-table">
               <thead>
                 <tr>

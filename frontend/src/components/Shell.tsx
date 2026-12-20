@@ -38,6 +38,7 @@ import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { navigateTo } from '../lib/nav'
 import { usePerm } from '../lib/perm'
+import { NAV_GROUP_MAP, NAV_META_MAP, NavGroupKey } from '../lib/navMeta'
 import { AiDrawer } from './AiDrawer'
 import { PanelLogo } from './PanelLogo'
 import { TaskItem, TasksDrawer } from './TasksDrawer'
@@ -65,25 +66,25 @@ export type NavKey =
   | 'audits'
   | 'settings'
 
-export const NAV_ITEMS: { key: NavKey; label: string; group: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: 'dashboard', label: '首页', group: '概览', icon: LayoutDashboard },
-  { key: 'nodes', label: '节点', group: '概览', icon: Server },
-  { key: 'containers', label: '容器', group: '核心服务', icon: Box },
-  { key: 'websites', label: '网站', group: '核心服务', icon: Globe },
-  { key: 'databases', label: '数据库', group: '核心服务', icon: Database },
-  { key: 'runtimes', label: '环境', group: '核心服务', icon: Cpu },
-  { key: 'tools', label: '工具', group: '核心服务', icon: Wrench },
-  { key: 'files', label: '文件', group: '主机运维', icon: Folder },
-  { key: 'network', label: '网络', group: '主机运维', icon: Network },
-  { key: 'processes', label: '进程与服务', group: '主机运维', icon: Activity },
-  { key: 'ssh', label: 'SSH', group: '主机运维', icon: Terminal },
-  { key: 'disks', label: '磁盘', group: '主机运维', icon: HardDrive },
-  { key: 'hostsys', label: '系统', group: '主机运维', icon: Sliders },
-  { key: 'backups', label: '备份', group: '安全与管理', icon: Archive },
-  { key: 'monitors', label: '监控', group: '安全与管理', icon: Bell },
-  { key: 'crons', label: '计划', group: '安全与管理', icon: CalendarClock },
-  { key: 'audits', label: '安全', group: '安全与管理', icon: ShieldCheck },
-  { key: 'settings', label: '设置', group: '安全与管理', icon: Settings },
+export const NAV_ITEMS: { key: NavKey; label: string; labelEn: string; group: string; groupKey: NavGroupKey; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: 'dashboard', label: NAV_META_MAP.dashboard.labelZh, labelEn: NAV_META_MAP.dashboard.labelEn, group: NAV_GROUP_MAP.overview.labelZh, groupKey: 'overview', icon: LayoutDashboard },
+  { key: 'nodes', label: NAV_META_MAP.nodes.labelZh, labelEn: NAV_META_MAP.nodes.labelEn, group: NAV_GROUP_MAP.overview.labelZh, groupKey: 'overview', icon: Server },
+  { key: 'containers', label: NAV_META_MAP.containers.labelZh, labelEn: NAV_META_MAP.containers.labelEn, group: NAV_GROUP_MAP.services.labelZh, groupKey: 'services', icon: Box },
+  { key: 'websites', label: NAV_META_MAP.websites.labelZh, labelEn: NAV_META_MAP.websites.labelEn, group: NAV_GROUP_MAP.services.labelZh, groupKey: 'services', icon: Globe },
+  { key: 'databases', label: NAV_META_MAP.databases.labelZh, labelEn: NAV_META_MAP.databases.labelEn, group: NAV_GROUP_MAP.services.labelZh, groupKey: 'services', icon: Database },
+  { key: 'runtimes', label: NAV_META_MAP.runtimes.labelZh, labelEn: NAV_META_MAP.runtimes.labelEn, group: NAV_GROUP_MAP.services.labelZh, groupKey: 'services', icon: Cpu },
+  { key: 'network', label: NAV_META_MAP.network.labelZh, labelEn: NAV_META_MAP.network.labelEn, group: NAV_GROUP_MAP.network.labelZh, groupKey: 'network', icon: Network },
+  { key: 'tools', label: NAV_META_MAP.tools.labelZh, labelEn: NAV_META_MAP.tools.labelEn, group: NAV_GROUP_MAP.network.labelZh, groupKey: 'network', icon: Wrench },
+  { key: 'files', label: NAV_META_MAP.files.labelZh, labelEn: NAV_META_MAP.files.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: Folder },
+  { key: 'processes', label: NAV_META_MAP.processes.labelZh, labelEn: NAV_META_MAP.processes.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: Activity },
+  { key: 'ssh', label: NAV_META_MAP.ssh.labelZh, labelEn: NAV_META_MAP.ssh.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: Terminal },
+  { key: 'disks', label: NAV_META_MAP.disks.labelZh, labelEn: NAV_META_MAP.disks.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: HardDrive },
+  { key: 'hostsys', label: NAV_META_MAP.hostsys.labelZh, labelEn: NAV_META_MAP.hostsys.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: Sliders },
+  { key: 'monitors', label: NAV_META_MAP.monitors.labelZh, labelEn: NAV_META_MAP.monitors.labelEn, group: NAV_GROUP_MAP.ops.labelZh, groupKey: 'ops', icon: Bell },
+  { key: 'backups', label: NAV_META_MAP.backups.labelZh, labelEn: NAV_META_MAP.backups.labelEn, group: NAV_GROUP_MAP.ops.labelZh, groupKey: 'ops', icon: Archive },
+  { key: 'crons', label: NAV_META_MAP.crons.labelZh, labelEn: NAV_META_MAP.crons.labelEn, group: NAV_GROUP_MAP.ops.labelZh, groupKey: 'ops', icon: CalendarClock },
+  { key: 'audits', label: NAV_META_MAP.audits.labelZh, labelEn: NAV_META_MAP.audits.labelEn, group: NAV_GROUP_MAP.admin.labelZh, groupKey: 'admin', icon: ShieldCheck },
+  { key: 'settings', label: NAV_META_MAP.settings.labelZh, labelEn: NAV_META_MAP.settings.labelEn, group: NAV_GROUP_MAP.admin.labelZh, groupKey: 'admin', icon: Settings },
 ]
 
 interface CommandPaletteEntry {
@@ -148,6 +149,24 @@ export function Shell({
       : NAV_ITEMS.filter((i) => can(navToModule[i.key], 'read'))
   const { lang, setLang, toggleLang, t } = useI18n()
   const [collapsed, setCollapsed] = useState(false)
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('panel-nav-collapsed-groups') || '{}') || {}
+    } catch {
+      return {}
+    }
+  })
+  const toggleNavGroup = (gk: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [gk]: !prev[gk] }
+      try {
+        localStorage.setItem('panel-nav-collapsed-groups', JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [nodes, setNodes] = useState<NodeSummary[]>([
     { id: 'local', name: 'local-master', is_local: true, public_ip: '127.0.0.1', status: 'online', latency_ms: 0 },
@@ -707,26 +726,35 @@ export function Shell({
             {visibleNavItems.map((item, idx) => {
               const Icon = item.icon
               const active = activeNav === item.key
-              const showGroup = !collapsed && (idx === 0 || visibleNavItems[idx - 1].group !== item.group)
+              const showGroup = !collapsed && (idx === 0 || visibleNavItems[idx - 1].groupKey !== item.groupKey)
+              const gMeta = NAV_GROUP_MAP[item.groupKey]
+              const isGroupClosed = !collapsed && Boolean(collapsedGroups[item.groupKey]) && !active
               return (
                 <React.Fragment key={item.key}>
                   {showGroup && (
-                    <div className={`px-2.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-subtle)] ${idx > 0 ? 'pt-3 pb-1' : 'pb-1'}`}>
-                      {t(item.group)}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleNavGroup(item.groupKey)}
+                      className={`w-full flex items-center justify-between px-2.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-subtle)] hover:text-[var(--text)] cursor-pointer ${idx > 0 ? 'pt-3 pb-1' : 'pb-1'}`}
+                    >
+                      <span>{t(gMeta.labelZh, gMeta.labelEn)}</span>
+                      <span className="text-[9px]">{collapsedGroups[item.groupKey] ? '▸' : '▾'}</span>
+                    </button>
                   )}
-                  <button
-                    onClick={() => onSelectNav(item.key)}
-                    title={t(item.label)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {!collapsed && <span className="truncate">{t(item.label)}</span>}
-                  </button>
+                  {!isGroupClosed && (
+                    <button
+                      onClick={() => onSelectNav(item.key)}
+                      title={t(item.label, item.labelEn)}
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {!collapsed && <span className="truncate">{t(item.label, item.labelEn)}</span>}
+                    </button>
+                  )}
                 </React.Fragment>
               )
             })}
@@ -770,6 +798,21 @@ export function Shell({
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('2FA 与会话', '2FA & Sessions')}</span>
                 </button>
+                {!isViewer && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setAccountOpen(false)
+                      await api('/api/v1/onboarding/dismiss', { method: 'POST', nodeId: 'local', body: JSON.stringify({ dismissed: false }), silentError: true }).catch(() => {})
+                      onSelectNav('dashboard')
+                      window.dispatchEvent(new CustomEvent('panel:onboarding-refresh'))
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer text-left"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('新手引导', 'Getting Started')}</span>
+                  </button>
+                )}
                 {!isViewer && (
                   <button
                     type="button"

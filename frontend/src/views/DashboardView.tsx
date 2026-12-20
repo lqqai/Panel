@@ -6,6 +6,7 @@ import { useActiveNodeId } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { navigateTo } from '../lib/nav'
 import { HeroProgress, HeroTabs, PageShell, StatusDot, ViewportCard } from '../components/UiPrimitives'
+import { OnboardingChecklist } from '../components/OnboardingChecklist'
 import { NavKey } from '../components/Shell'
 
 interface Sample {
@@ -243,6 +244,7 @@ export function DashboardView({
 
   return (
     <PageShell className="overflow-y-auto md:overflow-hidden">
+      <OnboardingChecklist />
       {/* 4 KPI Cards */}
       <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2 shadow-xs">

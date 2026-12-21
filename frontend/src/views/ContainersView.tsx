@@ -4,6 +4,7 @@ import { Box } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { api, getCached, wsURL } from '../lib/api'
+import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
@@ -156,6 +157,7 @@ export function ContainersView({
   const [updateMap, setUpdateMap] = useState<Record<string, ContainerUpdateItem>>({})
   const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [upgradingId, setUpgradingId] = useState('')
+  const refreshingStatusRef = useRef(false)
   const [stackDelName, setStackDelName] = useState<string | null>(null)
   const [appInstTpl, setAppInstTpl] = useState<AppTemplate | null>(null)
   const [appInstName, setAppInstName] = useState('')
@@ -237,6 +239,55 @@ export function ContainersView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const refreshStatusOnly = async () => {
+    if (refreshingStatusRef.current) return
+    refreshingStatusRef.current = true
+    try {
+      const cRes = await api<ContainersResp>('/api/v1/docker/containers', { silentError: true })
+      setInstalled(cRes.installed)
+      setContainers(cRes.items || [])
+      if (cRes.installed) {
+        api<ContainerStatItem[]>('/api/v1/docker/stats', { silentError: true })
+          .then((list) => {
+            const mp: Record<string, ContainerStatItem> = {}
+            for (const st of list || []) {
+              if (st.id) mp[st.id] = st
+              if (st.name) mp[st.name] = st
+            }
+            setStatsMap(mp)
+          })
+          .catch(() => {})
+      }
+    } catch {
+      // ignore transient background poll failures
+    } finally {
+      refreshingStatusRef.current = false
+    }
+  }
+
+  const hasTransitionalContainer = containers.some((c) => {
+    const st = (c.status || '').toLowerCase()
+    const state = (c.state || '').toLowerCase()
+    return (
+      state === 'restarting' ||
+      state === 'created' ||
+      st.includes('starting') ||
+      st.includes('restarting') ||
+      st.includes('less than a second')
+    )
+  })
+
+  const pollIntervalMs =
+    loaded && installed && tab === 'containers' && !createOpen && !execTarget
+      ? hasTransitionalContainer
+        ? 2500
+        : 6000
+      : null
+
+  useVisibilityInterval(() => {
+    void refreshStatusOnly()
+  }, pollIntervalMs)
 
   const resetContainerForm = () => {
     setDockerRunInput('')

@@ -18,7 +18,8 @@
     "@xterm/xterm": "^5.5.0",
     "lucide-react": "^1.94.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

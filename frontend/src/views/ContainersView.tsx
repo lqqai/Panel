@@ -3,12 +3,17 @@ import { Button, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Box, RefreshCw } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { api, getCached, wsURL } from '../lib/api'
+import { api, copyText, getCached, wsURL } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
 import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
+import {
+  DEFAULT_CONTAINER_COMPOSE_YAML,
+  composeYAMLToSpec,
+  specToComposeYAML,
+} from '../components/containers/composeSpecCodec'
 import { DockerImagesTab, DockerNetworksTab, DockerVolumesTab } from '../components/containers/DockerResourcesTabs'
 import { AppStore } from './AppStore'
 import {
@@ -145,6 +150,23 @@ export function ContainersView({
   const [cLabelsLines, setCLabelsLines] = useState('')
   const [cRestart, setCRestart] = useState('unless-stopped')
   const [cPurgeMounts, setCPurgeMounts] = useState<string[]>([])
+  const [cExtraSpec, setCExtraSpec] = useState<{
+    cap_add?: string[]
+    devices?: string[]
+    gpus?: string
+    cpu_shares?: number
+    shm_size_bytes?: number
+  }>({})
+  const [editorMode, setEditorMode] = useState<'form' | 'yaml'>(() => {
+    try {
+      return localStorage.getItem('panel_container_editor_mode') === 'yaml' ? 'yaml' : 'form'
+    } catch {
+      return 'form'
+    }
+  })
+  const [cYamlText, setCYamlText] = useState(DEFAULT_CONTAINER_COMPOSE_YAML)
+  const [cYamlError, setCYamlError] = useState('')
+  const [cYamlExtraServices, setCYamlExtraServices] = useState(0)
   const [composePurge, setComposePurge] = useState(false)
 
   // Logs & Exec & Confirm & Mirrors
@@ -333,8 +355,46 @@ export function ContainersView({
     setCLabelsLines('')
     setCRestart('unless-stopped')
     setCPurgeMounts([])
+    setCExtraSpec({})
+    setCYamlText(DEFAULT_CONTAINER_COMPOSE_YAML)
+    setCYamlError('')
+    setCYamlExtraServices(0)
     setEditWasAutoRemove(false)
   }
+
+  const buildFormSpec = (): ContainerSpec => ({
+    name: cName.trim(),
+    image: cImage.trim(),
+    force_pull: cForcePull,
+    auto_remove: cAutoRemove,
+    publish_all_ports: cPublishAll,
+    ports: cPorts,
+    networks: cNetworks.filter((n) => n.network),
+    mounts: cMounts.filter((m) => m.target),
+    extra_hosts: cHosts.filter((h) => h.hostname && h.ip),
+    entrypoint: splitShellArgs(cEntry),
+    command: splitShellArgs(cCmd),
+    working_dir: cWorkDir.trim(),
+    user: cUser.trim(),
+    open_stdin: cStdin,
+    tty: cTTY,
+    privileged: cPrivileged,
+    resources: {
+      nano_cpus: Math.round(cCpu * 1e9),
+      cpu_shares: cExtraSpec.cpu_shares || 0,
+      memory_bytes: Math.round(cMemMB * 1024 * 1024),
+      shm_size_bytes: cExtraSpec.shm_size_bytes || 0,
+    },
+    env: cEnvLines
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    labels: linesToLabels(cLabelsLines),
+    restart_policy: { name: cRestart, maximum_retry_count: cRestart === 'on-failure' ? 3 : 0 },
+    cap_add: cExtraSpec.cap_add,
+    devices: cExtraSpec.devices,
+    gpus: cExtraSpec.gpus,
+  })
 
   const applySpecToForm = (spec: Partial<ContainerSpec>) => {
     setCName(spec.name || '')
@@ -364,6 +424,41 @@ export function ContainersView({
     setCEnvLines(Array.isArray(spec.env) ? spec.env.join('\n') : '')
     setCLabelsLines(labelsToLines(spec.labels))
     setCRestart(spec.restart_policy?.name || 'unless-stopped')
+    setCExtraSpec({
+      cap_add: spec.cap_add,
+      devices: spec.devices,
+      gpus: spec.gpus,
+      cpu_shares: spec.resources?.cpu_shares,
+      shm_size_bytes: spec.resources?.shm_size_bytes,
+    })
+    if ((spec.image || '').trim()) {
+      setCYamlText(specToComposeYAML(spec as ContainerSpec))
+    }
+    setCYamlError('')
+  }
+
+  const switchEditorMode = (nextMode: 'form' | 'yaml') => {
+    if (nextMode === editorMode) return
+    if (nextMode === 'yaml') {
+      const formSpec = buildFormSpec()
+      setCYamlText(formSpec.image ? specToComposeYAML(formSpec) : DEFAULT_CONTAINER_COMPOSE_YAML)
+      setCYamlError('')
+      setCYamlExtraServices(0)
+      setEditorMode('yaml')
+      try { localStorage.setItem('panel_container_editor_mode', 'yaml') } catch { /* ignore */ }
+      return
+    }
+    const res = composeYAMLToSpec(cYamlText, buildFormSpec())
+    if (res.error || !res.spec) {
+      const msg = res.error || t('Compose YAML 解析失败', 'Failed to parse Compose YAML')
+      setCYamlError(msg)
+      toast(msg, true)
+      return
+    }
+    applySpecToForm(res.spec)
+    setCYamlExtraServices(res.extraServicesCount || 0)
+    setEditorMode('form')
+    try { localStorage.setItem('panel_container_editor_mode', 'form') } catch { /* ignore */ }
   }
 
   const openCreateModal = () => {
@@ -441,39 +536,32 @@ export function ContainersView({
   }
 
   const submitContainer = async () => {
-    if (!cImage.trim()) {
-      toast(t('镜像名称不能为空', 'Image name is required'), true)
-      return
+    let basePayload: ContainerSpec
+    if (editorMode === 'yaml') {
+      const parsed = composeYAMLToSpec(cYamlText, buildFormSpec())
+      if (parsed.error || !parsed.spec) {
+        const msg = parsed.error || t('Compose YAML 解析失败', 'Failed to parse Compose YAML')
+        setCYamlError(msg)
+        toast(msg, true)
+        return
+      }
+      setCYamlError('')
+      setCYamlExtraServices(parsed.extraServicesCount || 0)
+      basePayload = {
+        ...parsed.spec,
+        force_pull: cForcePull || Boolean(parsed.spec.force_pull),
+      }
+    } else {
+      if (!cImage.trim()) {
+        toast(t('镜像名称不能为空', 'Image name is required'), true)
+        return
+      }
+      basePayload = buildFormSpec()
     }
     const purgeableSources = new Set(getPurgeableMounts().map((m) => m.source))
     const selectedPurge = modalMode === 'edit' ? cPurgeMounts.filter((s) => purgeableSources.has(s)) : []
     const payload: ContainerSpec = {
-      name: cName.trim(),
-      image: cImage.trim(),
-      force_pull: cForcePull,
-      auto_remove: cAutoRemove,
-      publish_all_ports: cPublishAll,
-      ports: cPorts,
-      networks: cNetworks.filter((n) => n.network),
-      mounts: cMounts.filter((m) => m.target),
-      extra_hosts: cHosts.filter((h) => h.hostname && h.ip),
-      entrypoint: splitShellArgs(cEntry),
-      command: splitShellArgs(cCmd),
-      working_dir: cWorkDir.trim(),
-      user: cUser.trim(),
-      open_stdin: cStdin,
-      tty: cTTY,
-      privileged: cPrivileged,
-      resources: {
-        nano_cpus: Math.round(cCpu * 1e9),
-        memory_bytes: Math.round(cMemMB * 1024 * 1024),
-      },
-      env: cEnvLines
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      labels: linesToLabels(cLabelsLines),
-      restart_policy: { name: cRestart, maximum_retry_count: cRestart === 'on-failure' ? 3 : 0 },
+      ...basePayload,
       ...(selectedPurge.length > 0 ? { purge_mounts: selectedPurge } : {}),
     }
     const doSubmit = async () => {
@@ -1151,6 +1239,106 @@ export function ContainersView({
           widthClass="max-w-3xl"
         >
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <HeroTabs
+                value={editorMode}
+                onChange={(k) => switchEditorMode(k as 'form' | 'yaml')}
+                items={[
+                  { key: 'form', label: t('表单配置', 'Form') },
+                  { key: 'yaml', label: 'Compose YAML' },
+                ]}
+              />
+              {editorMode === 'yaml' && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onPress={() => {
+                      const res = composeYAMLToSpec(cYamlText, buildFormSpec())
+                      if (res.error || !res.spec) {
+                        const msg = res.error || t('Compose YAML 解析失败', 'Failed to parse Compose YAML')
+                        setCYamlError(msg)
+                        toast(msg, true)
+                        return
+                      }
+                      setCYamlText(specToComposeYAML(res.spec))
+                      setCYamlError('')
+                      setCYamlExtraServices(res.extraServicesCount || 0)
+                      toast(t('已格式化 Compose YAML', 'Formatted Compose YAML'))
+                    }}
+                  >
+                    {t('格式化', 'Format')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onPress={async () => {
+                      await copyText(cYamlText)
+                      toast(t('已复制 docker-compose.yml', 'Copied docker-compose.yml'))
+                    }}
+                  >
+                    {t('复制', 'Copy')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onPress={() => {
+                      const parsed = composeYAMLToSpec(cYamlText, buildFormSpec())
+                      const nextName = (parsed.spec?.name || parsed.serviceName || cName || 'app').replace(/[^a-zA-Z0-9_-]/g, '') || 'app'
+                      setStackName(nextName)
+                      setComposeYaml(cYamlText)
+                      setCreateOpen(false)
+                      setTab('compose')
+                    }}
+                  >
+                    {t('转到 Compose 编排页', 'Open in Stacks')}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {editorMode === 'yaml' ? (
+              <div className="space-y-3">
+                {modalMode === 'edit' && (
+                  <div className="px-3 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-[11px] text-[var(--text-muted)] leading-relaxed">
+                    {t(
+                      '支持直接按 docker-compose.yml 格式修改镜像、端口、挂载、环境变量、网络、资源限制等参数。保存后将按新配置重建并自动回滚失败变更。',
+                      'Edit image, ports, volumes, env, networks, and limits in standard docker-compose.yml format. Saving recreates the container with automatic rollback on failure.',
+                    )}
+                  </div>
+                )}
+                <TextArea
+                  aria-label="container docker-compose.yml"
+                  spellCheck={false}
+                  className="mono w-full min-h-[380px] max-h-[52vh] text-[12px] leading-relaxed resize-y"
+                  value={cYamlText}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setCYamlText(next)
+                    if (cYamlError) setCYamlError('')
+                    const check = composeYAMLToSpec(next, buildFormSpec())
+                    setCYamlExtraServices(check.extraServicesCount || 0)
+                  }}
+                />
+                {cYamlError && (
+                  <div className="px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-[12px] text-red-600 dark:text-red-400">
+                    {cYamlError}
+                  </div>
+                )}
+                {!cYamlError && cYamlExtraServices > 0 && (
+                  <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-400">
+                    {t(
+                      '检测到 YAML 包含多个服务，当前单容器窗口仅应用第一个/同名服务；如需部署完整多服务编排，请点击右上角「转到 Compose 编排页」。',
+                      'Multiple services detected; single-container mode applies only the matching/first service. Use "Open in Stacks" for full multi-service compose.',
+                    )}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-4 text-[12px]">
+                  <HeroCheckbox checked={cForcePull} onChange={setCForcePull} label={t('强制拉取镜像 (pull_policy: always)', 'Force pull image')} />
+                </div>
+              </div>
+            ) : (
+              <>
             {modalMode === 'create' && (
               <div className="panel-surface p-2.5 space-y-2">
                 <div className="text-[11px] text-[var(--text-muted)]">{t('命令输入 (一键解析 `docker run` 到下方表单)', 'Command Input (parse `docker run` into the form below)')}</div>
@@ -1438,6 +1626,8 @@ export function ContainersView({
                   { value: 'on-failure', label: t('on-failure (失败时重启)', 'on-failure') },
                 ]}
               />
+            )}
+              </>
             )}
 
             {modalMode === 'edit' && (() => {

@@ -137,6 +137,9 @@ export interface ContainerSpec {
     name: string
     maximum_retry_count?: number
   }
+  cap_add?: string[]
+  devices?: string[]
+  gpus?: string
   purge_mounts?: string[]
 }
 

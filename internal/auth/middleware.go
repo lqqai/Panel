@@ -497,6 +497,9 @@ func (sr *statusRecorder) Flush() {
 
 func WriteJSON(w http.ResponseWriter, httpStatus, code int, data any, msg string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	w.WriteHeader(httpStatus)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"code":    code,

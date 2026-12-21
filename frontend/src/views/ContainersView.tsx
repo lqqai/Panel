@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input, Label, Spinner, TextArea } from '@heroui/react'
-import { Box } from 'lucide-react'
+import { Box, RefreshCw } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { api, getCached, wsURL } from '../lib/api'
@@ -158,6 +158,7 @@ export function ContainersView({
   const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [upgradingId, setUpgradingId] = useState('')
   const refreshingStatusRef = useRef(false)
+  const burstTimersRef = useRef<number[]>([])
   const [stackDelName, setStackDelName] = useState<string | null>(null)
   const [appInstTpl, setAppInstTpl] = useState<AppTemplate | null>(null)
   const [appInstName, setAppInstName] = useState('')
@@ -222,6 +223,7 @@ export function ContainersView({
     }
     openRegFromNav()
     const onNode = () => {
+      clearBurstTimers()
       setUpdateMap({})
       load()
     }
@@ -233,12 +235,20 @@ export function ContainersView({
     window.addEventListener('panel:task-finished', onTaskDone)
     window.addEventListener('panel:open-docker-registries', openRegFromNav)
     return () => {
+      clearBurstTimers()
       window.removeEventListener('panel:node-changed', onNode)
       window.removeEventListener('panel:task-finished', onTaskDone)
       window.removeEventListener('panel:open-docker-registries', openRegFromNav)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const clearBurstTimers = () => {
+    for (const id of burstTimersRef.current) {
+      window.clearTimeout(id)
+    }
+    burstTimersRef.current = []
+  }
 
   const refreshStatusOnly = async () => {
     if (refreshingStatusRef.current) return
@@ -266,6 +276,16 @@ export function ContainersView({
     }
   }
 
+  const scheduleBurstRefresh = () => {
+    clearBurstTimers()
+    for (const delay of [1000, 3000, 6000]) {
+      const id = window.setTimeout(() => {
+        void refreshStatusOnly()
+      }, delay)
+      burstTimersRef.current.push(id)
+    }
+  }
+
   const hasTransitionalContainer = containers.some((c) => {
     const st = (c.status || '').toLowerCase()
     const state = (c.state || '').toLowerCase()
@@ -279,10 +299,10 @@ export function ContainersView({
   })
 
   const pollIntervalMs =
-    loaded && installed && tab === 'containers' && !createOpen && !execTarget
+    loaded && installed && tab === 'containers' && !execTarget
       ? hasTransitionalContainer
-        ? 2500
-        : 6000
+        ? 2000
+        : 5000
       : null
 
   useVisibilityInterval(() => {
@@ -481,6 +501,7 @@ export function ContainersView({
         setEditTarget(null)
         setCPurgeMounts([])
         load()
+        scheduleBurstRefresh()
       } catch {
         // handled by api() error toast
       } finally {
@@ -638,10 +659,20 @@ export function ContainersView({
               </>
             )}
             {tab === 'containers' && installed && (
-              <Button
-                size="sm"
-                variant="outline"
-                isDisabled={checkingUpdates || containers.length === 0}
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  isIconOnly
+                  aria-label={t('刷新状态', 'Refresh status')}
+                  onPress={() => void refreshStatusOnly()}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  isDisabled={checkingUpdates || containers.length === 0}
                 onPress={async () => {
                   setCheckingUpdates(true)
                   try {
@@ -670,6 +701,7 @@ export function ContainersView({
                 {checkingUpdates && <Spinner size="sm" color="current" />}
                 {checkingUpdates ? t('检测中...', 'Checking...') : t('检查镜像更新', 'Check Updates')}
               </Button>
+              </>
             )}
             <Button size="sm" variant="outline" onPress={openMirrorsModal}>
               {t('仓库与加速配置', 'Registries & Mirrors')}
@@ -815,6 +847,7 @@ export function ContainersView({
                                         })
                                         toast(t('容器 {name} 已更新至最新镜像', 'Container {name} upgraded to latest image', { name: c.name }))
                                         load()
+                                        scheduleBurstRefresh()
                                       } catch {
                                         // handled by api() error toast
                                       } finally {
@@ -836,6 +869,7 @@ export function ContainersView({
                                   await api(`/api/v1/docker/containers/${c.id}/stop`, { method: 'POST' })
                                   toast(t('已停止 {name}', 'Stopped {name}', { name: c.name }))
                                   load()
+                                  scheduleBurstRefresh()
                                 }}
                               >
                                 {t('停止')}
@@ -848,6 +882,7 @@ export function ContainersView({
                                   await api(`/api/v1/docker/containers/${c.id}/start`, { method: 'POST' })
                                   toast(t('已启动 {name}', 'Started {name}', { name: c.name }))
                                   load()
+                                  scheduleBurstRefresh()
                                 }}
                               >
                                 {t('启动')}
@@ -860,6 +895,7 @@ export function ContainersView({
                                 await api(`/api/v1/docker/containers/${c.id}/restart`, { method: 'POST' })
                                 toast(t('已重启 {name}', 'Restarted {name}', { name: c.name }))
                                 load()
+                                scheduleBurstRefresh()
                               }}
                             >
                               {t('重启')}

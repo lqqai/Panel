@@ -104,6 +104,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
 
   try {
     const res = await fetch(path, {
+      cache: 'no-store',
       ...opts,
       headers,
       credentials: 'same-origin',

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Chip, Input } from '@heroui/react'
-import { Copy, Play, Send, Sparkles, Square, X } from 'lucide-react'
+import { Copy, GripHorizontal, Maximize2, Minimize2, Play, Send, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { api, copyText, getActiveNodeId, streamAIChat } from '../lib/api'
 import { CLOUDFLARE_FREE_MODELS, isCloudflareAIBaseURL } from '../lib/aiPresets'
 import { useI18n } from '../lib/i18n'
@@ -53,6 +53,69 @@ function parseMessageParts(text: string): { kind: 'text' | 'bash'; content: stri
   return parts.length > 0 ? parts : [{ kind: 'text', content: text }]
 }
 
+interface WinRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+const AI_WIN_STORAGE_KEY = 'panel_ai_win_rect'
+
+function computeDefaultRect(): WinRect {
+  if (typeof window === 'undefined') {
+    return { x: 400, y: 80, w: 620, h: 740 }
+  }
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const w = Math.min(620, Math.max(420, vw - 40))
+  const h = Math.min(740, Math.max(440, vh - 96))
+  const x = Math.max(16, vw - w - 20)
+  const y = Math.max(60, vh - h - 20)
+  return { x, y, w, h }
+}
+
+function clampRect(r: WinRect): WinRect {
+  if (typeof window === 'undefined') return r
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const maxW = Math.max(360, vw - 24)
+  const maxH = Math.max(360, vh - 24)
+  const w = Math.min(maxW, Math.max(Math.min(420, maxW), r.w))
+  const h = Math.min(maxH, Math.max(Math.min(400, maxH), r.h))
+  const x = Math.min(Math.max(12, vw - w - 12), Math.max(12, r.x))
+  const y = Math.min(Math.max(12, vh - h - 12), Math.max(12, r.y))
+  return { x, y, w, h }
+}
+
+function loadStoredRect(): WinRect {
+  try {
+    const raw = localStorage.getItem(AI_WIN_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<WinRect>
+      if (
+        typeof parsed.x === 'number' &&
+        typeof parsed.y === 'number' &&
+        typeof parsed.w === 'number' &&
+        typeof parsed.h === 'number'
+      ) {
+        return clampRect({ x: parsed.x, y: parsed.y, w: parsed.w, h: parsed.h })
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return computeDefaultRect()
+}
+
+function saveStoredRect(r: WinRect) {
+  try {
+    localStorage.setItem(AI_WIN_STORAGE_KEY, JSON.stringify(r))
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function AiDrawer({
   open,
   onClose,
@@ -86,6 +149,95 @@ export function AiDrawer({
   const [confirmNodeInput, setConfirmNodeInput] = useState('')
   const [executing, setExecuting] = useState(false)
   const [lastExec, setLastExec] = useState<ExecResult | null>(null)
+
+  const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 640 : false))
+  const [winRect, setWinRect] = useState<WinRect>(() => loadStoredRect())
+  const [maximized, setMaximized] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const rectRef = useRef(winRect)
+  rectRef.current = winRect
+
+  useEffect(() => {
+    const onResize = () => {
+      setIsMobile(window.innerWidth < 640)
+      setWinRect((prev) => clampRect(prev))
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const startDrag = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (maximized || isMobile || e.button !== 0) return
+    const target = e.target as HTMLElement | null
+    if (target?.closest('button, input, select, a, [role="button"], [role="listbox"]')) return
+    e.preventDefault()
+    const startX = e.clientX
+    const startY = e.clientY
+    const origin = rectRef.current
+    setDragging(true)
+    const onMove = (ev: MouseEvent) => {
+      const next = clampRect({
+        ...origin,
+        x: origin.x + (ev.clientX - startX),
+        y: origin.y + (ev.clientY - startY),
+      })
+      rectRef.current = next
+      setWinRect(next)
+    }
+    const onUp = () => {
+      setDragging(false)
+      saveStoredRect(rectRef.current)
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  const startResize = (dir: 'w' | 'e' | 's' | 'sw' | 'se') => (e: React.MouseEvent) => {
+    if (maximized || isMobile || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const startX = e.clientX
+    const startY = e.clientY
+    const origin = rectRef.current
+    setDragging(true)
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX
+      const dy = ev.clientY - startY
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const maxW = Math.max(360, vw - 24)
+      const maxH = Math.max(360, vh - 24)
+      const minW = Math.min(420, maxW)
+      const minH = Math.min(400, maxH)
+      const { y } = origin
+      let { x, w, h } = origin
+      if (dir.includes('e')) {
+        w = Math.min(Math.max(minW, origin.w + dx), vw - origin.x - 12)
+      }
+      if (dir.includes('w')) {
+        const right = origin.x + origin.w
+        const nextW = Math.min(Math.max(minW, origin.w - dx), right - 12)
+        w = nextW
+        x = right - nextW
+      }
+      if (dir.includes('s')) {
+        h = Math.min(Math.max(minH, origin.h + dy), vh - origin.y - 12)
+      }
+      const next = { x, y, w, h }
+      rectRef.current = next
+      setWinRect(next)
+    }
+    const onUp = () => {
+      setDragging(false)
+      saveStoredRect(rectRef.current)
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
 
   useEffect(() => {
     if (!open || isViewer) return
@@ -250,182 +402,270 @@ export function AiDrawer({
   const isDangerousBlocked = pendingCmd?.risk.level === 'dangerous' && !pendingCmd.risk.allow_dangerous
   const needsNodeConfirm = pendingCmd?.risk.level === 'dangerous' && pendingCmd.risk.allow_dangerous
 
-  return (
-    <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/40 lg:static lg:inset-auto lg:z-auto lg:bg-transparent"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
+  const winStyle: React.CSSProperties = isMobile
+    ? { width: '100%', height: '100%' }
+    : maximized
+      ? {
+          left: '50%',
+          top: '50%',
+          width: 'min(1040px, calc(100vw - 48px))',
+          height: 'min(860px, calc(100vh - 64px))',
+          transform: 'translate(-50%, -50%)',
+        }
+      : {
+          left: winRect.x,
+          top: winRect.y,
+          width: winRect.w,
+          height: winRect.h,
+        }
+
+  const windowCard = (
+    <section
+      style={winStyle}
+      aria-label={t('AI 运维助手', 'AI Ops Assistant')}
+      className={`${
+        isMobile ? 'relative flex-1' : 'fixed z-40'
+      } rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl flex flex-col overflow-hidden ${
+        dragging ? 'select-none' : ''
+      }`}
     >
-      <aside className="w-full sm:w-96 lg:w-96 h-full shrink-0 border-l border-[var(--border)] bg-[var(--bg-elevated)] flex flex-col shadow-2xl lg:shadow-none">
-        <div className="h-11 px-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-semibold text-[12px] min-w-0">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{t('AI 运维助手', 'AI Ops Assistant')}</span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {providers.length > 0 && (
-              <HeroSelect
-                size="sm"
-                ariaLabel={t('AI 模型', 'AI Provider')}
-                value={providerId}
-                onChange={(v) => {
-                  setProviderId(v)
-                  setModelOverride('')
-                }}
-                options={providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` }))}
-                className="w-36"
-              />
-            )}
-            <Button size="sm" variant="outline" isIconOnly onPress={onClose} aria-label={t('关闭 AI 抽屉', 'Close AI drawer')}>
-              <X className="w-3.5 h-3.5" />
-            </Button>
-          </div>
+      <div
+        onMouseDown={startDrag}
+        onDoubleClick={(e) => {
+          if (isMobile) return
+          const target = e.target as HTMLElement | null
+          if (target?.closest('button, input, select, a, [role="button"], [role="listbox"]')) return
+          setMaximized((v) => !v)
+        }}
+        className={`h-12 px-3.5 border-b border-[var(--border)] bg-[var(--surface-2)]/70 flex items-center justify-between gap-2 shrink-0 ${
+          !isMobile && !maximized ? 'cursor-move' : ''
+        }`}
+      >
+        <div className="flex items-center gap-2 font-semibold text-[13px] min-w-0">
+          {!isMobile && !maximized && (
+            <GripHorizontal className="w-3.5 h-3.5 text-[var(--text-subtle)] shrink-0" />
+          )}
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span className="truncate">{t('AI 运维助手', 'AI Ops Assistant')}</span>
+          <Chip size="sm" variant="soft" className="mono text-[10px] shrink-0 hidden sm:inline-flex">
+            {activeNode}
+          </Chip>
         </div>
-        {isActiveCF && (
-          <div className="px-3 py-1.5 border-b border-[var(--border)] bg-[var(--bg-elevated)] flex items-center gap-2">
-            <span className="text-[11px] text-[var(--text-muted)] shrink-0">{t('CF 免费模型', 'CF Model')}</span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {providers.length > 0 && (
             <HeroSelect
               size="sm"
-              ariaLabel={t('切换 Cloudflare 免费模型', 'Switch Cloudflare Free Model')}
-              value={activeModelValue}
-              onChange={setModelOverride}
-              className="flex-1 min-w-0"
-              options={[
-                ...CLOUDFLARE_FREE_MODELS.map((m) => ({ value: m.id, label: `${m.label} · ${t(m.descZh, m.descEn)}` })),
-                ...(activeProvider?.model && !CLOUDFLARE_FREE_MODELS.some((m) => m.id === activeProvider.model)
-                  ? [{ value: activeProvider.model, label: activeProvider.model }]
-                  : []),
-              ]}
+              ariaLabel={t('AI 模型', 'AI Provider')}
+              value={providerId}
+              onChange={(v) => {
+                setProviderId(v)
+                setModelOverride('')
+              }}
+              options={providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` }))}
+              className="w-44 sm:w-56"
             />
-          </div>
-        )}
-        <div className="px-3 py-2 border-b border-[var(--border)] flex flex-wrap gap-1.5 bg-[var(--surface-2)]">
-          {aiQuickChips.map((chip) => (
-            <button key={chip} className="panel-badge cursor-pointer hover:border-[var(--text)]" onClick={() => sendAI(chip)}>
-              {chip.slice(0, lang === 'en' ? 24 : 14)}...
-            </button>
-          ))}
-        </div>
-        <div ref={aiScrollRef} className="flex-1 overflow-y-auto p-3 space-y-3">
-          {aiMsgs.length === 0 && (
-            <Card className="bg-[var(--surface-2)] border border-[var(--border)] rounded-xl p-3 text-[11px] text-[var(--text-muted)] space-y-2">
-              <div>
-                {t(
-                  '已关联当前页面上下文 ({nav}) 与目标节点 ({node})。AI 给出的 bash 命令可经服务端风险分级与人工确认后直接执行。',
-                  'Context attached ({nav}) / node ({node}). Proposed bash commands can be executed after risk check and confirmation.',
-                  { nav: navLabel, node: activeNode },
-                )}
-              </div>
-              {providers.length === 0 && !isViewer && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onPress={() => {
-                    navigateTo('settings', 'ai')
-                    onClose()
-                  }}
-                >
-                  {t('前往配置 Cloudflare 免费 AI →', 'Configure Cloudflare Free AI →')}
-                </Button>
-              )}
-            </Card>
           )}
-          {aiMsgs.map((m, idx) => (
-            <div
-              key={idx}
-              className={`p-3 rounded-xl text-[12px] whitespace-pre-wrap break-words ${
-                m.role === 'user'
-                  ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] ml-6'
-                  : 'panel-surface mr-2 text-[11px] space-y-2'
-              }`}
+          {aiMsgs.length > 0 && !aiStreaming && (
+            <Button
+              size="sm"
+              variant="outline"
+              isIconOnly
+              onPress={() => {
+                setAiMsgs([])
+                setLastExec(null)
+              }}
+              aria-label={t('清空对话', 'Clear conversation')}
             >
-              {m.role === 'user'
-                ? m.content
-                : !m.content && aiStreaming && idx === aiMsgs.length - 1
-                  ? '...'
-                  : parseMessageParts(m.content).map((pt, pIdx) =>
-                      pt.kind === 'text' ? (
-                        <div key={pIdx} className="whitespace-pre-wrap leading-relaxed">{pt.content}</div>
-                      ) : (
-                        <div key={pIdx} className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden">
-                          <pre className="p-2 mono text-[11px] overflow-x-auto whitespace-pre-wrap break-all">{pt.content}</pre>
-                          <div className="px-2 py-1 border-t border-[var(--border)] bg-[var(--surface-2)] flex items-center justify-end gap-1.5">
-                            <Button size="sm" variant="outline" onPress={() => copyText(pt.content)}>
-                              <Copy className="w-3 h-3 mr-1" />
-                              {t('复制', 'Copy')}
-                            </Button>
-                            {!isViewer && (
-                              <Button size="sm" variant="primary" onPress={() => prepareRun(pt.content)}>
-                                <Play className="w-3 h-3 mr-1" />
-                                {t(`在 ${activeNode} 执行`, `Run on ${activeNode}`)}
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      ),
-                    )}
+              <Trash2 className="w-3.5 h-3.5" />
+            </Button>
+          )}
+          {!isMobile && (
+            <Button
+              size="sm"
+              variant="outline"
+              isIconOnly
+              onPress={() => setMaximized((v) => !v)}
+              aria-label={maximized ? t('还原窗口', 'Restore window') : t('放大窗口', 'Maximize window')}
+            >
+              {maximized ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" isIconOnly onPress={onClose} aria-label={t('关闭 AI 窗口', 'Close AI window')}>
+            <X className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      </div>
+      {isActiveCF && (
+        <div className="px-3.5 py-2 border-b border-[var(--border)] bg-[var(--bg-elevated)] flex items-center gap-2 shrink-0">
+          <span className="text-[11px] text-[var(--text-muted)] shrink-0">{t('CF 免费模型', 'CF Model')}</span>
+          <HeroSelect
+            size="sm"
+            ariaLabel={t('切换 Cloudflare 免费模型', 'Switch Cloudflare Free Model')}
+            value={activeModelValue}
+            onChange={setModelOverride}
+            className="flex-1 min-w-0"
+            options={[
+              ...CLOUDFLARE_FREE_MODELS.map((m) => ({ value: m.id, label: `${m.label} · ${t(m.descZh, m.descEn)}` })),
+              ...(activeProvider?.model && !CLOUDFLARE_FREE_MODELS.some((m) => m.id === activeProvider.model)
+                ? [{ value: activeProvider.model, label: activeProvider.model }]
+                : []),
+            ]}
+          />
+        </div>
+      )}
+      <div className="px-3.5 py-2 border-b border-[var(--border)] flex flex-wrap gap-1.5 bg-[var(--surface-2)]/50 shrink-0">
+        {aiQuickChips.map((chip) => (
+          <button key={chip} className="panel-badge cursor-pointer hover:border-[var(--text)]" onClick={() => sendAI(chip)}>
+            {chip.slice(0, lang === 'en' ? 30 : 18)}...
+          </button>
+        ))}
+      </div>
+      <div ref={aiScrollRef} className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+        {aiMsgs.length === 0 && (
+          <Card className="bg-[var(--surface-2)] border border-[var(--border)] rounded-xl p-3.5 text-[12px] text-[var(--text-muted)] space-y-2.5">
+            <div>
+              {t(
+                '已关联当前页面上下文 ({nav}) 与目标节点 ({node})。AI 给出的 bash 命令可经服务端风险分级与人工确认后直接执行。窗口支持拖拽标题栏移动与边角自由缩放。',
+                'Context attached ({nav}) / node ({node}). Proposed bash commands can be executed after risk check and confirmation. Drag the title bar to move or drag edges to resize.',
+                { nav: navLabel, node: activeNode },
+              )}
             </div>
-          ))}
-
-          {lastExec && (
-            <Card className="border border-[var(--border)] bg-[var(--surface-2)] rounded-xl p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-[11px] mono">
-                <Chip size="sm" color={lastExec.exitCode === 0 ? 'success' : 'danger'} variant="soft">
-                  exit {lastExec.exitCode} · {lastExec.durationMs}ms
-                </Chip>
-                <span className="text-[var(--text-muted)] truncate">{lastExec.nodeId}</span>
-              </div>
-              <pre className="mono text-[10px] max-h-40 overflow-auto whitespace-pre-wrap break-all p-2 rounded bg-[var(--bg-elevated)] border border-[var(--border)]">
-                {lastExec.output || t('(无输出)', '(no output)')}
-              </pre>
+            {providers.length === 0 && !isViewer && (
               <Button
                 size="sm"
-                variant="outline"
-                fullWidth
+                variant="primary"
                 onPress={() => {
-                  sendAI(
-                    `我已在节点 ${lastExec.nodeId} 执行了命令：\n\`\`\`bash\n${lastExec.cmd}\n\`\`\`\n退出码: ${lastExec.exitCode}\n输出:\n\`\`\`\n${lastExec.output.slice(-4000)}\n\`\`\`\n请基于以上结果继续分析下一步。`,
-                  )
+                  navigateTo('settings', 'ai')
+                  onClose()
                 }}
               >
-                <Sparkles className="w-3 h-3 mr-1" />
-                {t('将输出发回 AI 继续分析', 'Continue analysis with output')}
+                {t('前往配置 Cloudflare 免费 AI →', 'Configure Cloudflare Free AI →')}
               </Button>
-            </Card>
-          )}
-        </div>
-        <form
-          className="p-3 border-t border-[var(--border)] flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            sendAI()
+            )}
+          </Card>
+        )}
+        {aiMsgs.map((m, idx) => (
+          <div
+            key={idx}
+            className={`p-3.5 rounded-xl text-[13px] whitespace-pre-wrap break-words ${
+              m.role === 'user'
+                ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] ml-10'
+                : 'panel-surface mr-4 space-y-2.5'
+            }`}
+          >
+            {m.role === 'user'
+              ? m.content
+              : !m.content && aiStreaming && idx === aiMsgs.length - 1
+                ? '...'
+                : parseMessageParts(m.content).map((pt, pIdx) =>
+                    pt.kind === 'text' ? (
+                      <div key={pIdx} className="whitespace-pre-wrap leading-relaxed">{pt.content}</div>
+                    ) : (
+                      <div key={pIdx} className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden">
+                        <pre className="p-2.5 mono text-[12px] overflow-x-auto whitespace-pre">{pt.content}</pre>
+                        <div className="px-2.5 py-1.5 border-t border-[var(--border)] bg-[var(--surface-2)] flex items-center justify-end gap-1.5">
+                          <Button size="sm" variant="outline" onPress={() => copyText(pt.content)}>
+                            <Copy className="w-3 h-3 mr-1" />
+                            {t('复制', 'Copy')}
+                          </Button>
+                          {!isViewer && (
+                            <Button size="sm" variant="primary" onPress={() => prepareRun(pt.content)}>
+                              <Play className="w-3 h-3 mr-1" />
+                              {t(`在 ${activeNode} 执行`, `Run on ${activeNode}`)}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ),
+                  )}
+          </div>
+        ))}
+
+        {lastExec && (
+          <Card className="border border-[var(--border)] bg-[var(--surface-2)] rounded-xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-[11px] mono">
+              <Chip size="sm" color={lastExec.exitCode === 0 ? 'success' : 'danger'} variant="soft">
+                exit {lastExec.exitCode} · {lastExec.durationMs}ms
+              </Chip>
+              <span className="text-[var(--text-muted)] truncate">{lastExec.nodeId}</span>
+            </div>
+            <pre className="mono text-[12px] max-h-64 overflow-auto whitespace-pre p-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border)]">
+              {lastExec.output || t('(无输出)', '(no output)')}
+            </pre>
+            <Button
+              size="sm"
+              variant="outline"
+              fullWidth
+              onPress={() => {
+                sendAI(
+                  `我已在节点 ${lastExec.nodeId} 执行了命令：\n\`\`\`bash\n${lastExec.cmd}\n\`\`\`\n退出码: ${lastExec.exitCode}\n输出:\n\`\`\`\n${lastExec.output.slice(-4000)}\n\`\`\`\n请基于以上结果继续分析下一步。`,
+                )
+              }}
+            >
+              <Sparkles className="w-3 h-3 mr-1" />
+              {t('将输出发回 AI 继续分析', 'Continue analysis with output')}
+            </Button>
+          </Card>
+        )}
+      </div>
+      <form
+        className="p-3.5 border-t border-[var(--border)] flex gap-2 shrink-0 bg-[var(--bg-elevated)]"
+        onSubmit={(e) => {
+          e.preventDefault()
+          sendAI()
+        }}
+      >
+        <Input
+          className="flex-1 h-9 text-[13px]"
+          placeholder={t('输入问题或诊断指令...', 'Ask a question or diagnostic command...')}
+          value={aiInput}
+          onChange={(e) => setAiInput(e.target.value)}
+        />
+        {aiStreaming ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="danger"
+            isIconOnly
+            className="h-9 w-9"
+            onPress={stopAI}
+            aria-label={t('停止生成', 'Stop Generating')}
+          >
+            <Square className="w-3.5 h-3.5" />
+          </Button>
+        ) : (
+          <Button type="submit" size="sm" variant="primary" isIconOnly className="h-9 w-9" aria-label={t('发送', 'Send')}>
+            <Send className="w-3.5 h-3.5" />
+          </Button>
+        )}
+      </form>
+
+      {!isMobile && !maximized && (
+        <>
+          <div onMouseDown={startResize('w')} className="absolute left-0 top-12 bottom-3 w-1.5 cursor-ew-resize" />
+          <div onMouseDown={startResize('e')} className="absolute right-0 top-12 bottom-3 w-1.5 cursor-ew-resize" />
+          <div onMouseDown={startResize('s')} className="absolute bottom-0 left-3 right-3 h-1.5 cursor-ns-resize" />
+          <div onMouseDown={startResize('sw')} className="absolute bottom-0 left-0 w-3.5 h-3.5 cursor-nesw-resize" />
+          <div onMouseDown={startResize('se')} className="absolute bottom-0 right-0 w-3.5 h-3.5 cursor-nwse-resize" />
+        </>
+      )}
+    </section>
+  )
+
+  return (
+    <>
+      {isMobile ? (
+        <div
+          className="fixed inset-0 z-40 bg-black/45 p-2 flex flex-col"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose()
           }}
         >
-          <Input
-            className="flex-1 h-8 text-[12px]"
-            placeholder={t('输入问题或诊断指令...', 'Ask a question or diagnostic command...')}
-            value={aiInput}
-            onChange={(e) => setAiInput(e.target.value)}
-          />
-          {aiStreaming ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="danger"
-              isIconOnly
-              onPress={stopAI}
-              aria-label={t('停止生成', 'Stop Generating')}
-            >
-              <Square className="w-3.5 h-3.5" />
-            </Button>
-          ) : (
-            <Button type="submit" size="sm" variant="primary" isIconOnly>
-              <Send className="w-3.5 h-3.5" />
-            </Button>
-          )}
-        </form>
-      </aside>
+          {windowCard}
+        </div>
+      ) : (
+        windowCard
+      )}
 
       {pendingCmd && (
         <Modal title={t('确认执行 AI 建议命令', 'Confirm AI Command Execution')} onClose={() => setPendingCmd(null)} widthClass="max-w-lg">
@@ -493,6 +733,6 @@ export function AiDrawer({
           </div>
         </Modal>
       )}
-    </div>
+    </>
   )
 }

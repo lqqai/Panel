@@ -87,3 +87,16 @@ func TestMapOSVSeverity(t *testing.T) {
 		t.Fatalf("expected UNKNOWN, got %s", got)
 	}
 }
+
+func TestFilterPatchableFindings(t *testing.T) {
+	in := []Finding{
+		{ID: "CVE-1", Package: "curl", Upgradable: false, FixedVersion: ""},
+		{ID: "CVE-2", Package: "openssl", Upgradable: true, FixedVersion: ""},
+		{ID: "CVE-3", Package: "zlib", Upgradable: false, FixedVersion: "1.3.1"},
+		{ID: "CVE-4", Package: "bash", Upgradable: false, FixedVersion: "   "},
+	}
+	got := FilterPatchableFindings(in)
+	if len(got) != 2 || got[0].ID != "CVE-2" || got[1].ID != "CVE-3" {
+		t.Fatalf("unexpected filtered findings: %+v", got)
+	}
+}

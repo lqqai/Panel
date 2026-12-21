@@ -491,6 +491,17 @@ func severityRank(sev string) int {
 	}
 }
 
+// FilterPatchableFindings drops CVE advisories that have neither an available upgrade nor a known fixed version.
+func FilterPatchableFindings(list []Finding) []Finding {
+	out := make([]Finding, 0, len(list))
+	for _, f := range list {
+		if f.Upgradable || strings.TrimSpace(f.FixedVersion) != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 func sortFindings(list []Finding) {
 	sort.SliceStable(list, func(i, j int) bool {
 		if list[i].Upgradable != list[j].Upgradable {
@@ -666,6 +677,8 @@ func (s *Service) ScanNow() (ScanReport, error) {
 	s.enrichOSVFindings(rep.PanelFindings, osEco)
 	s.enrichOSVFindings(rep.OSFindings, osEco)
 	s.enrichAptCandidates(rep.OSFindings)
+	rep.PanelFindings = FilterPatchableFindings(rep.PanelFindings)
+	rep.OSFindings = FilterPatchableFindings(rep.OSFindings)
 	sortFindings(rep.PanelFindings)
 	sortFindings(rep.OSFindings)
 	rep.SecurityUpdates, rep.UpgradableTotal = s.ListSecurityUpdates()
@@ -710,6 +723,8 @@ func (s *Service) Latest() ScanReport {
 		_ = json.Unmarshal([]byte(oJSON), &rep.OSFindings)
 	}
 	s.enrichAptCandidates(rep.OSFindings)
+	rep.PanelFindings = FilterPatchableFindings(rep.PanelFindings)
+	rep.OSFindings = FilterPatchableFindings(rep.OSFindings)
 	sortFindings(rep.PanelFindings)
 	sortFindings(rep.OSFindings)
 	rep.SecurityUpdates, rep.UpgradableTotal = s.ListSecurityUpdates()

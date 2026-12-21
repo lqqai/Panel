@@ -469,6 +469,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("DELETE /api/v1/snippets/{id}", s.handleDeleteSnippet)
 
 	reg("GET /api/v1/audits", s.handleListAudits)
+	reg("DELETE /api/v1/audits", s.handleClearAudits)
 	reg("GET /api/v1/settings", s.handleGetSettings)
 	reg("PUT /api/v1/settings", s.handlePutSettings)
 	reg("PUT /api/v1/settings/password", s.handleChangePassword)

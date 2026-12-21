@@ -434,6 +434,18 @@ func (s *Server) handleListAudits(w http.ResponseWriter, r *http.Request) {
 	}, "ok")
 }
 
+func (s *Server) handleClearAudits(w http.ResponseWriter, r *http.Request) {
+	if !auth.RequireConfirm(w, r) {
+		return
+	}
+	deleted, err := s.st.ClearAudits(r.URL.Query().Get("category"))
+	if err != nil {
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]any{"deleted": deleted}, "ok")
+}
+
 func clampAuditPageSize(n int) int {
 	if n <= 0 {
 		return 50

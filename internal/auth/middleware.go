@@ -435,7 +435,7 @@ func (a *Service) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 
 		next(rw, r.WithContext(ctx))
 
-		if isMutating {
+		if isMutating && !(r.Method == http.MethodDelete && r.URL.Path == "/api/v1/audits" && rw.status < 400) {
 			nodeID := r.Header.Get("X-Node-ID")
 			if nodeID == "" {
 				nodeID = "local"

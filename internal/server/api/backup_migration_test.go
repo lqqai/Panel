@@ -198,4 +198,31 @@ func TestPhase2And3HardeningRegressions(t *testing.T) {
 	if items, total, qerr := st.QueryAudits(store.AuditFilter{Category: "operation", Page: 1, PageSize: 20}); qerr != nil || total < 2 || len(items) < 2 {
 		t.Fatalf("QueryAudits(operation): total=%d len=%d err=%v", total, len(items), qerr)
 	}
+
+	// 12. DELETE /api/v1/audits requires X-Confirm-Action and clears logs cleanly (leaving 0 rows on full clear)
+	if rr := doReq(http.MethodDelete, "/api/v1/audits", nil, false); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 clearing audits without confirm header, got %d", rr.Code)
+	}
+	clearReq := httptest.NewRequest(http.MethodDelete, "/api/v1/audits?category=operation", nil)
+	clearReq.AddCookie(adminCookie)
+	clearReq.Header.Set("X-Confirm-Action", "true")
+	clearRR := httptest.NewRecorder()
+	h.ServeHTTP(clearRR, clearReq)
+	if clearRR.Code != http.StatusOK {
+		t.Fatalf("clear operation audits failed: %d %s", clearRR.Code, clearRR.Body.String())
+	}
+	if _, total, _ := st.QueryAudits(store.AuditFilter{Category: "operation", Page: 1, PageSize: 20}); total != 0 {
+		t.Fatalf("expected 0 operation audits after clear, got %d", total)
+	}
+	allReq := httptest.NewRequest(http.MethodDelete, "/api/v1/audits", nil)
+	allReq.AddCookie(adminCookie)
+	allReq.Header.Set("X-Confirm-Action", "true")
+	allRR := httptest.NewRecorder()
+	h.ServeHTTP(allRR, allReq)
+	if allRR.Code != http.StatusOK {
+		t.Fatalf("clear all audits failed: %d %s", allRR.Code, allRR.Body.String())
+	}
+	if _, total, _ := st.QueryAudits(store.AuditFilter{Category: "all", Page: 1, PageSize: 20}); total != 0 {
+		t.Fatalf("expected 0 audits remaining after full clear, got %d", total)
+	}
 }

@@ -234,10 +234,12 @@ export function AuditsView({
     try {
       const rep = await api<ScanReport>('/api/v1/security/cve/scan', { method: 'POST' })
       setReport(rep)
+      const pCount = (rep.panel_findings || []).filter((f) => f.upgradable || (f.fixed_version || '').trim()).length
+      const oCount = (rep.os_findings || []).filter((f) => f.upgradable || (f.fixed_version || '').trim()).length
       toast(
         t('CVE 扫描完成: 面板 {p} 项, 系统 {o} 项', 'CVE scan complete: Panel {p}, OS {o}', {
-          p: rep.panel_findings?.length || 0,
-          o: rep.os_findings?.length || 0,
+          p: pCount,
+          o: oCount,
         }),
       )
     } catch (e) {
@@ -247,8 +249,11 @@ export function AuditsView({
     }
   }
 
+  const hasPatch = (f: { upgradable?: boolean; fixed_version?: string }) => Boolean(f.upgradable || (f.fixed_version || '').trim())
   const secUpdates = report?.security_updates || []
-  const allFindings = [...(report?.panel_findings || []), ...(report?.os_findings || [])]
+  const patchedPanelFindings = (report?.panel_findings || []).filter(hasPatch)
+  const patchedOSFindings = (report?.os_findings || []).filter(hasPatch)
+  const allFindings = [...patchedPanelFindings, ...patchedOSFindings]
   const actionableFindings = allFindings.filter((f) => f.upgradable || f.severity !== 'UNIMPORTANT')
   const upgradableFindings = allFindings.filter((f) => f.scope === 'os' && f.upgradable)
   const upgradableOSPkgs = Array.from(new Set(upgradableFindings.map((f) => f.package).filter(Boolean))).sort()
@@ -402,6 +407,32 @@ export function AuditsView({
                 { value: 'security', label: t('安全事件', 'Security Events') },
               ]}
             />
+            {!isViewer && auditTotal > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  const isAll = category === 'all'
+                  confirm({
+                    title: t('清空操作审计日志', 'Clear Audit Logs'),
+                    message: isAll
+                      ? t('确认清空全部 {n} 条审计日志？此操作不可恢复。', 'Clear all {n} audit log entries? This cannot be undone.', { n: auditTotal })
+                      : t('确认清空当前类别（{cat}）下全部 {n} 条审计日志？此操作不可恢复。', 'Clear all {n} audit logs in category "{cat}"? This cannot be undone.', { cat: category, n: auditTotal }),
+                    danger: true,
+                    confirmText: t('确认清空', 'Clear'),
+                    onConfirm: async () => {
+                      const q = isAll ? '' : `?category=${encodeURIComponent(category)}`
+                      await api(`/api/v1/audits${q}`, { method: 'DELETE', nodeId: 'local', confirm: true })
+                      toast(t('已清空审计日志', 'Audit logs cleared'))
+                      setAuditPage(1)
+                      load(1, auditPageSize, category, auditQuery)
+                    },
+                  })
+                }}
+              >
+                {t('清空日志', 'Clear Logs')}
+              </Button>
+            )}
           </div>
         )}
       </PageToolbar>
@@ -415,7 +446,7 @@ export function AuditsView({
               <div className="mono text-[11px] text-[var(--text-subtle)] mt-1">
                 {t('已审计 Go 依赖模块: {m} · 风险: {f}', 'Audited Go modules: {m} · Findings: {f}', {
                   m: report?.panel_modules || 0,
-                  f: report?.panel_findings?.length || 0,
+                  f: patchedPanelFindings.length,
                 })}
               </div>
             </Card>
@@ -426,7 +457,7 @@ export function AuditsView({
               </div>
               <div className="mono text-[11px] text-[var(--text-subtle)] mt-1">
                 {t('系统 CVE: {c} · 可更新安全包: {s}', 'OS CVEs: {c} · Security updates: {s}', {
-                  c: report?.os_findings?.length || 0,
+                  c: patchedOSFindings.length,
                   s: secUpdates.length,
                 })}
               </div>
@@ -501,8 +532,8 @@ export function AuditsView({
                             <div className="flex flex-col items-center gap-2.5">
                               <span>
                                 {t(
-                                  '当前筛选下无条目（共有 {n} 条 unimportant / 暂无补丁记录）',
-                                  'No items in this view ({n} unimportant / no-patch entries hidden)',
+                                  '当前筛选下无条目（共有 {n} 条低优先级 / 已修复记录）',
+                                  'No items in this view ({n} low-priority / resolved entries hidden)',
                                   { n: allFindings.length },
                                 )}
                               </span>
@@ -511,7 +542,7 @@ export function AuditsView({
                               </Button>
                             </div>
                           ) : report?.scanned_at ? (
-                            t('未检出已知 CVE 漏洞 ✓', 'No known CVEs detected ✓')
+                            t('未检出有可用补丁的 CVE 漏洞 ✓', 'No patchable CVEs detected ✓')
                           ) : (
                             t('点击右上角「立即全面扫描 CVE」开始实时排查', 'Click "Scan CVEs Now" to start scanning')
                           )}

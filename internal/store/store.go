@@ -388,6 +388,27 @@ type AuditItem struct {
 }
 
 // QueryAudits returns paginated audit log entries and total match count.
+func (s *Store) ClearAudits(category string) (int64, error) {
+	cat := strings.ToLower(strings.TrimSpace(category))
+	var (
+		res interface{ RowsAffected() (int64, error) }
+		err error
+	)
+	switch {
+	case cat == "" || cat == "all":
+		res, err = s.DB.Exec(`DELETE FROM audit_logs`)
+	case cat == "operation" || cat == "ops":
+		res, err = s.DB.Exec(`DELETE FROM audit_logs WHERE category IN ('operation', 'ops')`)
+	default:
+		res, err = s.DB.Exec(`DELETE FROM audit_logs WHERE category = ?`, cat)
+	}
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
 func (s *Store) QueryAudits(f AuditFilter) ([]AuditItem, int, error) {
 	if f.Page < 1 {
 		f.Page = 1

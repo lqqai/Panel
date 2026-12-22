@@ -1,24 +1,51 @@
 import { Button, Card, Chip } from '@heroui/react'
 import {
   AlertTriangle,
+  Archive,
   ArrowRight,
   Box,
   CheckCircle2,
-  Database,
+  ExternalLink,
   Globe,
-  HardDrive,
+  Link2,
+  Lock,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Wrench,
+  Unlock,
 } from 'lucide-react'
 import { fmtBytes } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { navigateTo } from '../../lib/nav'
+import {
+  buildAppAccessURL,
+  extractProxyPortLabel,
+  guessAppSlug,
+  parsePrimaryHostPort,
+} from '../../lib/simpleHelpers'
+import { AppIcon } from '../containers/AppIcon'
 import { NavKey } from '../Shell'
-import { HeroProgress } from '../UiPrimitives'
+
+export interface SimpleSiteItem {
+  id: string
+  name: string
+  domains: string[]
+  site_type: string
+  proxy_target?: string
+  https_enabled: boolean
+  enabled: boolean
+}
+
+export interface SimpleContainerItem {
+  id: string
+  name: string
+  image: string
+  state: string
+  status: string
+  ports: string
+}
 
 export function SimpleDashboard({
-  hostname,
   uptimeText,
   cpuPct,
   memPct,
@@ -27,13 +54,15 @@ export function SimpleDashboard({
   diskPct,
   diskUsed,
   diskTotal,
+  publicIP,
+  sites,
+  containers,
   summary,
   isViewer,
   onNavigate,
   onAskAI,
   onSwitchGeek,
 }: {
-  hostname: string
   uptimeText: string
   cpuPct: number
   memPct: number
@@ -42,6 +71,9 @@ export function SimpleDashboard({
   diskPct: number
   diskUsed: number
   diskTotal: number
+  publicIP: string
+  sites: SimpleSiteItem[]
+  containers: SimpleContainerItem[]
   summary: {
     containersRunning: number
     containersTotal: number
@@ -64,257 +96,330 @@ export function SimpleDashboard({
   const memWarn = memPct >= 88
   const anyWarn = diskWarn || cpuWarn || memWarn
 
-  const headline = diskWarn
-    ? t('硬盘空间快满了，建议及时清理', 'Disk space is running low')
+  const statusLabel = diskWarn
+    ? t('硬盘快满了', 'Disk low')
     : cpuWarn
-      ? t('当前访问或计算较繁忙', 'Server CPU is currently busy')
+      ? t('CPU 较忙', 'Busy')
       : memWarn
-        ? t('内存使用偏紧，建议检查运行中的应用', 'Memory usage is high')
-        : t('服务器运行非常稳定', 'Server is running smoothly')
+        ? t('内存偏紧', 'Memory tight')
+        : t('运行很稳', 'Healthy')
 
-  const cpuFeel =
-    cpuPct < 50 ? t('很轻松', 'Relaxed') : cpuPct < 80 ? t('正常使用', 'Normal') : t('较繁忙', 'Busy')
-  const memFeel =
-    memPct < 70
-      ? t('充裕 (剩余 {v})', 'Plenty ({v} free)', { v: fmtBytes(memFree) })
-      : memPct < 88
-        ? t('正常 (剩余 {v})', 'Normal ({v} free)', { v: fmtBytes(memFree) })
-        : t('偏紧 (剩余 {v})', 'Tight ({v} free)', { v: fmtBytes(memFree) })
-  const diskFeel =
-    diskPct < 75
-      ? t('充足 (剩余 {v})', 'Plenty ({v} free)', { v: fmtBytes(diskFree) })
-      : diskPct < 90
-        ? t('注意清理 (剩余 {v})', 'Getting full ({v} free)', { v: fmtBytes(diskFree) })
-        : t('空间告急 (剩余 {v})', 'Critical ({v} free)', { v: fmtBytes(diskFree) })
+  const cpuFeel = cpuPct < 50 ? t('轻松', 'Easy') : cpuPct < 80 ? t('正常', 'OK') : t('偏忙', 'High')
+  const runningApps = containers.filter((c) => c.state === 'running')
+  const sitesMissingHTTPS = sites.filter((s) => s.enabled && !s.https_enabled).length
 
-  const checklist = [
-    {
-      done: summary.sites > 0,
-      title: t('创建网站并开启 HTTPS 锁图标', 'Create website & enable HTTPS'),
-      desc:
-        summary.sites > 0
-          ? t('已创建 {n} 个网站，可在网站列表确认是否都已绑定 SSL 证书', '{n} site(s) created — verify SSL certificates are active', { n: summary.sites })
-          : t('绑定域名后一键申请免费 HTTPS 证书，访问更安全', 'Bind your domain and issue a free SSL certificate in one click'),
-      cta: t('去管理网站', 'Go to Websites'),
+  const attentions: { label: string; cta: string; onClick: () => void }[] = []
+  if (sitesMissingHTTPS > 0) {
+    attentions.push({
+      label: t('{n} 个网站还没开启 HTTPS 安全锁', '{n} site(s) missing HTTPS', { n: sitesMissingHTTPS }),
+      cta: t('去开启', 'Enable'),
       onClick: () => onNavigate('websites'),
-    },
-    {
-      done: summary.fwOn,
-      title: t('开启防火墙保护（放行 80/443 后）', 'Enable firewall protection'),
-      desc: summary.fwOn
-        ? t('主机防火墙已开启，拦截未授权端口访问', 'Host firewall is enabled and protecting unused ports')
-        : t('尚未开启主机防火墙，建站后建议放行 80/443/22 再启用', 'Firewall is off — allow 80/443/22 before turning it on'),
-      cta: t('去设置防火墙', 'Firewall Settings'),
+    })
+  }
+  if (!summary.fwOn) {
+    attentions.push({
+      label: t('主机防火墙尚未开启', 'Firewall is not enabled yet'),
+      cta: t('去设置', 'Configure'),
       onClick: () => navigateTo('network', 'firewall'),
-    },
-    {
-      done: summary.crons > 0,
-      title: t('设置定期备份，防止误删数据', 'Schedule backups to stay safe'),
-      desc:
-        summary.crons > 0
-          ? t('已有 {n} 条自动任务在保护你的数据', '{n} scheduled task(s) configured', { n: summary.crons })
-          : t('还没配置定时备份，建议每周自动备份网站与数据库', 'No scheduled backup yet — recommended for websites and databases'),
-      cta: t('去配置备份', 'Go to Backups'),
+    })
+  }
+  if (summary.crons === 0) {
+    attentions.push({
+      label: t('还没有设置定期备份', 'No scheduled backup configured'),
+      cta: t('去备份', 'Backup'),
       onClick: () => onNavigate('backups'),
-    },
-    {
-      done: false,
-      title: t('修改强密码 & 开启二次验证 (2FA)', 'Strong password & 2FA'),
-      desc: t('防止面板被暴力破解，强烈建议绑定手机验证器', 'Protect your panel login with TOTP two-factor authentication'),
-      cta: t('安全设置', 'Security Settings'),
-      onClick: () => navigateTo('settings', 'mfa'),
-    },
-  ]
+    })
+  }
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-0.5">
-      {/* Health Hero Card */}
-      <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
-                anyWarn
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-              }`}
+    <div className="flex-1 min-h-0 overflow-y-auto space-y-5 pr-0.5 pb-4">
+      {/* Compact Airy Status Pulse Bar */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
+          <span className={`inline-flex items-center gap-1.5 font-semibold ${anyWarn ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {anyWarn ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+            {statusLabel}
+          </span>
+          <span className="text-[var(--border-strong)]">|</span>
+          <Chip size="sm" variant="soft" className="text-[12px]">
+            CPU {cpuFeel} ({cpuPct.toFixed(0)}%)
+          </Chip>
+          <Chip size="sm" variant="soft" className="text-[12px]">
+            {t('内存剩 {v}', 'RAM free {v}', { v: fmtBytes(memFree) })}
+          </Chip>
+          <Chip size="sm" variant="soft" className="text-[12px]">
+            {t('硬盘剩 {v}', 'Disk free {v}', { v: fmtBytes(diskFree) })}
+          </Chip>
+          {uptimeText && (
+            <span className="text-[12px] text-[var(--text-subtle)] hidden lg:inline">
+              {t('已稳定运行 {t}', 'Up {t}', { t: uptimeText })}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {!isViewer && onAskAI && (
+            <Button
+              size="sm"
+              variant="primary"
+              onPress={() =>
+                onAskAI(t('请用通俗易懂的语言帮我体检一下当前服务器状态（CPU、内存、磁盘、运行中的应用和网站），告诉我有没有需要处理的问题。', 'Check this server health in plain language and tell me if anything needs attention.'))
+              }
             >
-              {anyWarn ? <AlertTriangle className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5" />}
-            </div>
-            <div>
-              <div className="text-[18px] sm:text-[20px] font-semibold leading-snug">{headline}</div>
-              <div className="text-[13px] text-[var(--text-muted)] mt-0.5 flex flex-wrap items-center gap-2">
-                <span>{hostname || t('当前服务器', 'Current Server')}</span>
-                {uptimeText && (
-                  <Chip size="sm" variant="soft" className="text-[11px]">
-                    {t('已连续运行 {t}', 'Uptime {t}', { t: uptimeText })}
-                  </Chip>
-                )}
-              </div>
-            </div>
-          </div>
+              <Sparkles className="w-3.5 h-3.5 mr-1" />
+              {t('AI 体检', 'AI Check')}
+            </Button>
+          )}
           <Button size="sm" variant="outline" onPress={onSwitchGeek}>
-            {t('切换到极客监控 →', 'Switch to Geek Mode →')}
+            {t('极客视图 →', 'Geek View →')}
           </Button>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-          <div className="panel-surface rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-[13px]">
-              <span className="font-medium">{t('处理器 (CPU)', 'CPU')}</span>
-              <span className="text-[var(--text-muted)]">{cpuFeel}</span>
-            </div>
-            <HeroProgress value={cpuPct} ariaLabel="CPU Health" />
-          </div>
-
-          <div className="panel-surface rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-[13px]">
-              <span className="font-medium">{t('运行内存', 'Memory')}</span>
-              <span className="text-[var(--text-muted)]">{memFeel}</span>
-            </div>
-            <HeroProgress value={memPct} ariaLabel="Memory Health" />
-          </div>
-
-          <div className="panel-surface rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-[13px] gap-2">
-              <span className="font-medium inline-flex items-center gap-1.5">
-                <HardDrive className="w-3.5 h-3.5" />
-                {t('硬盘空间', 'Storage')}
-              </span>
-              <span className="text-[var(--text-muted)] truncate">{diskFeel}</span>
-            </div>
-            <HeroProgress value={diskPct} ariaLabel="Disk Health" />
-          </div>
-        </div>
-      </Card>
-
-      {/* 4 Big Result-Oriented Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <Card
-          onClick={() => onNavigate('websites')}
-          className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-4 sm:p-5 cursor-pointer transition-colors shadow-xs space-y-2.5"
-        >
-          <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center">
-              <Globe className="w-5 h-5" />
-            </div>
-            <ArrowRight className="w-4 h-4 text-[var(--text-subtle)]" />
-          </div>
-          <div>
-            <div className="text-[15px] font-semibold">{t('建网站 / 绑域名', 'Websites & Domains')}</div>
-            <div className="text-[12.5px] text-[var(--text-muted)] mt-1">
-              {summary.sites > 0
-                ? t('已托管 {n} 个网站，支持一键 HTTPS', '{n} site(s) hosted with one-click HTTPS', { n: summary.sites })
-                : t('反向代理、静态站与免费 SSL 证书', 'Reverse proxy, static sites & free SSL')}
-            </div>
-          </div>
-        </Card>
-
-        <Card
-          onClick={() => navigateTo('containers', 'apps')}
-          className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-4 sm:p-5 cursor-pointer transition-colors shadow-xs space-y-2.5"
-        >
-          <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center">
-              <Box className="w-5 h-5" />
-            </div>
-            <ArrowRight className="w-4 h-4 text-[var(--text-subtle)]" />
-          </div>
-          <div>
-            <div className="text-[15px] font-semibold">{t('装常用应用', 'App Store & Docker')}</div>
-            <div className="text-[12.5px] text-[var(--text-muted)] mt-1">
-              {summary.containersTotal > 0
-                ? t('{r} / {t} 个应用运行中', '{r} / {t} apps running', { r: summary.containersRunning, t: summary.containersTotal })
-                : t('WordPress / Halo / AList 等一键安装', 'One-click WordPress, Halo, AList & more')}
-            </div>
-          </div>
-        </Card>
-
-        <Card
-          onClick={() => onNavigate('databases')}
-          className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-4 sm:p-5 cursor-pointer transition-colors shadow-xs space-y-2.5"
-        >
-          <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center">
-              <Database className="w-5 h-5" />
-            </div>
-            <ArrowRight className="w-4 h-4 text-[var(--text-subtle)]" />
-          </div>
-          <div>
-            <div className="text-[15px] font-semibold">{t('管数据库', 'Databases')}</div>
-            <div className="text-[12.5px] text-[var(--text-muted)] mt-1">
-              {t('MySQL / PostgreSQL / Redis 一键创建管理', 'Create & manage MySQL, PG & Redis easily')}
-            </div>
-          </div>
-        </Card>
-
-        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2.5">
-          <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center">
-              <Wrench className="w-5 h-5" />
-            </div>
-            {!isViewer && onAskAI && (
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={() =>
-                  onAskAI(t('帮我用通俗易懂的话全面体检一下当前服务器状态，告诉我有没有需要处理的问题。', 'Check this server health in plain language and tell me if anything needs attention.'))
-                }
-              >
-                <Sparkles className="w-3.5 h-3.5 mr-1" />
-                {t('AI 体检', 'AI Check')}
-              </Button>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('tools')}
-            className="text-left cursor-pointer group"
-          >
-            <div className="text-[15px] font-semibold group-hover:underline">{t('常用工具', 'Tools & Helpers')}</div>
-            <div className="text-[12.5px] text-[var(--text-muted)] mt-1">
-              {t('测速、穿透与一键常用软件安装', 'Speedtest, tunnels & handy installers')}
-            </div>
-          </button>
-        </Card>
       </div>
 
-      {/* Beginner Launch Checklist */}
-      <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[14px] font-semibold">
-            <ShieldCheck className="w-4 h-4" />
-            <span>{t('建站上线必查清单', 'Launch Checklist')}</span>
+      {/* Scenario Launcher: What do you want to do? */}
+      <section className="space-y-2.5">
+        <div className="text-[14px] font-semibold px-0.5">{t('你想做什么？', 'What would you like to do?')}</div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <Card
+            onClick={() => navigateTo('websites', 'sites', { openSiteWizard: true })}
+            className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-5 cursor-pointer transition-all shadow-xs space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <div className="w-10 h-10 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center">
+                <Globe className="w-5 h-5" />
+              </div>
+              <ArrowRight className="w-4 h-4 text-[var(--text-subtle)]" />
+            </div>
+            <div className="text-[16px] font-semibold">{t('上线一个网站', 'Launch a Website')}</div>
+            <div className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+              {t('绑域名、连应用或传网页，3 步完成并开启 HTTPS', 'Bind a domain, connect an app, or upload static files in 3 steps')}
+            </div>
+          </Card>
+
+          <Card
+            onClick={() => navigateTo('containers', 'apps')}
+            className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-5 cursor-pointer transition-all shadow-xs space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <div className="w-10 h-10 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center">
+                <Box className="w-5 h-5" />
+              </div>
+              <ArrowRight className="w-4 h-4 text-[var(--text-subtle)]" />
+            </div>
+            <div className="text-[16px] font-semibold">{t('安装常用软件', 'Install Apps')}</div>
+            <div className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+              {t('WordPress 博客、AList 网盘、密码库、Emby 一键装好', 'One-click WordPress, AList, Vaultwarden, Emby & more')}
+            </div>
+          </Card>
+
+          <Card
+            onClick={() => onNavigate('backups')}
+            className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-5 cursor-pointer transition-all shadow-xs space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <div className="w-10 h-10 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center">
+                <Archive className="w-5 h-5" />
+              </div>
+              <ArrowRight className="w-4 h-4 text-[var(--text-subtle)]" />
+            </div>
+            <div className="text-[16px] font-semibold">{t('备份防丢数据', 'Protect Your Data')}</div>
+            <div className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+              {t('给网站、数据库和面板配置留一份随时可恢复的快照', 'Save snapshots of sites, databases & panel configs')}
+            </div>
+          </Card>
+        </div>
+      </section>
+
+      {/* Unified Service Launchpad Grid */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <div className="text-[14px] font-semibold">
+            {t('正在运行的服务桌面', 'Running Services')}
+            <span className="ml-2 text-[12px] font-normal text-[var(--text-subtle)]">
+              {sites.length + runningApps.length}
+            </span>
           </div>
-          <span className="text-[12px] text-[var(--text-subtle)]">
-            {t('完成以下事项，网站更稳更安全', 'A few quick checks for a safe site')}
-          </span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onPress={() => onNavigate('websites')}>
+              {t('管理网站', 'Websites')}
+            </Button>
+            <Button size="sm" variant="outline" onPress={() => navigateTo('containers', 'containers')}>
+              {t('管理应用', 'Apps')}
+            </Button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {checklist.map((item, idx) => (
-            <div
-              key={idx}
-              className="panel-surface rounded-xl p-3 flex items-center justify-between gap-3 border border-[var(--border)]"
-            >
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-2 text-[13.5px] font-medium">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      item.done ? 'bg-emerald-500' : 'bg-amber-500/80'
-                    }`}
-                  />
-                  <span className="truncate">{item.title}</span>
-                </div>
-                <div className="text-[12px] text-[var(--text-muted)] pl-4">{item.desc}</div>
-              </div>
-              <Button size="sm" variant="outline" className="shrink-0" onPress={item.onClick}>
-                {item.cta}
-              </Button>
+        {sites.length === 0 && runningApps.length === 0 ? (
+          <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
+            <div className="text-center space-y-1">
+              <div className="text-[15px] font-semibold">{t('你的服务器桌面还是空的', 'Your server desktop is empty')}</div>
+              <div className="text-[13px] text-[var(--text-muted)]">{t('挑一个热门项目开始你的第一站吧：', 'Pick a popular starter to launch right away:')}</div>
             </div>
-          ))}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                { slug: 'wordpress', name: 'WordPress 博客', desc: t('经典建站首选', 'Classic CMS'), action: () => navigateTo('containers', 'apps') },
+                { slug: 'halo', name: 'Halo 博客', desc: t('高颜值中文博客', 'Modern blog'), action: () => navigateTo('containers', 'apps') },
+                { slug: 'alist', name: 'AList 网盘', desc: t('挂载多云盘', 'Cloud drive hub'), action: () => navigateTo('containers', 'apps') },
+                { slug: 'nginx', name: t('静态主页', 'Static Site'), desc: t('上传 HTML 秒上线', 'Upload HTML site'), action: () => navigateTo('websites', 'sites', { openSiteWizard: true }) },
+              ].map((pick) => (
+                <button
+                  key={pick.slug}
+                  type="button"
+                  onClick={pick.action}
+                  className="panel-surface rounded-xl p-3 border border-[var(--border)] hover:border-[var(--border-strong)] flex items-center gap-3 text-left cursor-pointer transition-colors"
+                >
+                  <AppIcon slug={pick.slug} name={pick.name} size="md" />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold truncate">{pick.name}</div>
+                    <div className="text-[11.5px] text-[var(--text-muted)] truncate">{pick.desc}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {sites.map((s) => {
+              const primaryDomain = s.domains?.[0] || s.name
+              const url = s.domains?.[0] ? `${s.https_enabled ? 'https' : 'http'}://${s.domains[0]}` : null
+              return (
+                <Card
+                  key={`site-${s.id}`}
+                  className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-4 space-y-3 shadow-xs transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center shrink-0">
+                        <Globe className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-semibold truncate">{primaryDomain}</div>
+                        <div className="text-[12px] text-[var(--text-muted)] flex items-center gap-1.5 mt-0.5">
+                          <span className={`w-1.5 h-1.5 rounded-full ${s.enabled ? 'bg-emerald-500' : 'bg-[var(--text-subtle)]'}`} />
+                          <span>
+                            {s.site_type === 'static'
+                              ? t('静态网站', 'Static site')
+                              : t('应用反代 {p}', 'App {p}', { p: extractProxyPortLabel(s.proxy_target || '') })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    {s.https_enabled ? (
+                      <Chip size="sm" variant="soft" color="success" className="shrink-0">
+                        <Lock className="w-3 h-3 mr-0.5" />
+                        HTTPS
+                      </Chip>
+                    ) : (
+                      <Chip size="sm" variant="soft" color="warning" className="shrink-0">
+                        <Unlock className="w-3 h-3 mr-0.5" />
+                        HTTP
+                      </Chip>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    {url ? (
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[12.5px] font-medium hover:underline"
+                      >
+                        {t('打开网站', 'Open Site')}
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <span className="text-[12px] text-[var(--text-subtle)]">-</span>
+                    )}
+                    <Button size="sm" variant="outline" onPress={() => onNavigate('websites')}>
+                      {t('管理', 'Manage')}
+                    </Button>
+                  </div>
+                </Card>
+              )
+            })}
+
+            {runningApps.map((c) => {
+              const hostPort = parsePrimaryHostPort(c.ports || '')
+              const accessURL = buildAppAccessURL(publicIP, hostPort)
+              return (
+                <Card
+                  key={`app-${c.id}`}
+                  className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-4 space-y-3 shadow-xs transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <AppIcon slug={guessAppSlug(c.name, c.image)} name={c.name} size="md" />
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-semibold truncate">{c.name}</div>
+                        <div className="text-[12px] text-[var(--text-muted)] flex items-center gap-1.5 mt-0.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          <span>{hostPort ? t('运行中 · 端口 {p}', 'Running · :{p}', { p: hostPort }) : t('运行中', 'Running')}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    {accessURL ? (
+                      <a
+                        href={accessURL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[12.5px] font-medium hover:underline"
+                      >
+                        {t('打开 :{p}', 'Open :{p}', { p: hostPort || '' })}
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <span className="text-[12px] text-[var(--text-subtle)]">{t('后台服务', 'Background')}</span>
+                    )}
+                    {hostPort && !isViewer ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onPress={() => navigateTo('websites', 'sites', { openSiteWizard: { name: c.name, port: hostPort } })}
+                      >
+                        <Link2 className="w-3 h-3 mr-1" />
+                        {t('绑域名', 'Bind Domain')}
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="outline" onPress={() => navigateTo('containers', 'containers')}>
+                        {t('管理', 'Manage')}
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Bottom Slim Attention Bar */}
+      {attentions.length === 0 ? (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 flex items-center gap-2 text-[12.5px] text-emerald-700 dark:text-emerald-300">
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          <span>{t('安全与备份状态良好，暂时没有需要处理的事项。', 'Everything looks secure and backed up.')}</span>
         </div>
-      </Card>
+      ) : (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
+          <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-amber-700 dark:text-amber-300">
+            <ShieldAlert className="w-4 h-4" />
+            <span>{t('建议顺手处理 ({n})', 'Recommended ({n})', { n: attentions.length })}</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {attentions.map((a, i) => (
+              <div
+                key={i}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border)] text-[12.5px]"
+              >
+                <span>{a.label}</span>
+                <Button size="sm" variant="outline" onPress={a.onClick}>
+                  {a.cta}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -23,7 +23,9 @@ import {
 import { api, copyText, fmtBps, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
+import { useUiMode } from '../lib/uiMode'
 import { useHashTab } from '../lib/nav'
+import { SimpleToolsBox } from '../components/tools/SimpleToolsBox'
 import { TunnelConfigModal, TunnelUninstallModal } from '../components/tools/TunnelConfigModal'
 import { ensureClientConfigPassword } from '../components/tools/tunnelHelpers'
 import { NodeQualityModal, NQRunSummary } from '../components/NodeQualityModal'
@@ -79,6 +81,7 @@ function VertexIcon() {
 
 export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
   const isViewer = role === 'viewer'
+  const { isSimple, setMode } = useUiMode()
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
 
@@ -1489,6 +1492,29 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
             )}
           </ViewportCard>
         </>
+      ) : isSimple ? (
+        <SimpleToolsBox
+          isViewer={isViewer}
+          installedTunnels={new Set(tunnels.filter((x) => x.installed).map((x) => x.id))}
+          onOpenNodeQuality={() => {
+            setNqTab('new')
+            setNqOpen(true)
+          }}
+          onOpenNetDiag={() => setNetDiagOpen(true)}
+          onOpenTunnel={(id) => {
+            const tn = tunnels.find((x) => x.id === id)
+            if (!tn) {
+              toast(t('正在加载工具列表，请稍候', 'Loading tools list...'))
+              return
+            }
+            setTunnelModal(tn)
+            setTunCfg(!tn.installed ? ensureClientConfigPassword(tn.id, tn.config_text || '') : (tn.config_text || ''))
+            setTunExtraArgs(tn.extra_args || '')
+          }}
+          onOpenEmbyPack={() => setActivePack('emby-pack')}
+          onOpenPtPack={() => setActivePack('pt-pack')}
+          onSwitchGeek={() => setMode('geek')}
+        />
       ) : (
         <>
           <PageToolbar>

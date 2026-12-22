@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { api, downloadURL, fmtBytes, fmtTime, getActiveNodeId, wsURL } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { useUiMode } from '../lib/uiMode'
 import {
   ConfirmDialog,
   HeroCheckbox,
@@ -217,7 +218,8 @@ export function FilesView({
   skin: 'white' | 'black'
 }) {
   const { t } = useI18n()
-  const [dualPane, setDualPane] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true))
+  const { isSimple } = useUiMode()
+  const [dualPane, setDualPane] = useState(() => (typeof window !== 'undefined' ? !isSimple && window.innerWidth >= 1024 : true))
   const [activePane, setActivePane] = useState<'left' | 'right'>('left')
   const [showHidden, setShowHidden] = useState(true)
   const [nodes, setNodes] = useState<NodeSummary[]>([
@@ -970,17 +972,24 @@ export function FilesView({
             ]}
           />
           <span className="hidden sm:block w-px h-5 bg-[var(--border)] mx-0.5" />
-          {['/', '/root', '/opt/panel', '/var/log'].map((bm) => (
+          {(isSimple
+            ? [
+                { path: '/var/www', label: t('网站目录', 'Websites') },
+                { path: '/opt/panel/data', label: t('应用数据', 'App Data') },
+                { path: '/', label: t('根目录 /', 'Root /') },
+              ]
+            : ['/', '/root', '/opt/panel', '/var/log'].map((p) => ({ path: p, label: p }))
+          ).map((bm) => (
             <button
-              key={bm}
+              key={bm.path}
               className="cursor-pointer"
               onClick={() => {
                 setTrashMode(false)
-                loadPane(activePane, bm)
+                loadPane(activePane, bm.path)
               }}
             >
               <Chip size="sm" variant="soft" className="mono hover:bg-[var(--surface-hover)]">
-                {bm}
+                {bm.label}
               </Chip>
             </button>
           ))}
@@ -993,9 +1002,11 @@ export function FilesView({
           <div className="h-7 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] flex items-center">
             <HeroCheckbox checked={showHidden} onChange={setShowHidden} label=".dotfiles" />
           </div>
-          <Button size="sm" variant="outline" onPress={() => setRemoteModal(true)}>
-            {t('远程拉取', 'Remote Fetch')}
-          </Button>
+          {!isSimple && (
+            <Button size="sm" variant="outline" onPress={() => setRemoteModal(true)}>
+              {t('远程拉取', 'Remote Fetch')}
+            </Button>
+          )}
           <Button
             size="sm"
             variant={trashMode ? 'primary' : 'outline'}
@@ -1006,9 +1017,11 @@ export function FilesView({
           >
             <Trash2 className="w-3 h-3" /> {t('回收站', 'Trash')}
           </Button>
-          <Button size="sm" variant={termOpen ? 'primary' : 'outline'} onPress={() => setTermOpen((v) => !v)}>
-            <TermIcon className="w-3 h-3" /> {t('内嵌终端', 'Terminal')}
-          </Button>
+          {!isSimple && (
+            <Button size="sm" variant={termOpen ? 'primary' : 'outline'} onPress={() => setTermOpen((v) => !v)}>
+              <TermIcon className="w-3 h-3" /> {t('内嵌终端', 'Terminal')}
+            </Button>
+          )}
         </div>
       </Card>
 

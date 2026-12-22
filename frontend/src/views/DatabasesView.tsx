@@ -3,7 +3,9 @@ import { Button, Chip, Input, Label, TextArea } from '@heroui/react'
 import { Database } from 'lucide-react'
 import { api, copyText, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { useUiMode } from '../lib/uiMode'
 import { navigateTo, useHashTab } from '../lib/nav'
+import { SimpleDatabasesHub } from '../components/databases/SimpleDatabasesHub'
 import {
   ConfirmDialog,
   EmptyBox,
@@ -29,6 +31,7 @@ import {
 
 export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
   const isViewer = role === 'viewer'
+  const { isSimple, setMode } = useUiMode()
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const cachedServers = getCached<DBServer[]>('/api/v1/databases/servers')
@@ -288,6 +291,25 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
 
   return (
     <PageShell>
+      {isSimple ? (
+        <SimpleDatabasesHub
+          servers={servers}
+          isViewer={isViewer}
+          onManageServer={(s) => {
+            setManageServer(s)
+            setTab(s.engine as typeof tab)
+          }}
+          onQuickInstall={(engine) => {
+            setTab(engine)
+            setExternalMode(false)
+            setDeployMode('container')
+            setBindAddr('127.0.0.1')
+            setInstallModal(true)
+          }}
+          onSwitchGeek={() => setMode('geek')}
+        />
+      ) : (
+        <>
       <PageToolbar>
         <HeroTabs
           value={tab}
@@ -659,6 +681,8 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
             </pre>
           </div>
         </Modal>
+      )}
+        </>
       )}
 
       {installModal && (

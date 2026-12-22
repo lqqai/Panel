@@ -57,10 +57,15 @@ export function useHashTab<T extends string>(defaultTab: T, validTabs: readonly 
   return [tab, setTab]
 }
 
+export interface SiteWizardPayload {
+  name?: string
+  port?: number
+}
+
 export function navigateTo(
   navKey: string,
   tab?: string,
-  extra?: { filesPath?: string; openDockerRegistries?: boolean },
+  extra?: { filesPath?: string; openDockerRegistries?: boolean; openSiteWizard?: boolean | SiteWizardPayload },
 ) {
   if (extra?.filesPath) {
     sessionStorage.setItem('panel:files-jump-path', extra.filesPath)
@@ -69,6 +74,13 @@ export function navigateTo(
     sessionStorage.setItem('panel:open-docker-registries', '1')
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('panel:open-docker-registries'))
+    }
+  }
+  if (extra?.openSiteWizard) {
+    const payload = typeof extra.openSiteWizard === 'object' ? extra.openSiteWizard : {}
+    sessionStorage.setItem('panel:open-site-wizard', JSON.stringify(payload))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('panel:open-site-wizard', { detail: payload }))
     }
   }
   const hash = tab ? `#/${navKey}?tab=${encodeURIComponent(tab)}` : `#/${navKey}`

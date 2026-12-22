@@ -5,6 +5,7 @@ import { api, copyText, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { navigateTo, useHashTab } from '../lib/nav'
 import { useUiMode } from '../lib/uiMode'
+import { SimpleWebsitesStudio } from '../components/websites/SimpleWebsitesStudio'
 import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import { EditableSiteOptions, SiteEditModal } from '../components/websites/SiteEditModal'
 import { SiteDdnsModal, SiteDdnsTab } from '../components/websites/SiteDdnsSection'
@@ -77,7 +78,7 @@ export function WebsitesView({
   onAskAI?: (prompt: string) => void
 }) {
   const isViewer = role === 'viewer'
-  const { isSimple } = useUiMode()
+  const { isSimple, setMode } = useUiMode()
   const activeNodes = getCached<{ id: string; public_ip?: string }[]>('/api/v1/nodes', 'local') || []
   const activeNodeIP = activeNodes.find((n) => n.id === (getActiveNodeId() || 'local'))?.public_ip || ''
   const [allowingWebPorts, setAllowingWebPorts] = useState(false)
@@ -377,6 +378,56 @@ export function WebsitesView({
 
   return (
     <PageShell>
+      {isSimple && tab !== 'certs' && tab !== 'logs' ? (
+        <SimpleWebsitesStudio
+          engineInstalled={engineInstalled}
+          sites={sites}
+          publicIP={activeNodeIP}
+          isViewer={isViewer}
+          installingEngine={installing}
+          onInstallEngine={async () => {
+            setInstalling(true)
+            try {
+              await api('/api/v1/websites/engine/install', {
+                method: 'POST',
+                body: JSON.stringify({ engine: 'openresty', version: installVer || '' }),
+              })
+              toast(t('已发起建站服务安装任务', 'Web engine install started'))
+            } catch {
+              setInstalling(false)
+            }
+          }}
+          onToggleSite={async (site, nextEnabled) => {
+            await api(`/api/v1/websites/${site.id}/toggle`, {
+              method: 'POST',
+              body: JSON.stringify({ enabled: nextEnabled }),
+            })
+            toast(nextEnabled ? t('站点已启用', 'Site enabled') : t('站点已停用', 'Site disabled'))
+            load()
+          }}
+          onOpenSSL={(site) => {
+            const full = sites.find((x) => x.id === site.id)
+            if (full) setSslSite(full)
+          }}
+          onOpenLogs={(site) => {
+            setLogSiteId(site.id)
+            setTab('logs')
+          }}
+          onOpenEdit={(site) => {
+            const full = sites.find((x) => x.id === site.id)
+            if (full) setEditSite(full)
+          }}
+          onDeleteSite={(site) => {
+            const full = sites.find((x) => x.id === site.id)
+            if (full) setDelSite(full)
+          }}
+          onOpenCerts={() => setTab('certs')}
+          onReload={() => void load()}
+          onSwitchGeek={() => setMode('geek')}
+          toast={toast}
+        />
+      ) : (
+        <>
       <PageToolbar>
         <HeroTabs
           value={tab}
@@ -1072,6 +1123,9 @@ export function WebsitesView({
           </ViewportCard>
         </div>
       ))}
+
+        </>
+      )}
 
       {siteModal && (
         <Modal title={t('新建站点（自动补全 Nginx 子配置）', 'Add Site (Auto Nginx Sub-Config)')} onClose={() => setSiteModal(false)} widthClass="max-w-2xl">

@@ -11,6 +11,7 @@ import { useHashTab } from '../lib/nav'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
 import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
 import { DockerComposeTab } from '../components/containers/DockerComposeTab'
+import { SimpleAppsCenter } from '../components/containers/SimpleAppsCenter'
 import {
   DEFAULT_CONTAINER_COMPOSE_YAML,
   composeYAMLToSpec,
@@ -69,7 +70,7 @@ export function ContainersView({
   onAskAI?: (prompt: string) => void
 }) {
   const isViewer = role === 'viewer'
-  const { isSimple } = useUiMode()
+  const { isSimple, setMode } = useUiMode()
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   type ContainersResp = { installed: boolean; items: ContainerItem[] }
@@ -708,6 +709,104 @@ export function ContainersView({
 
   return (
     <PageShell>
+      {isSimple && (tab === 'containers' || tab === 'apps') && (
+        <PageToolbar>
+          <HeroTabs
+            value={tab}
+            onChange={(k) => setTab(k as typeof tab)}
+            items={[
+              { key: 'containers', label: t('我的应用 ({n})', 'My Apps ({n})', { n: containers.length }) },
+              { key: 'apps', label: t('应用商店', 'App Store') },
+            ]}
+          />
+          <Button size="sm" variant="outline" onPress={() => setMode('geek')}>
+            {t('极客视图', 'Geek View')}
+          </Button>
+        </PageToolbar>
+      )}
+      {isSimple && tab === 'containers' && installed && (
+        <SimpleAppsCenter
+          containers={containers}
+          updateMap={updateMap}
+          publicIP={
+            (getCached<{ id: string; public_ip?: string }[]>('/api/v1/nodes', 'local') || []).find(
+              (n) => n.id === (localStorage.getItem('panel-active-node') || 'local'),
+            )?.public_ip || ''
+          }
+          isViewer={isViewer}
+          checkingUpdates={checkingUpdates}
+          upgradingId={upgradingId}
+          onCheckUpdates={async () => {
+            setCheckingUpdates(true)
+            try {
+              const res = await api<{ items?: ContainerUpdateItem[] }>('/api/v1/docker/containers/check-updates', {
+                method: 'POST',
+              })
+              const mp: Record<string, ContainerUpdateItem> = {}
+              let avail = 0
+              for (const it of res?.items || []) {
+                mp[it.container_id] = it
+                if (it.update_available) avail++
+              }
+              setUpdateMap(mp)
+              toast(
+                avail > 0
+                  ? t('发现 {n} 个应用有新版', '{n} app update(s) available', { n: avail })
+                  : t('全部应用已是最新', 'All apps are up to date'),
+              )
+            } finally {
+              setCheckingUpdates(false)
+            }
+          }}
+          onOpenStore={() => setTab('apps')}
+          onUpgrade={(c) => {
+            confirm({
+              title: t('更新应用', 'Update App'),
+              message: t('将拉取新版镜像并重启 {name}，数据不会丢失。', 'Pull latest image and recreate {name} (data preserved).', { name: c.name }),
+              confirmText: t('确认更新', 'Update'),
+              onConfirm: async () => {
+                setUpgradingId(c.id)
+                try {
+                  await api(`/api/v1/docker/containers/${encodeURIComponent(c.id)}/upgrade`, { method: 'POST', confirm: true })
+                  toast(t('{name} 已更新', '{name} upgraded', { name: c.name }))
+                  load()
+                  scheduleBurstRefresh()
+                } finally {
+                  setUpgradingId('')
+                }
+              },
+            })
+          }}
+          onStart={async (c) => {
+            await api(`/api/v1/docker/containers/${c.id}/start`, { method: 'POST' })
+            toast(t('已启动 {name}', 'Started {name}', { name: c.name }))
+            load()
+            scheduleBurstRefresh()
+          }}
+          onStop={async (c) => {
+            await api(`/api/v1/docker/containers/${c.id}/stop`, { method: 'POST' })
+            toast(t('已停止 {name}', 'Stopped {name}', { name: c.name }))
+            load()
+            scheduleBurstRefresh()
+          }}
+          onRestart={async (c) => {
+            await api(`/api/v1/docker/containers/${c.id}/restart`, { method: 'POST' })
+            toast(t('已重启 {name}', 'Restarted {name}', { name: c.name }))
+            load()
+            scheduleBurstRefresh()
+          }}
+          onLogs={(c) => openLogs(c)}
+          onDelete={(c) => setDelTarget(c)}
+          onSwitchGeek={() => setMode('geek')}
+        />
+      )}
+      {isSimple && tab === 'apps' && (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <AppStore toast={toast} isViewer={isViewer} />
+        </div>
+      )}
+      {(!isSimple || (tab !== 'containers' && tab !== 'apps') || !installed) && (
+        <>
       <PageToolbar>
         <HeroTabs
           value={tab}
@@ -1123,6 +1222,9 @@ export function ContainersView({
           toast={toast}
           confirm={confirm}
         />
+      )}
+
+        </>
       )}
 
       {/* Structured Create / Edit / Clone Container Modal */}

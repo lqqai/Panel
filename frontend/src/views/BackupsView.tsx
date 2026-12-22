@@ -3,7 +3,9 @@ import { Button, Input, Label, TextArea } from '@heroui/react'
 import { Archive } from 'lucide-react'
 import { api, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { useUiMode } from '../lib/uiMode'
 import { useHashTab } from '../lib/nav'
+import { SimpleBackupsHub } from '../components/backups/SimpleBackupsHub'
 import {
   ConfirmDialog,
   HeroCheckbox,
@@ -48,6 +50,7 @@ interface SnapshotRec {
 
 export function BackupsView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
   const { t } = useI18n()
+  const { isSimple, setMode } = useUiMode()
   const { confirm, confirmDialog } = useConfirmDialog()
   const isViewer = role === 'viewer'
   const [tab, setTab] = useHashTab<'backups' | 'storages' | 'snapshots' | 'migration'>('backups', [
@@ -135,6 +138,25 @@ export function BackupsView({ toast, role = 'admin' }: { toast: (m: string, err?
 
   return (
     <PageShell>
+      {isSimple ? (
+        <SimpleBackupsHub
+          backups={backups}
+          isViewer={isViewer}
+          onQuickBackup={(cat) => {
+            setBakCat(cat)
+            setCreateModal(true)
+          }}
+          onDownload={(b) => {
+            window.open(`/api/v1/backups/${encodeURIComponent(b.id)}/download`, '_blank', 'noopener,noreferrer')
+          }}
+          onRestore={(b) => {
+            const full = backups.find((x) => x.id === b.id)
+            if (full) setRestoreTarget(full)
+          }}
+          onSwitchGeek={() => setMode('geek')}
+        />
+      ) : (
+        <>
       <PageToolbar>
         <HeroTabs
           value={tab}
@@ -486,6 +508,8 @@ export function BackupsView({ toast, role = 'admin' }: { toast: (m: string, err?
             </div>
           </div>
         </ViewportCard>
+      )}
+        </>
       )}
 
       {createModal && (

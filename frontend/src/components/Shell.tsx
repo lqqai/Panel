@@ -578,7 +578,7 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.2'
+  const verText = sysVer?.version || 'v1.0.3'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
 
   return (
@@ -763,7 +763,7 @@ export function Shell({
                     {!isGroupClosed && (
                       <button
                         onClick={() => onSelectNav(item.key)}
-                        title={t(item.label, item.labelEn)}
+                        title={isSimple && item.key === 'containers' ? t('应用', 'Apps') : t(item.label, item.labelEn)}
                         className={`w-full flex items-center gap-3 px-3 ${isSimple ? 'py-2.5' : 'py-2'} rounded-xl text-[14px] leading-5 font-medium transition-all cursor-pointer ${
                           active
                             ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
@@ -771,7 +771,11 @@ export function Shell({
                         }`}
                       >
                         <Icon className="w-[18px] h-[18px] shrink-0" />
-                        {!collapsed && <span className="truncate">{t(item.label, item.labelEn)}</span>}
+                        {!collapsed && (
+                          <span className="truncate">
+                            {isSimple && item.key === 'containers' ? t('应用', 'Apps') : t(item.label, item.labelEn)}
+                          </span>
+                        )}
                       </button>
                     )}
                   </React.Fragment>
@@ -982,7 +986,9 @@ export function Shell({
                         }`}
                       >
                         <Icon className="w-[18px] h-[18px] shrink-0" />
-                        <span className="truncate">{t(item.label, item.labelEn)}</span>
+                        <span className="truncate">
+                          {isSimple && item.key === 'containers' ? t('应用', 'Apps') : t(item.label, item.labelEn)}
+                        </span>
                       </button>
                     </React.Fragment>
                   )

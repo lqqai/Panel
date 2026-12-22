@@ -7,7 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { usePerm } from '../lib/perm'
 import { useUiMode } from '../lib/uiMode'
 import { navigateTo } from '../lib/nav'
-import { SimpleDashboard } from '../components/dashboard/SimpleDashboard'
+import { SimpleContainerItem, SimpleDashboard, SimpleSiteItem } from '../components/dashboard/SimpleDashboard'
 import { HeroProgress, HeroTabs, PageShell, StatusDot, ViewportCard } from '../components/UiPrimitives'
 import { NavKey } from '../components/Shell'
 
@@ -157,6 +157,8 @@ export function DashboardView({
   const [range, setRange] = useState<'live' | '1h' | '6h' | '24h' | '7d'>('live')
   const [series, setSeries] = useState<Sample[]>(() => cachedOv?.series || [])
   const [summary, setSummary] = useState({ containersRunning: 0, containersTotal: 0, sites: 0, forwards: 0, fwOn: false, crons: 0 })
+  const [simpleSites, setSimpleSites] = useState<SimpleSiteItem[]>([])
+  const [simpleContainers, setSimpleContainers] = useState<SimpleContainerItem[]>([])
   const [trafficSum, setTrafficSum] = useState<{
     counted_bytes: number
     limit_bytes: number
@@ -178,11 +180,11 @@ export function DashboardView({
       }
       Promise.allSettled([
         can('containers', 'read')
-          ? api<{ items?: { state: string }[] }>('/api/v1/docker/containers', { silentError: true })
-          : Promise.resolve({ items: [] }),
+          ? api<{ items?: SimpleContainerItem[] }>('/api/v1/docker/containers', { silentError: true })
+          : Promise.resolve({ items: [] as SimpleContainerItem[] }),
         can('websites', 'read')
-          ? api<{ items?: unknown[] }>('/api/v1/websites', { silentError: true })
-          : Promise.resolve({ items: [] }),
+          ? api<{ items?: SimpleSiteItem[] }>('/api/v1/websites', { silentError: true })
+          : Promise.resolve({ items: [] as SimpleSiteItem[] }),
         can('network', 'read')
           ? api<unknown[]>('/api/v1/forwards', { silentError: true })
           : Promise.resolve([]),
@@ -197,10 +199,13 @@ export function DashboardView({
           : Promise.resolve(null),
       ]).then(([dc, ws, fw, fwall, cr, tr]) => {
         const cItems = dc.status === 'fulfilled' && Array.isArray(dc.value.items) ? dc.value.items : []
+        const sItems = ws.status === 'fulfilled' && Array.isArray(ws.value.items) ? ws.value.items : []
+        setSimpleContainers(cItems)
+        setSimpleSites(sItems)
         setSummary({
           containersRunning: cItems.filter((c) => c.state === 'running').length,
           containersTotal: cItems.length,
-          sites: ws.status === 'fulfilled' && Array.isArray(ws.value.items) ? ws.value.items.length : 0,
+          sites: sItems.length,
           forwards: fw.status === 'fulfilled' && Array.isArray(fw.value) ? fw.value.length : 0,
           fwOn: fwall.status === 'fulfilled' ? !!fwall.value.enabled : false,
           crons: cr.status === 'fulfilled' && Array.isArray(cr.value) ? cr.value.length : 0,
@@ -264,10 +269,11 @@ export function DashboardView({
   const latest = ov?.latest
 
   if (isSimple) {
+    const nodesCached = getCached<{ id: string; public_ip?: string }[]>('/api/v1/nodes', 'local') || []
+    const pubIP = nodesCached.find((n) => n.id === (activeNodeId || 'local'))?.public_ip || ''
     return (
       <PageShell className="overflow-y-auto">
         <SimpleDashboard
-          hostname={ov?.hostname || ''}
           uptimeText={ov?.uptime_text || ''}
           cpuPct={latest?.cpu_pct ?? 0}
           memPct={latest?.mem_pct ?? 0}
@@ -276,6 +282,9 @@ export function DashboardView({
           diskPct={ov?.disk_pct ?? 0}
           diskUsed={ov?.disk_used ?? 0}
           diskTotal={ov?.disk_total ?? 0}
+          publicIP={pubIP}
+          sites={simpleSites}
+          containers={simpleContainers}
           summary={summary}
           isViewer={isViewer}
           onNavigate={onNavigate}

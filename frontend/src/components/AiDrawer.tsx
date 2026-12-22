@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { api, copyText, getActiveNodeId, streamAIChat } from '../lib/api'
+import { api, copyText, getActiveNodeId, getCached, streamAIChat } from '../lib/api'
 import { CLOUDFLARE_FREE_MODELS, isCloudflareAIBaseURL } from '../lib/aiPresets'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
@@ -232,8 +232,15 @@ export function AiDrawer({
   const [autoReadOnly, setAutoReadOnly] = useState<boolean>(() => loadAutoReadOnly())
   const [autoRunning, setAutoRunning] = useState<{ cmd: string; nodeId: string; step: number } | null>(null)
   const [pendingApproval, setPendingApproval] = useState<{ cmd: string; nodeId: string; risk: RiskResp } | null>(null)
-  const [providers, setProviders] = useState<AiProviderOpt[]>([])
-  const [providerId, setProviderId] = useState('')
+  const cachedInitialProviders = (getCached<AiProviderOpt[]>('/api/v1/ai/providers', 'local') || []).filter(
+    (p) => p.enabled,
+  )
+  const [providers, setProviders] = useState<AiProviderOpt[]>(cachedInitialProviders)
+  const [providersLoaded, setProvidersLoaded] = useState<boolean>(cachedInitialProviders.length > 0)
+  const [providerId, setProviderId] = useState(() => {
+    const def = cachedInitialProviders.find((p) => p.is_default) || cachedInitialProviders[0]
+    return def?.id || ''
+  })
   const [modelOverride, setModelOverride] = useState('')
   const [showScrollDown, setShowScrollDown] = useState(false)
 
@@ -364,6 +371,9 @@ export function AiDrawer({
           })
         })
         .catch(() => {})
+        .finally(() => {
+          setProvidersLoaded(true)
+        })
     }
     refreshProviders(false)
     const onProvidersUpdated = () => refreshProviders(true)
@@ -784,7 +794,7 @@ export function AiDrawer({
                 '开启后，AI 给出的纯只读诊断命令会自动执行并回传分析（最多 5 步）；修改或高危命令仍需你批准。',
                 'Auto-run read-only diagnostic commands and feed output back to AI (up to 5 steps). Modifying/dangerous commands still require approval.',
               )}
-              className={`h-7 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+              className={`${isMobile ? 'h-9 px-2' : 'h-7 px-2'} rounded-lg border text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                 autoReadOnly
                   ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                   : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
@@ -801,7 +811,7 @@ export function AiDrawer({
               ariaLabel={t('切换模型', 'Switch Model')}
               value={activeModelValue}
               onChange={setModelOverride}
-              className="w-32 sm:w-44"
+              className="w-28 sm:w-44"
               options={[
                 ...CLOUDFLARE_FREE_MODELS.map((m) => ({ value: m.id, label: m.label })),
                 ...(activeProvider?.model && !CLOUDFLARE_FREE_MODELS.some((m) => m.id === activeProvider.model)
@@ -819,7 +829,7 @@ export function AiDrawer({
                 setModelOverride('')
               }}
               options={providers.map((p) => ({ value: p.id, label: p.model || p.name }))}
-              className="w-32 sm:w-44"
+              className="w-28 sm:w-44"
             />
           ) : null}
 
@@ -839,7 +849,7 @@ export function AiDrawer({
             size="sm"
             variant="outline"
             isIconOnly
-            className="h-7 w-7 min-w-7"
+            className={isMobile ? 'h-10 w-10 min-w-10 rounded-xl' : 'h-7 w-7 min-w-7'}
             onPress={onClose}
             aria-label={t('关闭 AI 窗口', 'Close AI window')}
           >
@@ -940,7 +950,7 @@ export function AiDrawer({
                   },
                 )}
               </div>
-              {providers.length === 0 && !isViewer && (
+              {providersLoaded && providers.length === 0 && !isViewer && (
                 <Button
                   size="sm"
                   variant="primary"

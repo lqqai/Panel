@@ -76,7 +76,6 @@ function drawDualLineChart(
   ctx.clearRect(0, 0, w, h)
 
   const fg = skin === 'black' ? '#e4e4e7' : '#0b0b0c'
-  const fgSoft = skin === 'black' ? 'rgba(228,228,231,0.14)' : 'rgba(11,11,12,0.10)'
   const fgSecondary = skin === 'black' ? '#71717a' : '#8b93a2'
   const muted = skin === 'black' ? '#71717a' : '#7e828c'
   const grid = skin === 'black' ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'
@@ -149,19 +148,6 @@ function drawDualLineChart(
   ctx.setLineDash([4, 3])
   traceSmooth(coordsB)
   ctx.stroke()
-  ctx.restore()
-
-  // Primary area subtle top-to-bottom gradient fill
-  ctx.save()
-  const grad = ctx.createLinearGradient(0, padT, 0, padT + ph)
-  grad.addColorStop(0, fgSoft)
-  grad.addColorStop(1, 'rgba(0,0,0,0)')
-  traceSmooth(coordsA)
-  ctx.lineTo(coordsA[coordsA.length - 1].x, padT + ph)
-  ctx.lineTo(coordsA[0].x, padT + ph)
-  ctx.closePath()
-  ctx.fillStyle = grad
-  ctx.fill()
   ctx.restore()
 
   // Primary smooth curve

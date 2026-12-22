@@ -110,7 +110,7 @@ export function AuthGate({
   }
 
   return (
-    <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] bg-dot-grid text-[var(--text)] p-4">
+    <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] text-[var(--text)] p-4">
       <Card className="w-full max-w-[420px] bg-[var(--bg-elevated)] border border-[var(--border-strong)] rounded-3xl p-7 sm:p-8 shadow-2xl gap-6">
         <Card.Header className="flex flex-row items-center justify-between gap-2 border-b border-[var(--border)] pb-4 px-0 pt-0">
           <div className="flex items-center gap-3 min-w-0">

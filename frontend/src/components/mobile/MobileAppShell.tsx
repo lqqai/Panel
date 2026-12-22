@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Button, Chip, Spinner } from '@heroui/react'
 import {
   Activity,
@@ -90,11 +90,38 @@ export function MobileAppShell({
     if (activeNav === 'dashboard') return 'overview'
     return 'more'
   })
+  const subPageNavRef = useRef<NavKey | null>(null)
+
+  useEffect(() => {
+    if (subPageNavRef.current === activeNav) {
+      subPageNavRef.current = null
+      setInSubPage(true)
+      return
+    }
+    subPageNavRef.current = null
+    if (activeNav === 'dashboard') {
+      setMobileTab('overview')
+      setInSubPage(false)
+    } else if (activeNav === 'containers') {
+      setMobileTab('apps')
+      setInSubPage(false)
+    } else if (activeNav === 'websites') {
+      setMobileTab('websites')
+      setInSubPage(false)
+    } else if (activeNav === 'monitors' || activeNav === 'nodes' || activeNav === 'ssh') {
+      setMobileTab('ops')
+      setInSubPage(false)
+    } else {
+      setMobileTab('more')
+      setInSubPage(true)
+    }
+  }, [activeNav])
 
   const activeNodeObj = nodes.find((n) => n.id === currentNode) || nodes[0]
   const offlineCount = nodes.filter((n) => !n.is_local && n.status !== 'online').length
 
   const switchTab = (next: MobileTab) => {
+    subPageNavRef.current = null
     setInSubPage(false)
     setMobileTab(next)
     if (next === 'overview') onSelectNav('dashboard')
@@ -104,8 +131,9 @@ export function MobileAppShell({
   }
 
   const openSubPage = (nav: NavKey) => {
-    onSelectNav(nav)
+    subPageNavRef.current = nav
     setInSubPage(true)
+    onSelectNav(nav)
   }
 
   const tabItems: { key: MobileTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -118,8 +146,8 @@ export function MobileAppShell({
 
   return (
     <div className="h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
-      {/* iOS Frosted Navigation Bar */}
-      <header className="shrink-0 pt-safe bg-[var(--bg-elevated)]/92 backdrop-blur-xl border-b border-[var(--border)]">
+      {/* iOS Top Navigation Bar */}
+      <header className="relative z-30 shrink-0 pt-safe bg-[var(--bg-elevated)] border-b border-[var(--border)]">
         <div className="h-14 px-3.5 flex items-center justify-between gap-2">
           {inSubPage ? (
             <button
@@ -299,8 +327,8 @@ export function MobileAppShell({
         )}
       </main>
 
-      {/* Native iOS Frosted Glass 5-Tab Bar */}
-      <nav className="shrink-0 bg-[var(--bg-elevated)]/94 backdrop-blur-xl border-t border-[var(--border)] grid grid-cols-5 pt-1.5 pb-safe">
+      {/* Native iOS 5-Tab Bar */}
+      <nav className="relative z-30 shrink-0 bg-[var(--bg-elevated)] border-t border-[var(--border)] grid grid-cols-5 pt-1.5 pb-safe">
         {tabItems.map((it) => {
           const Icon = it.icon
           const active = !inSubPage ? mobileTab === it.key : it.key === 'more'

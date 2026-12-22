@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Chip } from '@heroui/react'
-import { BellOff, Check, Sparkles } from 'lucide-react'
+import { BellOff, Check, RotateCw, Sparkles } from 'lucide-react'
 import { api, fmtTime } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { CountryFlag } from '../CountryFlag'
@@ -47,6 +47,12 @@ export function MobileOpsScreen({
   const [events, setEvents] = useState<AlertEventLite[]>([])
   const [monitors, setMonitors] = useState<MonitorLite[]>([])
   const [muting, setMuting] = useState(false)
+  const [termStatus, setTermStatus] = useState<'connecting' | 'open' | 'closed'>('connecting')
+  const [termTick, setTermTick] = useState(0)
+
+  useEffect(() => {
+    setTermStatus('connecting')
+  }, [currentNode, termTick])
 
   useEffect(() => {
     if (subTab !== 'alerts') return
@@ -62,6 +68,7 @@ export function MobileOpsScreen({
     <div className="flex flex-col h-full min-h-0 gap-3.5 pb-2">
       <div className="shrink-0">
         <HeroTabs
+          fullWidth
           value={subTab}
           onChange={(k) => setSubTab(k as 'nodes' | 'alerts' | 'ssh')}
           items={[
@@ -212,8 +219,44 @@ export function MobileOpsScreen({
       )}
 
       {subTab === 'ssh' && !isViewer && (
-        <div className="flex-1 min-h-[360px] rounded-2xl overflow-hidden border border-[var(--border)] bg-[#141416]">
-          <XTermPanel wsPath="/ws/v1/ssh/terminal" skin={skin} />
+        <div className="flex-1 min-h-0 flex flex-col rounded-2xl overflow-hidden border border-[var(--border)] bg-[#141416]">
+          <div className="shrink-0 h-9 px-3 bg-[#18181b] border-b border-white/10 flex items-center justify-between gap-2 text-[11.5px] text-[#e4e4e7]">
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  termStatus === 'open'
+                    ? 'bg-emerald-500'
+                    : termStatus === 'connecting'
+                      ? 'bg-amber-500'
+                      : 'bg-red-500'
+                }`}
+              />
+              <span className="truncate font-mono">
+                {termStatus === 'open'
+                  ? t('已连接', 'Connected')
+                  : termStatus === 'connecting'
+                    ? t('连接中...', 'Connecting...')
+                    : t('已断开', 'Disconnected')}
+                {' · '}
+                {nodes.find((n) => n.id === currentNode)?.name || currentNode}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setTermTick((v) => v + 1)}
+              className="shrink-0 h-6 px-2 rounded-md bg-white/10 hover:bg-white/15 active:bg-white/20 text-[#e4e4e7] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCw className="w-3 h-3" />
+              {t('重连', 'Reconnect')}
+            </button>
+          </div>
+          <XTermPanel
+            wsPath="/ws/v1/ssh/terminal"
+            skin={skin}
+            reconnectKey={`${currentNode}-${termTick}`}
+            onStatusChange={setTermStatus}
+            className="flex-1 min-h-0"
+          />
         </div>
       )}
     </div>

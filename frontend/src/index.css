@@ -111,15 +111,6 @@ body,
 }
 
 @layer components {
-.bg-dot-grid {
-  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-html.dark .bg-dot-grid {
-  background-image: radial-gradient(rgba(226, 230, 238, 0.08) 1px, transparent 1px);
-}
-
 .panel-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -288,10 +279,6 @@ html.dark .panel-card {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-}
-
-.pb-safe {
-  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
 }
 
 .panel-tab {
@@ -486,58 +473,13 @@ html[data-skin="black"] .code-tok-kw { color: #c4b5fd; }
 }
 
 html.dark .app-icon-box,
-html[data-skin="black"] /* de-ai-ui: uniform crisp icon stroke & tabular numeric alignment */
-svg.lucide {
-  stroke-width: 1.65;
-}
-
-.mono,
-.tabular-nums {
-  font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: "tnum" 1, "lnum" 1;
-}
-
-.panel-table td,
-.panel-table th {
-  font-variant-numeric: tabular-nums;
-}
-
-.code-editor-shell {
-  background: var(--field-background);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.code-editor-shell:focus-within {
-  border-color: var(--border-strong);
-}
-
-.code-editor-gutter {
-  background: var(--surface-2);
-  color: var(--text-subtle);
-  border-right: 1px solid var(--border);
-  font-variant-numeric: tabular-nums;
-  user-select: none;
-}
-
-.code-tok-comment { color: #71717a; font-style: italic; }
-.code-tok-key { color: #0f766e; font-weight: 500; }
-.code-tok-str { color: #b45309; }
-.code-tok-num { color: #1d4ed8; }
-.code-tok-kw { color: #7c3aed; font-weight: 500; }
-html.dark .code-tok-comment,
-html[data-skin="black"] .code-tok-comment { color: #71717a; }
-html.dark .code-tok-key,
-html[data-skin="black"] .code-tok-key { color: #5eead4; }
-html.dark .code-tok-str,
-html[data-skin="black"] .code-tok-str { color: #fcd34d; }
-html.dark .code-tok-num,
-html[data-skin="black"] .code-tok-num { color: #93c5fd; }
-html.dark .code-tok-kw,
-html[data-skin="black"] .code-tok-kw { color: #c4b5fd; }
-
-.app-icon-box {
+html[data-skin="black"] .app-icon-box {
   background: #edf1f7;
   border-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-slot="scroll-shadow"],
+.scroll-shadow--fade {
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
 }

@@ -347,6 +347,7 @@ export function Shell({
       if (e.key === 'Escape') {
         setCmdOpen(false)
         setAccountOpen(false)
+        setNodeMenuOpen(false)
       }
     }
     const onPointerDown = (e: MouseEvent) => {
@@ -735,8 +736,8 @@ export function Shell({
 
   return (
     <div className="h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
-      {/* HeroUI Frosted Top Bar */}
-      <header className="h-14 shrink-0 border-b border-[var(--border)] px-3 sm:px-5 flex items-center justify-between gap-2 bg-[var(--bg-elevated)]/90 backdrop-blur-md">
+      {/* Top Bar */}
+      <header className="relative z-30 h-14 shrink-0 border-b border-[var(--border)] px-3 sm:px-5 flex items-center justify-between gap-2 bg-[var(--bg-elevated)]">
         <div className="flex items-center gap-2.5 min-w-0">
           <Button
             size="sm"
@@ -774,6 +775,8 @@ export function Shell({
             <button
               type="button"
               onClick={() => setNodeMenuOpen((v) => !v)}
+              aria-expanded={nodeMenuOpen}
+              aria-haspopup="menu"
               aria-label={t('切换管理节点', 'Switch target node')}
               className="h-8 px-2.5 rounded-xl border border-[var(--border)] bg-[var(--field-background)] hover:bg-[var(--surface-hover)] flex items-center gap-2 text-[12px] cursor-pointer transition-colors max-w-[260px]"
             >
@@ -788,7 +791,7 @@ export function Shell({
               <ChevronsUpDown className="w-3.5 h-3.5 text-[var(--text-subtle)] shrink-0" />
             </button>
             {nodeMenuOpen && (
-              <div className="absolute right-0 top-10 z-50 w-80 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl p-1.5 space-y-1 max-h-96 overflow-y-auto">
+              <div className="absolute right-0 top-full mt-1.5 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl p-1.5 space-y-1 max-h-96 overflow-y-auto">
                 {nodes.map((n) => {
                   const online = n.is_local || n.status === 'online'
                   const selected = n.id === currentNode
@@ -810,11 +813,18 @@ export function Shell({
                           {n.country_code && <CountryFlag code={n.country_code} />}
                           <span className="font-semibold truncate">{n.name}</span>
                         </div>
-                        {typeof n.days_to_expire === 'number' && n.days_to_expire <= 7 && (
-                          <Chip size="sm" variant="soft" color={n.days_to_expire < 0 ? 'danger' : 'warning'} className="text-[10px] h-4 px-1">
-                            {n.days_to_expire < 0 ? t('已过期', 'Exp') : `${n.days_to_expire}d`}
-                          </Chip>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {n.public_ip && (
+                            <span className="mono text-[10.5px] text-[var(--text-subtle)] truncate max-w-[110px]">
+                              {n.public_ip}
+                            </span>
+                          )}
+                          {typeof n.days_to_expire === 'number' && n.days_to_expire <= 7 && (
+                            <Chip size="sm" variant="soft" color={n.days_to_expire < 0 ? 'danger' : 'warning'} className="text-[10px] h-4 px-1">
+                              {n.days_to_expire < 0 ? t('已过期', 'Exp') : `${n.days_to_expire}d`}
+                            </Chip>
+                          )}
+                        </div>
                       </div>
                       <div className="mt-1 flex items-center justify-between text-[11px] mono text-[var(--text-subtle)]">
                         <span>{online ? `CPU ${(n.cpu_pct ?? 0).toFixed(0)}% · RAM ${(n.mem_pct ?? 0).toFixed(0)}%` : t('离线', 'offline')}</span>
@@ -900,7 +910,7 @@ export function Shell({
           </Button>
 
           <HeroTabs
-            className="hidden sm:block shrink-0"
+            className="hidden sm:inline-flex shrink-0"
             value={uiMode}
             onChange={(k) => setUiMode(k as 'simple' | 'geek')}
             items={[
@@ -1013,7 +1023,7 @@ export function Shell({
                       <button
                         type="button"
                         onClick={() => toggleNavGroup(item.groupKey)}
-                        className={`w-full flex items-center justify-between px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-subtle)] hover:text-[var(--text)] cursor-pointer ${idx > 0 ? 'pt-3 pb-1' : 'pb-1'}`}
+                        className={`w-full flex items-center justify-between px-3 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-subtle)] hover:text-[var(--text)] cursor-pointer ${idx > 0 ? 'mt-1.5 pt-1.5 pb-0.5' : 'pb-0.5'}`}
                       >
                         <span>{t(gMeta.labelZh, gMeta.labelEn)}</span>
                         <span className="text-[10px]">{collapsedGroups[item.groupKey] ? '▸' : '▾'}</span>
@@ -1023,13 +1033,13 @@ export function Shell({
                       <button
                         onClick={() => onSelectNav(item.key)}
                         title={isSimple && item.key === 'containers' ? t('应用', 'Apps') : t(item.label, item.labelEn)}
-                        className={`w-full flex items-center gap-3 px-3 ${isSimple ? 'py-2.5' : 'py-2'} rounded-xl text-[14px] leading-5 font-medium transition-all cursor-pointer ${
+                        className={`w-full flex items-center gap-3 px-3 ${isSimple ? 'py-2.5 text-[14px]' : 'py-1.5 text-[13px]'} leading-5 rounded-xl font-medium transition-all cursor-pointer ${
                           active
                             ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
                             : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
                         }`}
                       >
-                        <Icon className="w-[18px] h-[18px] shrink-0" />
+                        <Icon className={`${isSimple ? 'w-[18px] h-[18px]' : 'w-4 h-4'} shrink-0`} />
                         {!collapsed && (
                           <span className="truncate">
                             {isSimple && item.key === 'containers' ? t('应用', 'Apps') : t(item.label, item.labelEn)}
@@ -1373,7 +1383,7 @@ export function Shell({
       </div>
 
       {/* Mobile Bottom Quick Navigation Bar */}
-      <nav className="md:hidden shrink-0 border-t border-[var(--border)] bg-[var(--bg-elevated)]/95 backdrop-blur-md grid grid-cols-5 px-1 pt-1.5 pb-safe">
+      <nav className="md:hidden shrink-0 border-t border-[var(--border)] bg-[var(--bg-elevated)] grid grid-cols-5 px-1 pt-1.5 pb-safe">
         {mobileBottomItems.map((item) => {
           const Icon = item.icon
           const active = activeNav === item.key

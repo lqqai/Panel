@@ -151,4 +151,13 @@ describe('AiDrawer component', () => {
     expect(rendered.container.textContent).toContain('负载很低，运行健康。')
     await rendered.unmount()
   })
+
+  it('does not flash Cloudflare AI setup CTA while providers are still loading', async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}))
+    const rendered = await renderWithI18n(
+      <AiDrawer open onClose={() => {}} navKey="dashboard" navLabel="首页" isViewer={false} />,
+    )
+    expect(rendered.container.textContent).not.toContain('前往配置 Cloudflare 免费 AI')
+    await rendered.unmount()
+  })
 })

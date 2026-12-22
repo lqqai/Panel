@@ -16,6 +16,7 @@ import {
 import { api, fmtBps, fmtBytes, getCached } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { buildAppAccessURL, guessAppSlug, parsePrimaryHostPort } from '../../lib/simpleHelpers'
+import { useVisibilityInterval } from '../../hooks/useVisibilityInterval'
 import { AppIcon } from '../containers/AppIcon'
 import { HeroProgress } from '../UiPrimitives'
 
@@ -125,7 +126,15 @@ export function MobileOverviewScreen({
       .catch(() => {})
   }, [activeNodeId])
 
+  useVisibilityInterval(() => {
+    const seq = seqRef.current
+    api<OverviewData>('/api/v1/metrics/overview', { nodeId: activeNodeId, silentError: true })
+      .then((d) => { if (seq === seqRef.current) setOv(d) })
+      .catch(() => {})
+  }, 5000)
+
   const latest = ov?.latest
+  const ovLoaded = ov !== null
   const cpuPct = latest?.cpu_pct ?? 0
   const memPct = latest?.mem_pct ?? 0
   const memUsed = latest?.mem_used_bytes ?? 0
@@ -135,6 +144,7 @@ export function MobileOverviewScreen({
   const diskTotal = ov?.disk_total ?? 0
   const rxBps = latest?.net_rx_bps ?? 0
   const txBps = latest?.net_tx_bps ?? 0
+  const trafficLoaded = traffic !== null
   const quotaOn = (traffic?.limit_bytes || 0) > 0
   const trUsed = quotaOn ? traffic?.counted_bytes || 0 : (traffic?.rx_bytes || 0) + (traffic?.tx_bytes || 0)
 
@@ -153,9 +163,19 @@ export function MobileOverviewScreen({
             </span>
             {(ov?.cpu_cores || 0) > 0 && <span className="mono text-[11px]">{ov!.cpu_cores}C</span>}
           </div>
-          <div className="text-[24px] font-semibold tracking-tight leading-none mono">{cpuPct.toFixed(1)}%</div>
-          <HeroProgress value={cpuPct} ariaLabel="CPU" />
-          <div className="text-[11px] text-[var(--text-subtle)] mono">Load {(latest?.load1 ?? 0).toFixed(2)}</div>
+          {ovLoaded ? (
+            <>
+              <div className="text-[24px] font-semibold tracking-tight leading-none mono">{cpuPct.toFixed(1)}%</div>
+              <HeroProgress value={cpuPct} ariaLabel="CPU" />
+              <div className="text-[11px] text-[var(--text-subtle)] mono">Load {(latest?.load1 ?? 0).toFixed(2)}</div>
+            </>
+          ) : (
+            <>
+              <Skeleton className="h-6 w-20 rounded-md" />
+              <Skeleton className="h-2 w-full rounded-full" />
+              <Skeleton className="h-3 w-16 rounded-md" />
+            </>
+          )}
         </div>
 
         <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border)] p-4 space-y-2.5">
@@ -164,13 +184,23 @@ export function MobileOverviewScreen({
               <MemoryStick className="w-4 h-4 text-[var(--text-subtle)]" />
               {t('内存', 'RAM')}
             </span>
-            <span className="mono text-[11px]">{memTotal > 0 ? fmtBytes(Math.max(0, memTotal - memUsed)) : '-'}</span>
+            <span className="mono text-[11px]">{ovLoaded && memTotal > 0 ? fmtBytes(Math.max(0, memTotal - memUsed)) : '-'}</span>
           </div>
-          <div className="text-[24px] font-semibold tracking-tight leading-none mono">{memPct.toFixed(1)}%</div>
-          <HeroProgress value={memPct} ariaLabel="Memory" />
-          <div className="text-[11px] text-[var(--text-subtle)] mono truncate">
-            {fmtBytes(memUsed)} / {fmtBytes(memTotal)}
-          </div>
+          {ovLoaded ? (
+            <>
+              <div className="text-[24px] font-semibold tracking-tight leading-none mono">{memPct.toFixed(1)}%</div>
+              <HeroProgress value={memPct} ariaLabel="Memory" />
+              <div className="text-[11px] text-[var(--text-subtle)] mono truncate">
+                {fmtBytes(memUsed)} / {fmtBytes(memTotal)}
+              </div>
+            </>
+          ) : (
+            <>
+              <Skeleton className="h-6 w-20 rounded-md" />
+              <Skeleton className="h-2 w-full rounded-full" />
+              <Skeleton className="h-3 w-24 rounded-md" />
+            </>
+          )}
         </div>
 
         <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border)] p-4 space-y-2.5">
@@ -179,13 +209,23 @@ export function MobileOverviewScreen({
               <HardDrive className="w-4 h-4 text-[var(--text-subtle)]" />
               {t('硬盘', 'Disk')}
             </span>
-            <span className="mono text-[11px]">{diskTotal > 0 ? fmtBytes(Math.max(0, diskTotal - diskUsed)) : '-'}</span>
+            <span className="mono text-[11px]">{ovLoaded && diskTotal > 0 ? fmtBytes(Math.max(0, diskTotal - diskUsed)) : '-'}</span>
           </div>
-          <div className="text-[24px] font-semibold tracking-tight leading-none mono">{diskPct.toFixed(1)}%</div>
-          <HeroProgress value={diskPct} ariaLabel="Disk" />
-          <div className="text-[11px] text-[var(--text-subtle)] mono truncate">
-            {fmtBytes(diskUsed)} / {fmtBytes(diskTotal)}
-          </div>
+          {ovLoaded ? (
+            <>
+              <div className="text-[24px] font-semibold tracking-tight leading-none mono">{diskPct.toFixed(1)}%</div>
+              <HeroProgress value={diskPct} ariaLabel="Disk" />
+              <div className="text-[11px] text-[var(--text-subtle)] mono truncate">
+                {fmtBytes(diskUsed)} / {fmtBytes(diskTotal)}
+              </div>
+            </>
+          ) : (
+            <>
+              <Skeleton className="h-6 w-20 rounded-md" />
+              <Skeleton className="h-2 w-full rounded-full" />
+              <Skeleton className="h-3 w-24 rounded-md" />
+            </>
+          )}
         </div>
 
         <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border)] p-4 space-y-2.5">
@@ -194,24 +234,31 @@ export function MobileOverviewScreen({
               <Network className="w-4 h-4 text-[var(--text-subtle)]" />
               {t('网络', 'Net')}
             </span>
-            <span className="mono text-[11px]">{quotaOn ? `${(traffic?.used_pct || 0).toFixed(0)}%` : '∞'}</span>
+            <span className="mono text-[11px]">{trafficLoaded ? (quotaOn ? `${(traffic?.used_pct || 0).toFixed(0)}%` : '∞') : '—'}</span>
           </div>
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[12.5px] mono font-semibold">
-              <span className="inline-flex items-center gap-1 text-[var(--text-subtle)] font-normal text-[11px]">
-                <ArrowDown className="w-3 h-3 text-emerald-500" />RX
-              </span>
-              <span className="truncate">{fmtBps(rxBps)}</span>
+          {ovLoaded ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[12.5px] mono font-semibold">
+                <span className="inline-flex items-center gap-1 text-[var(--text-subtle)] font-normal text-[11px]">
+                  <ArrowDown className="w-3 h-3 text-emerald-500" />RX
+                </span>
+                <span className="truncate">{fmtBps(rxBps)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[12.5px] mono font-semibold">
+                <span className="inline-flex items-center gap-1 text-[var(--text-subtle)] font-normal text-[11px]">
+                  <ArrowUp className="w-3 h-3 text-sky-500" />TX
+                </span>
+                <span className="truncate">{fmtBps(txBps)}</span>
+              </div>
             </div>
-            <div className="flex items-center justify-between text-[12.5px] mono font-semibold">
-              <span className="inline-flex items-center gap-1 text-[var(--text-subtle)] font-normal text-[11px]">
-                <ArrowUp className="w-3 h-3 text-sky-500" />TX
-              </span>
-              <span className="truncate">{fmtBps(txBps)}</span>
+          ) : (
+            <div className="space-y-2 py-0.5">
+              <Skeleton className="h-4 w-full rounded-md" />
+              <Skeleton className="h-4 w-full rounded-md" />
             </div>
-          </div>
+          )}
           <div className="text-[11px] text-[var(--text-subtle)] mono truncate">
-            {fmtBytes(trUsed)} / {quotaOn ? fmtBytes(traffic?.limit_bytes) : '∞'}
+            {trafficLoaded ? `${fmtBytes(trUsed)} / ${quotaOn ? fmtBytes(traffic?.limit_bytes) : '∞'}` : '—'}
           </div>
         </div>
       </section>

@@ -8,24 +8,35 @@ import { PermProvider } from './lib/perm'
 import { UiModeProvider } from './lib/uiMode'
 import { NAV_ITEMS, NavKey, Shell } from './components/Shell'
 
-const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })))
-const NodesView = lazy(() => import('./views/NodesView').then((m) => ({ default: m.NodesView })))
-const ContainersView = lazy(() => import('./views/ContainersView').then((m) => ({ default: m.ContainersView })))
-const WebsitesView = lazy(() => import('./views/WebsitesView').then((m) => ({ default: m.WebsitesView })))
-const DatabasesView = lazy(() => import('./views/DatabasesView').then((m) => ({ default: m.DatabasesView })))
-const RuntimesView = lazy(() => import('./views/RuntimesView').then((m) => ({ default: m.RuntimesView })))
-const ToolsView = lazy(() => import('./views/ToolsView').then((m) => ({ default: m.ToolsView })))
-const FilesView = lazy(() => import('./views/FilesView').then((m) => ({ default: m.FilesView })))
-const NetworkView = lazy(() => import('./views/NetworkView').then((m) => ({ default: m.NetworkView })))
-const ProcessesView = lazy(() => import('./views/ProcessesView').then((m) => ({ default: m.ProcessesView })))
-const SshView = lazy(() => import('./views/SshView').then((m) => ({ default: m.SshView })))
-const DisksView = lazy(() => import('./views/DisksView').then((m) => ({ default: m.DisksView })))
-const HostSystemView = lazy(() => import('./views/HostSystemView').then((m) => ({ default: m.HostSystemView })))
-const BackupsView = lazy(() => import('./views/BackupsView').then((m) => ({ default: m.BackupsView })))
-const MonitorsView = lazy(() => import('./views/MonitorsView').then((m) => ({ default: m.MonitorsView })))
-const CronsView = lazy(() => import('./views/CronsView').then((m) => ({ default: m.CronsView })))
-const AuditsView = lazy(() => import('./views/AuditsView').then((m) => ({ default: m.AuditsView })))
-const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })))
+function retryImport<T>(importer: () => Promise<T>): Promise<T> {
+  return importer().catch(
+    () =>
+      new Promise<T>((resolve, reject) => {
+        window.setTimeout(() => {
+          importer().then(resolve).catch(reject)
+        }, 300)
+      }),
+  )
+}
+
+const DashboardView = lazy(() => retryImport(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView }))))
+const NodesView = lazy(() => retryImport(() => import('./views/NodesView').then((m) => ({ default: m.NodesView }))))
+const ContainersView = lazy(() => retryImport(() => import('./views/ContainersView').then((m) => ({ default: m.ContainersView }))))
+const WebsitesView = lazy(() => retryImport(() => import('./views/WebsitesView').then((m) => ({ default: m.WebsitesView }))))
+const DatabasesView = lazy(() => retryImport(() => import('./views/DatabasesView').then((m) => ({ default: m.DatabasesView }))))
+const RuntimesView = lazy(() => retryImport(() => import('./views/RuntimesView').then((m) => ({ default: m.RuntimesView }))))
+const ToolsView = lazy(() => retryImport(() => import('./views/ToolsView').then((m) => ({ default: m.ToolsView }))))
+const FilesView = lazy(() => retryImport(() => import('./views/FilesView').then((m) => ({ default: m.FilesView }))))
+const NetworkView = lazy(() => retryImport(() => import('./views/NetworkView').then((m) => ({ default: m.NetworkView }))))
+const ProcessesView = lazy(() => retryImport(() => import('./views/ProcessesView').then((m) => ({ default: m.ProcessesView }))))
+const SshView = lazy(() => retryImport(() => import('./views/SshView').then((m) => ({ default: m.SshView }))))
+const DisksView = lazy(() => retryImport(() => import('./views/DisksView').then((m) => ({ default: m.DisksView }))))
+const HostSystemView = lazy(() => retryImport(() => import('./views/HostSystemView').then((m) => ({ default: m.HostSystemView }))))
+const BackupsView = lazy(() => retryImport(() => import('./views/BackupsView').then((m) => ({ default: m.BackupsView }))))
+const MonitorsView = lazy(() => retryImport(() => import('./views/MonitorsView').then((m) => ({ default: m.MonitorsView }))))
+const CronsView = lazy(() => retryImport(() => import('./views/CronsView').then((m) => ({ default: m.CronsView }))))
+const AuditsView = lazy(() => retryImport(() => import('./views/AuditsView').then((m) => ({ default: m.AuditsView }))))
+const SettingsView = lazy(() => retryImport(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))))
 
 interface MeData {
   user_id: string

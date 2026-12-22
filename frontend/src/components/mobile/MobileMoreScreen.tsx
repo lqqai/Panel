@@ -191,7 +191,10 @@ export function MobileMoreScreen({
           <GroupRow
             icon={<ShieldCheck className="w-4 h-4" />}
             label={t('AI 接口与安全设置', 'AI & Security Settings')}
-            onClick={() => onOpenSubNav('settings')}
+            onClick={() => {
+              navigateTo('settings', 'ai')
+              onOpenSubNav('settings')
+            }}
           />
           {!isViewer && (
             <GroupRow

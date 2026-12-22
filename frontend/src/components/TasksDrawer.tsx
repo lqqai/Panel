@@ -62,7 +62,7 @@ export function TasksDrawer({
             if (e.target === e.currentTarget) onClose()
           }}
         >
-          <aside className="w-full sm:w-[440px] lg:w-[440px] h-full shrink-0 border-l border-[var(--border)] bg-[var(--bg-elevated)] flex flex-col shadow-2xl lg:shadow-none">
+          <aside className="w-full sm:w-[440px] lg:w-[440px] h-full shrink-0 border-l border-[var(--border)] bg-[var(--bg-elevated)] flex flex-col shadow-2xl lg:shadow-none pt-safe pb-safe">
             <div className="h-14 px-4 border-b border-[var(--border)] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-[14px]">{t('后台实时任务流', 'Background Task Stream')}</span>
@@ -100,7 +100,14 @@ export function TasksDrawer({
                     <span>{t('清空', 'Clear')}</span>
                   </Button>
                 )}
-                <Button size="sm" variant="outline" isIconOnly onPress={onClose} aria-label={t('关闭任务抽屉', 'Close tasks drawer')}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  isIconOnly
+                  className="h-9 w-9 min-w-9 sm:h-7 sm:w-7 sm:min-w-7"
+                  onPress={onClose}
+                  aria-label={t('关闭任务抽屉', 'Close tasks drawer')}
+                >
                   <X className="w-3.5 h-3.5" />
                 </Button>
               </div>
@@ -141,7 +148,7 @@ export function TasksDrawer({
                           <button
                             type="button"
                             disabled={cancellingId === task.id}
-                            className="inline-flex items-center gap-1 text-amber-600 hover:underline cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-500/35 bg-[var(--bg-elevated)] text-amber-600 hover:underline cursor-pointer disabled:opacity-50"
                             onClick={() => cancelTask(task.id, task.node_id)}
                           >
                             <Square className="w-2.5 h-2.5" /> {t('取消任务', 'Cancel Task')}
@@ -149,7 +156,7 @@ export function TasksDrawer({
                         )}
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 hover:text-[var(--text)] cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] hover:text-[var(--text)] cursor-pointer"
                           onClick={() => setZoomTaskId(task.id)}
                         >
                           <Maximize2 className="w-3 h-3" /> {t('放大日志', 'Expand Logs')}

@@ -122,6 +122,7 @@ export function MobileWebsitesScreen({
   return (
     <div className="space-y-4 pb-4">
       <HeroTabs
+        fullWidth
         value={subTab}
         onChange={(k) => setSubTab(k as 'sites' | 'certs')}
         items={[

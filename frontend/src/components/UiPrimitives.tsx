@@ -12,7 +12,6 @@ import {
   Skeleton,
   Spinner,
   Switch,
-  Tabs,
 } from '@heroui/react'
 import { X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
@@ -91,43 +90,51 @@ export function HeroTabs({
   onChange,
   items,
   variant = 'primary',
+  fullWidth = false,
   className = '',
 }: {
   value: string
   onChange: (key: string) => void
   items: { key: string; label: React.ReactNode }[]
   variant?: 'primary' | 'secondary'
+  fullWidth?: boolean
   className?: string
 }) {
   const isSecondary = variant === 'secondary'
   return (
-    <Tabs
-      selectedKey={value}
-      onSelectionChange={(k) => onChange(String(k))}
-      variant="primary"
-      className={`max-w-full ${className}`}
+    <div
+      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} max-w-full overflow-x-auto no-scrollbar align-middle ${className}`}
     >
-      <Tabs.ListContainer className="max-w-full overflow-x-auto no-scrollbar">
-        <Tabs.List
-          className={`w-fit flex-nowrap border border-[var(--border)] ${
-            isSecondary ? 'bg-[var(--bg-elevated)] p-0.5 rounded-xl' : 'bg-[var(--surface-2)] p-1 rounded-2xl'
-          }`}
-        >
-          {items.map((it) => (
-            <Tabs.Tab
+      <div
+        role="tablist"
+        className={`${fullWidth ? 'flex w-full' : 'inline-flex w-max'} items-center flex-nowrap border border-[var(--border)] ${
+          isSecondary ? 'bg-[var(--bg-elevated)] p-0.5 rounded-xl gap-0.5' : 'bg-[var(--surface-2)] p-1 rounded-2xl gap-1'
+        }`}
+      >
+        {items.map((it) => {
+          const selected = it.key === value
+          return (
+            <button
               key={it.key}
-              id={it.key}
-              className={`${
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              data-selected={selected ? 'true' : 'false'}
+              onClick={() => onChange(it.key)}
+              className={`${fullWidth ? 'flex-1 justify-center' : 'shrink-0 justify-center'} ${
                 isSecondary ? 'h-7 px-3 text-[12px] rounded-lg' : 'h-8 px-3.5 text-[13px] rounded-xl'
-              } shrink-0 font-medium whitespace-nowrap cursor-pointer flex items-center gap-1.5 text-[var(--text-muted)] data-[selected=true]:text-[var(--accent-fg)] transition-colors`}
+              } font-medium whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 transition-colors select-none ${
+                selected
+                  ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-xs'
+                  : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]/60'
+              }`}
             >
-              <Tabs.Indicator className={`${isSecondary ? 'rounded-lg' : 'rounded-xl'} bg-[var(--accent-bg)] shadow-xs`} />
-              <span className="relative z-10 flex items-center gap-1.5">{it.label}</span>
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-      </Tabs.ListContainer>
-    </Tabs>
+              {it.label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

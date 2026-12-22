@@ -1010,8 +1010,10 @@ export function ContainersView({
                   <tr key={c.id}>
                     <td className="mono font-medium">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <StatusDot ok={c.state === 'running'} />
-                        <span>{c.name}</span>
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <StatusDot ok={c.state === 'running'} />
+                          <span>{c.name}</span>
+                        </span>
                         {wp?.mode === 'auto' && (
                           <span className="px-1.5 py-0.5 rounded text-[9.5px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                             {t('自动更新', 'Auto')}

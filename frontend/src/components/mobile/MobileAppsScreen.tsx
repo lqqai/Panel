@@ -162,6 +162,7 @@ export function MobileAppsScreen({
           <Button
             variant="outline"
             isDisabled={checking || containers.length === 0}
+            aria-label={t('检查镜像更新', 'Check image updates')}
             onPress={checkUpdates}
             className="h-11 px-3.5 rounded-xl shrink-0"
           >
@@ -233,6 +234,7 @@ export function MobileAppsScreen({
                       size="sm"
                       variant="outline"
                       isDisabled={busyId === c.id}
+                      aria-label={running ? t('停止容器', 'Stop container') : t('启动容器', 'Start container')}
                       onPress={() => act(c, running ? 'stop' : 'start')}
                       className="h-10 px-3 rounded-xl"
                     >

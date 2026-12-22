@@ -6,6 +6,7 @@ import {
   ensureClientConfigPassword,
   extractHy2Password,
   extractTsubasaPassword,
+  extractTunnelFirewallRule,
 } from './tunnelHelpers'
 
 describe('tunnelHelpers', () => {
@@ -63,5 +64,29 @@ describe('tunnelHelpers', () => {
     ].join('\n')
     const r2 = buildHy2ShareURI(acmeCfg, '5.6.7.8', 'Hy2-ACME')
     expect(r2.uri).toBe('hysteria2://strong@hy.example.com:443/?obfs=salamander&obfs-password=obf#Hy2-ACME')
+  })
+
+  it('extracts firewall port/proto rules for tsubasa, hysteria2, and frps', () => {
+    expect(extractTunnelFirewallRule('tsubasa', 'listen = ":15300-15307"\n')).toEqual({
+      port: '15300-15307',
+      proto: 'udp',
+      note: 'Tsubasa',
+    })
+    expect(extractTunnelFirewallRule('tsubasa', 'listen = "[::]:443"\n')).toEqual({
+      port: '443',
+      proto: 'udp',
+      note: 'Tsubasa',
+    })
+    expect(extractTunnelFirewallRule('hysteria2', 'listen: :8443\n')).toEqual({
+      port: '8443',
+      proto: 'udp',
+      note: 'Hysteria 2',
+    })
+    expect(extractTunnelFirewallRule('frps', 'bindPort = 7000\n')).toEqual({
+      port: '7000',
+      proto: 'tcp',
+      note: 'frps',
+    })
+    expect(extractTunnelFirewallRule('cloudflared', 'TUNNEL_TOKEN=abc')).toBeNull()
   })
 })

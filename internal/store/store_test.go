@@ -88,10 +88,10 @@ func TestMigrateFromLegacyV1CreatesBackup(t *testing.T) {
 	if ver != CurrentSchemaVersion {
 		t.Fatalf("expected upgraded version %d, got %d", CurrentSchemaVersion, ver)
 	}
-	// Verify v2 + v3 columns exist.
-	var providerCol string
-	if err := st.DB.QueryRow(`SELECT provider FROM nodes WHERE id='local'`).Scan(&providerCol); err != nil {
-		t.Fatalf("expected nodes.provider column: %v", err)
+	// Verify v2 + v3 + v6 columns exist.
+	var providerCol, commitCol string
+	if err := st.DB.QueryRow(`SELECT provider, agent_commit FROM nodes WHERE id='local'`).Scan(&providerCol, &commitCol); err != nil {
+		t.Fatalf("expected nodes.provider/agent_commit columns: %v", err)
 	}
 	// Verify pre-migrate backup was created.
 	entries, err := os.ReadDir(filepath.Join(dir, "backups"))

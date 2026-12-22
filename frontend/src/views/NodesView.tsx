@@ -31,6 +31,7 @@ interface NodeOverview {
   arch: string
   kernel_version: string
   agent_version: string
+  agent_commit?: string
   status: string
   latency_ms: number
   tags: string[]
@@ -93,6 +94,31 @@ interface BatchFileRes {
   node_id: string
   ok: boolean
   error?: string
+}
+
+function formatNodeVer(n: { agent_version?: string; agent_commit?: string }): string {
+  const v = (n.agent_version || '').trim()
+  const c = (n.agent_commit || '').trim().slice(0, 7)
+  if (!v) return '-'
+  if (!c || c === 'dev') return v
+  return `${v} · ${c}`
+}
+
+function isNodeOutdated(
+  n: { is_local: boolean; agent_version?: string; agent_commit?: string },
+  master?: { agent_version?: string; agent_commit?: string },
+): boolean {
+  if (n.is_local || !master) return false
+  const nv = (n.agent_version || '').trim()
+  const mv = (master.agent_version || '').trim()
+  if (!mv) return false
+  if (!nv || nv !== mv) return true
+  const nc = (n.agent_commit || '').trim().slice(0, 7)
+  const mc = (master.agent_commit || '').trim().slice(0, 7)
+  if (mc && mc !== 'dev' && nc && nc !== 'dev') {
+    return nc !== mc
+  }
+  return false
 }
 
 export function NodesView({
@@ -521,7 +547,7 @@ export function NodesView({
                       )}
                     </div>
                     <div className="mono text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
-                      {n.public_ip || '-'}{n.web_port ? `:${n.web_port}` : ''} · {n.os}/{n.arch} · {n.agent_version || '-'}
+                      {n.public_ip || '-'}{n.web_port ? `:${n.web_port}` : ''} · {n.os}/{n.arch} · {formatNodeVer(n)}
                     </div>
                   </div>
                   <div className="mono text-[11px] text-[var(--text-subtle)] shrink-0">
@@ -857,70 +883,119 @@ export function NodesView({
         </div>
       )}
 
-      {tab === 'enroll' && !isViewer && (
-        <ViewportCard
-          header={
-            <>
-              <span className="font-semibold text-[12px] flex items-center gap-2">
-                <Server className="w-4 h-4" />
-                {t('Agent 节点清单与一键升级', 'Cluster Agents & One-Click Upgrade')}
-              </span>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await api('/api/v1/nodes/upgrade-all', { method: 'POST', nodeId: 'local' })
-                  toast(t('已下发在线节点批量升级任务', 'Batch agent upgrade started'))
-                }}
-              >
-                {t('批量升级全部在线 Agent', 'Upgrade All Online Agents')}
-              </Button>
-            </>
-          }
-        >
-          <div className="table-wrap">
-            <table className="panel-table">
-              <thead>
-                <tr>
-                  <th>{t('节点名', 'Name')}</th>
-                  <th>{t('公网 IP', 'Public IP')}</th>
-                  <th>{t('系统 / 架构', 'OS / Arch')}</th>
-                  <th>{t('Agent 版本', 'Agent')}</th>
-                  <th>{t('区域策略', 'Region')}</th>
-                  <th>{t('状态')}</th>
-                  <th className="text-right">{t('操作')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {nodes.map((n) => (
-                  <tr key={n.id}>
-                    <td className="font-medium">{n.name}</td>
-                    <td className="mono">{n.public_ip || '-'}</td>
-                    <td className="mono text-[var(--text-muted)]">{n.os}/{n.arch}</td>
-                    <td className="mono">{n.agent_version || '-'}</td>
-                    <td className="mono">{n.region_mode}</td>
-                    <td className="mono">
-                      <StatusDot ok={n.status === 'online'} /> {n.status}
-                    </td>
-                    <td className="text-right whitespace-nowrap">
-                      <div className="inline-flex gap-1.5">
-                        <Button size="sm" variant="outline" onPress={() => openEdit(n)}>
-                          {t('编辑', 'Edit')}
-                        </Button>
-                        {!n.is_local && (
-                          <Button size="sm" variant="outline" onPress={() => setDelNode(n)}>
-                            {t('解绑', 'Unbind')}
-                          </Button>
-                        )}
-                      </div>
-                    </td>
+      {tab === 'enroll' && !isViewer && (() => {
+        const masterNode = nodes.find((x) => x.is_local)
+        const outdatedOnline = nodes.filter((x) => !x.is_local && x.status === 'online' && isNodeOutdated(x, masterNode))
+        return (
+          <ViewportCard
+            header={
+              <>
+                <span className="font-semibold text-[12px] flex items-center gap-2">
+                  <Server className="w-4 h-4" />
+                  {t('Agent 节点清单与一键升级', 'Cluster Agents & One-Click Upgrade')}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    isDisabled={outdatedOnline.length === 0}
+                    onPress={async () => {
+                      await api('/api/v1/nodes/upgrade-all', {
+                        method: 'POST',
+                        nodeId: 'local',
+                        body: JSON.stringify({ only_outdated: true }),
+                      })
+                      toast(t('已下发 {n} 台落后节点升级任务', 'Upgrade started for {n} outdated node(s)', { n: outdatedOnline.length }))
+                    }}
+                  >
+                    {t('仅升级落后节点 ({n})', 'Upgrade Outdated ({n})', { n: outdatedOnline.length })}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onPress={async () => {
+                      await api('/api/v1/nodes/upgrade-all', { method: 'POST', nodeId: 'local' })
+                      toast(t('已下发在线节点批量升级任务', 'Batch agent upgrade started'))
+                    }}
+                  >
+                    {t('批量升级全部在线 Agent', 'Upgrade All Online Agents')}
+                  </Button>
+                </div>
+              </>
+            }
+          >
+            <div className="table-wrap">
+              <table className="panel-table">
+                <thead>
+                  <tr>
+                    <th>{t('节点名', 'Name')}</th>
+                    <th>{t('公网 IP', 'Public IP')}</th>
+                    <th>{t('系统 / 架构', 'OS / Arch')}</th>
+                    <th>{t('Agent 版本', 'Agent')}</th>
+                    <th>{t('区域策略', 'Region')}</th>
+                    <th>{t('状态')}</th>
+                    <th className="text-right">{t('操作')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </ViewportCard>
-      )}
+                </thead>
+                <tbody>
+                  {nodes.map((n) => {
+                    const outdated = isNodeOutdated(n, masterNode)
+                    return (
+                      <tr key={n.id}>
+                        <td className="font-medium">{n.name}</td>
+                        <td className="mono">{n.public_ip || '-'}</td>
+                        <td className="mono text-[var(--text-muted)]">{n.os}/{n.arch}</td>
+                        <td className="mono">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>{formatNodeVer(n)}</span>
+                            {outdated && (
+                              <Chip size="sm" variant="soft" color="warning" className="text-[10px]">
+                                {t('落后', 'Outdated')}
+                              </Chip>
+                            )}
+                          </span>
+                        </td>
+                        <td className="mono">{n.region_mode}</td>
+                        <td className="mono">
+                          <StatusDot ok={n.status === 'online'} /> {n.status}
+                        </td>
+                        <td className="text-right whitespace-nowrap">
+                          <div className="inline-flex gap-1.5">
+                            {outdated && !n.is_local && n.status === 'online' && (
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onPress={async () => {
+                                  await api('/api/v1/nodes/upgrade-all', {
+                                    method: 'POST',
+                                    nodeId: 'local',
+                                    body: JSON.stringify({ node_ids: [n.id] }),
+                                  })
+                                  toast(t('已下发节点 {name} 升级任务', 'Upgrade started for {name}', { name: n.name }))
+                                }}
+                              >
+                                {t('升级', 'Upgrade')}
+                              </Button>
+                            )}
+                            <Button size="sm" variant="outline" onPress={() => openEdit(n)}>
+                              {t('编辑', 'Edit')}
+                            </Button>
+                            {!n.is_local && (
+                              <Button size="sm" variant="outline" onPress={() => setDelNode(n)}>
+                                {t('解绑', 'Unbind')}
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </ViewportCard>
+        )
+      })()}
 
       {editNode && (
         <Modal title={t('编辑节点 · {name}', 'Edit Node · {name}', { name: editNode.name })} onClose={() => setEditNode(null)} widthClass="max-w-md">

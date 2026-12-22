@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"panel/internal/agentcore/disk"
 	"panel/internal/agentcore/forward"
@@ -12,6 +13,7 @@ import (
 	"panel/internal/agentcore/traffic"
 	"panel/internal/auth"
 	"panel/internal/server/monitors"
+	"panel/internal/vault"
 )
 
 // ==================== HOST SYSTEM, NETWORK INTERFACES, TRAFFIC & FORWARDS ====================
@@ -421,4 +423,29 @@ func (s *Server) handleUninstallTunnel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth.WriteJSON(w, 200, 0, nil, "ok")
+}
+
+func (s *Server) handleToolsQRCode(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	txt := strings.TrimSpace(req.Text)
+	if txt == "" {
+		auth.WriteJSON(w, 400, 40001, nil, "text is required")
+		return
+	}
+	if len(txt) > 2048 {
+		auth.WriteJSON(w, 400, 40001, nil, "text exceeds 2048 byte limit")
+		return
+	}
+	matrix, err := vault.QRMatrix(txt)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]any{"matrix": matrix}, "ok")
 }

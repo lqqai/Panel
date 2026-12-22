@@ -1,6 +1,7 @@
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v1.0.0)
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v1.0.1)
+COMMIT ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo dev)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-LDFLAGS := -s -w -X panel/internal/version.Version=$(VERSION) -X panel/internal/version.BuildTime=$(BUILD_TIME)
+LDFLAGS := -s -w -X panel/internal/version.Version=$(VERSION) -X panel/internal/version.Commit=$(COMMIT) -X panel/internal/version.BuildTime=$(BUILD_TIME)
 
 .PHONY: all frontend lint test-frontend build build-linux build-agent-lite dev-server dev-frontend vet test test-race docker clean
 
@@ -50,7 +51,7 @@ test:
 	go test -count=1 ./...
 
 docker:
-	docker build -t panel-server:$(VERSION) --build-arg VERSION=$(VERSION) .
+	docker build -t panel-server:$(VERSION) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
 
 clean:
 	rm -rf bin release

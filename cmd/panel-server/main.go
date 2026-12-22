@@ -258,9 +258,9 @@ func runRescueCLI(st *store.Store, args []string) {
 	rest := args[1:]
 	switch cmd {
 	case "version":
-		fmt.Printf("panel %s (%s/%s) built %s\n", version.Version, runtime.GOOS, runtime.GOARCH, version.BuildTime)
+		fmt.Printf("panel %s (%s/%s) built %s\n", version.FullDisplay(), runtime.GOOS, runtime.GOARCH, version.BuildTime)
 	case "info":
-		fmt.Printf("Panel Version  : %s (%s)\n", version.Version, version.BuildTime)
+		fmt.Printf("Panel Version  : %s (%s)\n", version.FullDisplay(), version.BuildTime)
 		fmt.Printf("Panel DataDir  : %s\n", st.DataDir)
 		webPort := strings.TrimSpace(st.GetSetting("web_port"))
 		if !isValidTCPPort(webPort) {

@@ -58,7 +58,7 @@ func runAgentRescueCLI(args []string) bool {
 	cmd := args[0]
 	rest := args[1:]
 	if cmd == "version" {
-		fmt.Printf("panel-agent %s (%s/%s) built %s\n", version.Version, runtime.GOOS, runtime.GOARCH, version.BuildTime)
+		fmt.Printf("panel-agent %s (%s/%s) built %s\n", version.FullDisplay(), runtime.GOOS, runtime.GOARCH, version.BuildTime)
 		return true
 	}
 	switch cmd {
@@ -79,7 +79,7 @@ func runAgentRescueCLI(args []string) bool {
 
 	switch cmd {
 	case "info":
-		fmt.Printf("Panel Agent    : %s (%s)\n", version.Version, version.BuildTime)
+		fmt.Printf("Panel Agent    : %s (%s)\n", version.FullDisplay(), version.BuildTime)
 		fmt.Printf("Agent DataDir  : %s\n", st.DataDir)
 		fmt.Printf("Web Port       : %s\n", st.GetSetting("web_port"))
 		if ent := strings.Trim(strings.TrimSpace(st.GetSetting("entrance_code")), "/"); ent != "" {
@@ -589,6 +589,7 @@ func main() {
 	q.Set("os", runtime.GOOS)
 	q.Set("arch", runtime.GOARCH)
 	q.Set("version", version.Version)
+	q.Set("commit", version.ShortCommit())
 	q.Set("cap", "rotate")
 	if activeWebPort != "" {
 		q.Set("web_port", activeWebPort)

@@ -209,6 +209,16 @@ var schemaMigrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 6,
+		Name:    "nodes_agent_commit",
+		Up: func(tx *sql.Tx) error {
+			if err := ensureColumnTx(tx, "nodes", "agent_commit", "TEXT NOT NULL DEFAULT ''"); err != nil {
+				return fmt.Errorf("nodes.agent_commit: %w", err)
+			}
+			return nil
+		},
+	},
 }
 
 // runMigrations executes all pending migrations strictly in version order, each wrapped in a SQL transaction.

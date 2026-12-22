@@ -10,7 +10,8 @@ RUN pnpm run typecheck && pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS go-builder
 WORKDIR /src
-ARG VERSION=v1.0.0
+ARG VERSION=v1.0.1
+ARG COMMIT=dev
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 COPY go.mod go.sum ./
@@ -20,14 +21,15 @@ COPY internal/ ./internal/
 COPY appstore/ ./appstore/
 COPY --from=frontend-builder /src/internal/embedfs/dist ./internal/embedfs/dist
 RUN BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    && SHORT_COMMIT="$(printf '%s' "${COMMIT}" | cut -c1-7)" \
     && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
-       go build -ldflags="-s -w -X panel/internal/version.Version=${VERSION} -X panel/internal/version.BuildTime=${BUILD_TIME}" \
+       go build -ldflags="-s -w -X panel/internal/version.Version=${VERSION} -X panel/internal/version.Commit=${SHORT_COMMIT} -X panel/internal/version.BuildTime=${BUILD_TIME}" \
        -o /out/panel-server ./cmd/panel-server \
     && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
-       go build -ldflags="-s -w -X panel/internal/version.Version=${VERSION} -X panel/internal/version.BuildTime=${BUILD_TIME}" \
+       go build -ldflags="-s -w -X panel/internal/version.Version=${VERSION} -X panel/internal/version.Commit=${SHORT_COMMIT} -X panel/internal/version.BuildTime=${BUILD_TIME}" \
        -o /out/panel-agent ./cmd/panel-agent \
     && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
-       go build -tags agent_lite -ldflags="-s -w -X panel/internal/version.Version=${VERSION} -X panel/internal/version.BuildTime=${BUILD_TIME}" \
+       go build -tags agent_lite -ldflags="-s -w -X panel/internal/version.Version=${VERSION} -X panel/internal/version.Commit=${SHORT_COMMIT} -X panel/internal/version.BuildTime=${BUILD_TIME}" \
        -o /out/panel-agent-lite ./cmd/panel-agent
 
 FROM debian:bookworm-slim AS runtime

@@ -477,3 +477,47 @@ func (s *Server) handleStackAction(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, 200, 0, map[string]string{"output": out}, "ok")
 }
 
+func (s *Server) handleDiscoverStacks(w http.ResponseWriter, r *http.Request) {
+	isViewer := false
+	if p, ok := auth.GetPrincipal(r); ok && p.IsViewer() {
+		isViewer = true
+	} else if strings.EqualFold(r.Header.Get("X-Panel-Role"), "viewer") {
+		isViewer = true
+	}
+	list, err := s.dm.DiscoverHostStacks()
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	if isViewer {
+		for i := range list {
+			list[i].WorkDir = ""
+			list[i].ConfigFiles = []string{}
+		}
+	}
+	auth.WriteJSON(w, 200, 0, list, "ok")
+}
+
+func (s *Server) handleAdoptStack(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name       string `json:"name"`
+		ConfigFile string `json:"config_file"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	cleanName, yamlText, envText, err := s.dm.AdoptExternalStack(req.Name, req.ConfigFile)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "ops", "local", "docker", "stack_adopt", cleanName, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	auth.WriteJSON(w, 200, 0, map[string]any{
+		"name":         cleanName,
+		"compose_yaml": yamlText,
+		"env":          envText,
+	}, "ok")
+}
+

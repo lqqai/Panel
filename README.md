@@ -34,9 +34,11 @@
 
 ## 核心亮点
 
-- **节点资产管理与跨节点视图**：记录每台机器的商家、分组、到期时间、计费周期、续费价格、月流量配额与重置日，提供总月费折算、到期预警与跨节点流量告警；「跨节点汇总」一屏查看全部在线节点的容器、网站、证书与告警，并支持按分组批量执行指令和下发 Compose。
+- **节点资产管理与跨节点视图**：记录每台机器的商家、分组、到期时间、计费周期、续费价格、月流量配额与重置日（留空或 `0` 默认无限 `∞`），提供总月费折算、到期预警与跨节点流量告警；「跨节点汇总」一屏查看全部在线节点的容器、网站、证书与告警，支持节点 `Commit SHA` 对比与 **「仅升级落后节点」**、按分组批量执行指令和下发 Compose。
+- **容器 Compose 双向编辑与自动纳管**：创建/编辑/复用容器支持表单 ↔ `docker-compose.yml` 双向无损切换、镜像更新检测与一键拉新重建；自动扫描宿主机外部 Docker Compose 项目并一键纳管编辑。
 - **远程应用商店（32+ 内置模板）**：支持 `appstore/index.json` 远程在线同步、CasaOS / 1Panel / Compose 一键导入转表单，离线内置兜底；表单化填写参数（服务端自动生成随机密钥、端口冲突检测），支持安装时可选一键绑定域名反向代理并自动签发证书、一键升级（自动升级前备份 + 失败回滚）及一键备份到备份中心。
-- **可执行 AI 运维闭环**：支持告警触发后异步 AI 根因分析（内置去重与每小时 12 次限流）与日志一键分析（容器 / systemd journal / 网站 / 计划任务 / 失败任务，自动脱敏凭据）；AI 给出的 `bash` 命令经服务端风险分级（只读 / 修改 / 高危）与确认后直接执行并记录审计，高危命令默认拦截、开启后仍需输入目标节点名确认。
+- **可执行 AI 悬浮助手闭环**：默认接入 Cloudflare Workers AI 免费源（`@cf/openai/gpt-oss-20b`），悬浮窗支持拖拽缩放、完整 Markdown 渲染（表格/代码块复制）与多会话历史持久化；告警触发后异步 AI 根因分析与日志一键分析；AI 给出的 `bash` 命令经服务端风险分级与确认后直接执行并记录审计。
+- **Tsubasa / Hysteria 2 与多标签 WebSSH**：内置 Tsubasa 与 Hysteria 2 一键托管，支持扫码导入二维码、一键放行对应 UDP 防火墙端口与 `yamabiko.toml` 导出；WebSSH 支持多标签页并发保持多个本机与远程会话。
 - **细粒度权限与安全基线**：预置 `admin` / `operator` / `viewer` 三种角色并支持自定义权限矩阵，可按节点甚至单个容器授权（分享单台机器给朋友或合租伙伴）；默认强制 HTTPS、Argon2id、TOTP 2FA + 备用恢复码、隐藏安全入口、SSH 防爆破自动封禁、TOFU `known_hosts`、高危操作 `X-Confirm-Action: true`。
 - **Git 部署发布流水线**：配合 Node / Python / Go / 静态运行时，支持 HTTPS Token / 自动生成 Ed25519 部署密钥、GitHub / Gitea / GitLab 验签 Webhook、原子 `current` 软链切换、受管 `systemd` 服务、健康检查失败自动回滚与历史版本一键回滚。
 - **本土化推送与 Telegram Bot 双向运维**：内置 Telegram、企业微信、钉钉（支持加签）、飞书/Lark（支持签名）、Server酱（Turbo/³）、PushPlus、ntfy、Bark、SMTP 与 Webhook；Telegram 通道支持一键开启双向 Bot（`/status`、`/nodes`、`/traffic`、`/containers`、`/alerts`、二次确认的 `/restart`/`/start`/`/stop`/`/service`），默认只读并可限定 `user_id`。

@@ -9,6 +9,7 @@ import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
 import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
+import { DockerComposeTab } from '../components/containers/DockerComposeTab'
 import {
   DEFAULT_CONTAINER_COMPOSE_YAML,
   composeYAMLToSpec,
@@ -1039,153 +1040,30 @@ export function ContainersView({
       )}
 
       {tab === 'compose' && (
-        <div className="flex-1 min-h-0 flex flex-col gap-3">
-          {stacks.length > 0 && (
-            <div className="shrink-0 flex flex-wrap gap-1.5">
-              {stacks.map((s) => (
-                <Button
-                  key={s.id}
-                  size="sm"
-                  variant={stackName === s.name ? 'primary' : 'outline'}
-                  className="mono"
-                  onPress={() => {
-                    setStackName(s.name)
-                    setComposeYaml(s.compose_yaml)
-                    setEnvText(s.env || '')
-                  }}
-                >
-                  <StatusDot ok={s.status === 'running'} />
-                  <span>{s.name}</span>
-                </Button>
-              ))}
-            </div>
-          )}
-
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-3">
-            <ViewportCard
-              className="lg:col-span-2 min-h-[380px] lg:min-h-0"
-              bodyClassName="flex flex-col overflow-hidden"
-              header={
-                <>
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-[12px] font-semibold whitespace-nowrap shrink-0">{t('项目名', 'Stack')}</span>
-                    <Input
-                      className="mono h-8 w-44 sm:w-52"
-                      value={stackName}
-                      onChange={(e) => setStackName(e.target.value)}
-                    />
-                    {stacks.some((s) => s.name === stackName) && (
-                      <Button size="sm" variant="outline" onPress={() => setStackLogsTarget(stackName)}>
-                        {t('实时日志', 'Logs')}
-                      </Button>
-                    )}
-                  </div>
-                  {!isViewer && (
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <HeroCheckbox
-                        checked={composePurge}
-                        onChange={setComposePurge}
-                        label={<span className="text-[11px]">{t('清空数据重装', 'Purge & up')}</span>}
-                      />
-                      <Button
-                        size="sm"
-                        variant={composePurge ? 'danger' : 'primary'}
-                        className="mono"
-                        onPress={() => {
-                          if (composePurge) {
-                            confirm({
-                              title: t('确认清空数据并重新部署编排', 'Purge Stack Data & Redeploy'),
-                              message: t(
-                                '将对编排 {name} 执行 docker compose down -v 并删除工作目录内除 docker-compose.yml / .env 外的残留数据文件，然后重新启动。此操作不可恢复。',
-                                'This will run docker compose down -v for stack {name} and remove residual data files in its workDir (keeping docker-compose.yml and .env), then start fresh.',
-                                { name: stackName },
-                              ),
-                              danger: true,
-                              confirmText: t('确认清空并启动', 'Purge & Up'),
-                              onConfirm: () => runComposeAction('up', true),
-                            })
-                            return
-                          }
-                          void runComposeAction('up', false)
-                        }}
-                      >
-                        up -d
-                      </Button>
-                      <Button size="sm" variant="outline" className="mono" onPress={() => runComposeAction('pull')}>
-                        pull
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="mono"
-                        onPress={() => {
-                          confirm({
-                            title: t('停止 Compose 编排', 'Compose Down'),
-                            message: t('确认执行 docker compose down 停止并移除编排 {name} 的容器与网络？', 'Stop and remove containers/networks for stack {name}?', { name: stackName }),
-                            danger: true,
-                            onConfirm: () => runComposeAction('down'),
-                          })
-                        }}
-                      >
-                        down
-                      </Button>
-                      {stacks.some((s) => s.name === stackName) && (
-                        <Button size="sm" variant="outline" onPress={() => setStackDelName(stackName)}>
-                          {t('删除编排', 'Delete Stack')}
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </>
-              }
-            >
-              <TextArea
-                aria-label="docker-compose.yml"
-                spellCheck={false}
-                disabled={isViewer}
-                className="flex-1 w-full h-full mono text-[12px] leading-relaxed p-4 border-0 rounded-none resize-none bg-transparent shadow-none outline-none"
-                value={composeYaml}
-                onChange={(e) => setComposeYaml(e.target.value)}
-              />
-            </ViewportCard>
-
-            <ViewportCard
-              className="min-h-[260px] lg:min-h-0"
-              bodyClassName="flex flex-col overflow-hidden"
-              header={<span className="font-semibold text-[12px] h-8 inline-flex items-center">{t('环境变量 (.env)', 'Env Vars (.env)')}</span>}
-              footer={
-                !isViewer ? (
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" className="flex-1" onPress={() => runComposeAction('save')}>
-                      {t('保存编排配置', 'Save Stack Config')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onPress={() => {
-                        setTplName(stackName)
-                        setTplYaml(composeYaml)
-                        setTplModal(true)
-                      }}
-                    >
-                      {t('存为模板', 'Save as Template')}
-                    </Button>
-                  </div>
-                ) : undefined
-              }
-            >
-              <TextArea
-                aria-label=".env"
-                spellCheck={false}
-                disabled={isViewer}
-                className="flex-1 w-full h-full mono text-[12px] leading-relaxed p-4 border-0 rounded-none resize-none bg-transparent shadow-none outline-none"
-                placeholder="KEY=VALUE"
-                value={envText}
-                onChange={(e) => setEnvText(e.target.value)}
-              />
-            </ViewportCard>
-          </div>
-        </div>
+        <DockerComposeTab
+          stacks={stacks}
+          stackName={stackName}
+          setStackName={setStackName}
+          composeYaml={composeYaml}
+          setComposeYaml={setComposeYaml}
+          envText={envText}
+          setEnvText={setEnvText}
+          composePurge={composePurge}
+          setComposePurge={setComposePurge}
+          isViewer={isViewer}
+          installed={installed}
+          onRunAction={(action, purgeData) => void runComposeAction(action, purgeData)}
+          onOpenLogs={(name) => setStackLogsTarget(name)}
+          onRequestDelete={(name) => setStackDelName(name)}
+          onSaveAsTemplate={() => {
+            setTplName(stackName)
+            setTplYaml(composeYaml)
+            setTplModal(true)
+          }}
+          onReloadStacks={() => void load()}
+          confirm={confirm}
+          toast={toast}
+        />
       )}
 
       {tab === 'images' && (

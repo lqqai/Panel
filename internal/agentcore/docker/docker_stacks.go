@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -152,6 +153,219 @@ func (m *Manager) StackComposeFile(idOrName string) (string, error) {
 		return "", fmt.Errorf("docker-compose.yml not found: %w", statErr)
 	}
 	return composeFile, nil
+}
+
+// DiscoveredStack describes a host Docker Compose project discovered via container labels.
+type DiscoveredStack struct {
+	Name        string   `json:"name"`
+	WorkDir     string   `json:"work_dir"`
+	ConfigFiles []string `json:"config_files"`
+	Status      string   `json:"status"`
+	Running     int      `json:"running"`
+	Total       int      `json:"total"`
+	Services    []string `json:"services"`
+	Managed     bool     `json:"managed"`
+}
+
+func parseDiscoveredStacks(output string, managedNames map[string]bool) []DiscoveredStack {
+	type acc struct {
+		item    DiscoveredStack
+		svcSet  map[string]bool
+		fileSet map[string]bool
+	}
+	byName := map[string]*acc{}
+	for _, raw := range strings.Split(strings.TrimSpace(output), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		parts := strings.Split(line, "\t")
+		if len(parts) < 5 {
+			continue
+		}
+		name := strings.TrimSpace(parts[0])
+		if name == "" {
+			continue
+		}
+		workDir := strings.TrimSpace(parts[1])
+		cfgList := strings.TrimSpace(parts[2])
+		svc := strings.TrimSpace(parts[3])
+		state := strings.ToLower(strings.TrimSpace(parts[4]))
+
+		a, ok := byName[name]
+		if !ok {
+			a = &acc{
+				item: DiscoveredStack{
+					Name:        name,
+					WorkDir:     workDir,
+					ConfigFiles: []string{},
+					Services:    []string{},
+					Managed:     managedNames[name],
+				},
+				svcSet:  map[string]bool{},
+				fileSet: map[string]bool{},
+			}
+			byName[name] = a
+		}
+		if a.item.WorkDir == "" && workDir != "" {
+			a.item.WorkDir = workDir
+		}
+		if cfgList != "" {
+			for _, cf := range strings.Split(cfgList, ",") {
+				cf = strings.TrimSpace(cf)
+				if cf != "" && !a.fileSet[cf] {
+					a.fileSet[cf] = true
+					a.item.ConfigFiles = append(a.item.ConfigFiles, cf)
+				}
+			}
+		}
+		if svc != "" && !a.svcSet[svc] {
+			a.svcSet[svc] = true
+			a.item.Services = append(a.item.Services, svc)
+		}
+		a.item.Total++
+		if state == "running" {
+			a.item.Running++
+		}
+	}
+
+	out := make([]DiscoveredStack, 0, len(byName))
+	for _, a := range byName {
+		sort.Strings(a.item.Services)
+		switch {
+		case a.item.Running == 0:
+			a.item.Status = "stopped"
+		case a.item.Running >= a.item.Total:
+			a.item.Status = "running"
+		default:
+			a.item.Status = "partial"
+		}
+		out = append(out, a.item)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Managed != out[j].Managed {
+			return !out[i].Managed
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+func (m *Manager) managedStackNames() map[string]bool {
+	managed := map[string]bool{}
+	if m == nil || m.st == nil || m.st.DB == nil {
+		return managed
+	}
+	rows, err := m.st.DB.Query(`SELECT name FROM compose_stacks WHERE node_id='local'`)
+	if err != nil {
+		return managed
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var nm string
+		if rows.Scan(&nm) == nil && nm != "" {
+			managed[nm] = true
+		}
+	}
+	return managed
+}
+
+// DiscoverHostStacks inspects Docker container labels to find host Compose stacks.
+func (m *Manager) DiscoverHostStacks() ([]DiscoveredStack, error) {
+	if !m.Available() {
+		return []DiscoveredStack{}, nil
+	}
+	out, err := exec.Command(
+		"docker", "ps", "-a",
+		"--filter", "label=com.docker.compose.project",
+		"--format", `{{.Label "com.docker.compose.project"}}{{"\t"}}{{.Label "com.docker.compose.project.working_dir"}}{{"\t"}}{{.Label "com.docker.compose.project.config_files"}}{{"\t"}}{{.Label "com.docker.compose.service"}}{{"\t"}}{{.State}}`,
+	).Output()
+	if err != nil {
+		return []DiscoveredStack{}, err
+	}
+	return parseDiscoveredStacks(string(out), m.managedStackNames()), nil
+}
+
+func readVerifiedComposeAndEnv(name, configFile string, discovered []DiscoveredStack) (cleanName, yamlText, envText string, err error) {
+	name = strings.TrimSpace(name)
+	configFile = strings.TrimSpace(configFile)
+	if name == "" || configFile == "" {
+		return "", "", "", errors.New("stack name and config_file are required")
+	}
+	cleanCfg := filepath.Clean(configFile)
+	if !filepath.IsAbs(cleanCfg) {
+		return "", "", "", errors.New("config_file must be an absolute path")
+	}
+	ext := strings.ToLower(filepath.Ext(cleanCfg))
+	if ext != ".yml" && ext != ".yaml" {
+		return "", "", "", errors.New("config_file must end with .yml or .yaml")
+	}
+	allowed := false
+	for _, d := range discovered {
+		if d.Name != name {
+			continue
+		}
+		for _, cf := range d.ConfigFiles {
+			if filepath.Clean(cf) == cleanCfg {
+				allowed = true
+				break
+			}
+		}
+		if allowed {
+			break
+		}
+	}
+	if !allowed {
+		return "", "", "", errors.New("config_file does not belong to a discovered docker compose project")
+	}
+	info, statErr := os.Stat(cleanCfg)
+	if statErr != nil {
+		return "", "", "", fmt.Errorf("stat compose file: %w", statErr)
+	}
+	if !info.Mode().IsRegular() {
+		return "", "", "", errors.New("compose file must be a regular file")
+	}
+	if info.Size() > 1<<20 {
+		return "", "", "", errors.New("compose file exceeds 1 MiB limit")
+	}
+	yamlBytes, rerr := os.ReadFile(cleanCfg)
+	if rerr != nil {
+		return "", "", "", fmt.Errorf("read compose file: %w", rerr)
+	}
+	envPath := filepath.Join(filepath.Dir(cleanCfg), ".env")
+	if eInfo, eStatErr := os.Stat(envPath); eStatErr == nil && eInfo.Mode().IsRegular() && eInfo.Size() <= 256*1024 {
+		if eb, eErr := os.ReadFile(envPath); eErr == nil {
+			envText = string(eb)
+		}
+	}
+	cleanName = regexp.MustCompile(`[^a-zA-Z0-9_-]`).ReplaceAllString(name, "")
+	if cleanName == "" {
+		return "", "", "", errors.New("invalid stack name")
+	}
+	return cleanName, string(yamlBytes), envText, nil
+}
+
+// AdoptExternalStack safely imports a discovered host Docker Compose project into Panel management.
+func (m *Manager) AdoptExternalStack(name, configFile string) (cleanName, yamlText, envText string, err error) {
+	discovered, derr := m.DiscoverHostStacks()
+	if derr != nil {
+		return "", "", "", derr
+	}
+	cleanName, yamlText, envText, err = readVerifiedComposeAndEnv(name, configFile, discovered)
+	if err != nil {
+		return "", "", "", err
+	}
+	if _, serr := m.SaveAndRunStack(cleanName, yamlText, envText, "save"); serr != nil {
+		return "", "", "", serr
+	}
+	// Reflect current running state immediately.
+	for _, d := range discovered {
+		if d.Name == name && d.Status == "running" {
+			_, _ = m.st.DB.Exec(`UPDATE compose_stacks SET status='running', updated_at=? WHERE node_id='local' AND name=?`, time.Now().Unix(), cleanName)
+			break
+		}
+	}
+	return cleanName, yamlText, envText, nil
 }
 
 func (m *Manager) DeleteStack(idOrName string) error {

@@ -1,6 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Button, Input, Label, TextArea } from '@heroui/react'
+import { Copy, QrCode, ShieldCheck, X } from 'lucide-react'
 import { api, copyText } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
+import { QrCodeSvg } from '../QrCodeSvg'
 import { HeroCheckbox, Modal } from '../UiPrimitives'
 import {
   buildHy2ShareURI,
@@ -8,6 +11,7 @@ import {
   buildYamabikoClientConfig,
   extractHy2Password,
   extractTsubasaPassword,
+  extractTunnelFirewallRule,
   randomSecret,
   replaceHy2Password,
   replaceTsubasaPassword,
@@ -48,6 +52,67 @@ export function TunnelConfigModal({
   const hy2Dir = tunnel.config_path.replace(/[/\\][^/\\]+$/, '') || '/opt/panel/data/tunnels/hysteria2'
   const hy2Cert = `${hy2Dir}/server.crt`
   const hy2Key = `${hy2Dir}/server.key`
+  const [qrUri, setQrUri] = useState('')
+  const [qrMatrix, setQrMatrix] = useState<boolean[][] | null>(null)
+  const [qrLoading, setQrLoading] = useState(false)
+  const [fwLoading, setFwLoading] = useState(false)
+  const fwRule = extractTunnelFirewallRule(tunnel.id, tunCfg)
+
+  useEffect(() => {
+    setQrUri('')
+    setQrMatrix(null)
+  }, [tunnel.id, tunCfg])
+
+  const openShareQR = async () => {
+    const share =
+      tunnel.id === 'tsubasa'
+        ? buildTsubasaShareURI(tunCfg, hostAddr)
+        : buildHy2ShareURI(tunCfg, hostAddr)
+    if (share.error) {
+      toast(share.error, true)
+      return
+    }
+    setQrLoading(true)
+    try {
+      const res = await api<{ matrix: boolean[][] }>('/api/v1/tools/qrcode', {
+        method: 'POST',
+        body: JSON.stringify({ text: share.uri }),
+      })
+      setQrUri(share.uri)
+      setQrMatrix(res.matrix || null)
+    } catch {
+      // handled by api() error toast
+    } finally {
+      setQrLoading(false)
+    }
+  }
+
+  const allowFirewallPort = async () => {
+    if (!fwRule) return
+    setFwLoading(true)
+    try {
+      await api('/api/v1/firewall/rules', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'allow',
+          proto: fwRule.proto,
+          port: fwRule.port,
+          source: '',
+          note: fwRule.note,
+        }),
+      })
+      toast(
+        t('已在防火墙放行 {port}/{proto}', 'Allowed {port}/{proto} in firewall', {
+          port: fwRule.port,
+          proto: fwRule.proto.toUpperCase(),
+        }),
+      )
+    } catch {
+      // handled by api() error toast
+    } finally {
+      setFwLoading(false)
+    }
+  }
   return (
     <Modal
       title={`${tunnel.name} · ${tunnel.installed ? t('配置与管理', 'Configure & Manage') : t('部署与初始化配置', 'Deploy & Configure')}`}
@@ -191,6 +256,15 @@ export function TunnelConfigModal({
               <Button
                 size="sm"
                 variant="outline"
+                isDisabled={qrLoading}
+                onPress={openShareQR}
+              >
+                <QrCode className="w-3.5 h-3.5 mr-1" />
+                {t('扫码导入', 'QR Code')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
                 onPress={async () => {
                   const { text, error } = buildYamabikoClientConfig(tunCfg, hostAddr)
                   if (error) {
@@ -262,9 +336,62 @@ export function TunnelConfigModal({
               >
                 {t('复制 hy2:// 链接', 'Copy hy2://')}
               </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                isDisabled={qrLoading}
+                onPress={openShareQR}
+              >
+                <QrCode className="w-3.5 h-3.5 mr-1" />
+                {t('扫码导入', 'QR Code')}
+              </Button>
             </>
           )}
+          {fwRule && (
+            <Button
+              size="sm"
+              variant="outline"
+              isDisabled={fwLoading}
+              onPress={allowFirewallPort}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 mr-1" />
+              {t('放行 {port}/{proto}', 'Allow {port}/{proto}', {
+                port: fwRule.port,
+                proto: fwRule.proto,
+              })}
+            </Button>
+          )}
         </div>
+
+        {qrMatrix && qrUri && (
+          <div className="panel-surface p-3 rounded-xl border border-[var(--border)] flex flex-col sm:flex-row items-center gap-3">
+            <QrCodeSvg matrix={qrMatrix} size={172} alt={`${tunnel.name} Share QR Code`} />
+            <div className="flex-1 min-w-0 space-y-2 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold">
+                  {t('手机客户端扫码导入', 'Scan to Import on Mobile')}
+                </span>
+                <Button size="sm" variant="outline" isIconOnly aria-label={t('关闭二维码', 'Close QR Code')} onPress={() => { setQrUri(''); setQrMatrix(null) }}>
+                  <X className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+              <pre className="mono text-[10.5px] p-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border)] whitespace-pre-wrap break-all max-h-24 overflow-y-auto">
+                {qrUri}
+              </pre>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={async () => {
+                  await copyText(qrUri)
+                  toast(t('已复制分享链接', 'Copied share link'))
+                }}
+              >
+                <Copy className="w-3 h-3 mr-1" />
+                {t('复制链接', 'Copy URI')}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {tunnel.id === 'tsubasa' && (
           <div className="panel-surface p-2 text-[11px] text-[var(--text-muted)] leading-relaxed">

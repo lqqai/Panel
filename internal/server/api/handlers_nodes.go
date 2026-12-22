@@ -27,6 +27,7 @@ import (
 func fillLocalNodeIP(r *http.Request, n *nodehub.NodeInfo) {
 	if n.IsLocal {
 		n.AgentVersion = version.Version
+		n.AgentCommit = version.ShortCommit()
 		if n.PublicIP == "" || n.PublicIP == "127.0.0.1" {
 			reqHost := extractHost(r.Host)
 			if reqHost != "" && reqHost != "127.0.0.1" && reqHost != "localhost" {
@@ -250,7 +251,43 @@ func fileSHA256Hex(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+func filterNodesForUpgrade(nodes []nodehub.NodeInfo, onlyOutdated bool, nodeIDs []string, masterVer, masterCommit string) (targets []nodehub.NodeInfo, skippedUpToDate []nodehub.NodeInfo) {
+	allowSet := map[string]bool{}
+	for _, id := range nodeIDs {
+		if trimmed := strings.TrimSpace(id); trimmed != "" {
+			allowSet[trimmed] = true
+		}
+	}
+	for _, n := range nodes {
+		if n.IsLocal || n.Status != "online" {
+			continue
+		}
+		if len(allowSet) > 0 && !allowSet[n.ID] {
+			continue
+		}
+		if onlyOutdated && !version.IsOutdated(n.AgentVersion, n.AgentCommit, masterVer, masterCommit) {
+			skippedUpToDate = append(skippedUpToDate, n)
+			continue
+		}
+		targets = append(targets, n)
+	}
+	return targets, skippedUpToDate
+}
+
 func (s *Server) handleNodesUpgradeAll(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		OnlyOutdated bool     `json:"only_outdated"`
+		NodeIDs      []string `json:"node_ids"`
+	}
+	if r.Body != nil {
+		if body, err := io.ReadAll(io.LimitReader(r.Body, 64*1024)); err == nil && len(strings.TrimSpace(string(body))) > 0 {
+			_ = json.Unmarshal(body, &req)
+		}
+	}
+	if r.URL.Query().Get("only_outdated") == "1" || strings.EqualFold(r.URL.Query().Get("only_outdated"), "true") {
+		req.OnlyOutdated = true
+	}
+
 	host := extractHost(r.Host)
 	if !reHostSafe.MatchString(host) {
 		host = "127.0.0.1"
@@ -262,15 +299,22 @@ func (s *Server) handleNodesUpgradeAll(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 	nodes, _ := s.hub.ListNodes()
+	targets, skipped := filterNodesForUpgrade(nodes, req.OnlyOutdated, req.NodeIDs, version.Version, version.ShortCommit())
+	taskTitle := "批量升级在线 Agent"
+	if len(req.NodeIDs) == 1 {
+		taskTitle = "升级远程 Agent"
+	} else if req.OnlyOutdated {
+		taskTitle = "批量升级落后 Agent"
+	}
 	dlTicket := s.issueAgentDownloadTicket(10 * time.Minute)
-	tsk := s.taskMgr.StartAsyncStreamContext("local", "upgrade_agents", "批量升级在线 Agent", func(ctx context.Context, appendLog func(string)) error {
+	tsk := s.taskMgr.StartAsyncStreamContext("local", "upgrade_agents", taskTitle, func(ctx context.Context, appendLog func(string)) error {
+		for _, n := range skipped {
+			appendLog(fmt.Sprintf("[upgrade] skipped %s (%s): already up to date (%s %s)\n", n.Name, n.ID, n.AgentVersion, n.AgentCommit))
+		}
 		count := 0
-		for _, n := range nodes {
+		for _, n := range targets {
 			if err := ctx.Err(); err != nil {
 				return err
-			}
-			if n.IsLocal || n.Status != "online" {
-				continue
 			}
 			arch := normalizeAgentArch(n.Arch)
 			binPath, ok := findAgentBinary(arch)

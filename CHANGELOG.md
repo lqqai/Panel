@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.1 (2026-12-22)
+
+- **版本规范与节点精准升级**：递增版本号至 `v1.0.1` 并全链路注入 7 位 Git `Commit` SHA（`Makefile`、`Dockerfile`、`Jenkinsfile`、`release.yml`）；数据库升级至 **Schema v6**（`nodes.agent_commit`），节点状态墙与「接入与升级」自动标识落后节点并提供 **「仅升级落后节点」** 与单节点一键升级（`POST /api/v1/nodes/upgrade-all` 支持 `only_outdated` / `node_ids`）；补齐 `internal/version` 单元测试实现 Go 全包测试覆盖。
+- **AI 悬浮窗 Markdown 渲染与多会话持久化**：引入零 `dangerouslySetInnerHTML` 的纯 React Markdown 渲染器（支持标题、加粗/斜体、行内代码、列表、引用、表格、任意语言代码块一键复制，及 `bash/sh` 风险分级执行）；新增 `localStorage` 多会话历史持久化（支持新建、切换、删除最近 20 个会话）。
+- **Tsubasa / Hysteria 2 二维码导入与一键放行端口**：新增 `POST /api/v1/tools/qrcode`，配置弹窗支持一键生成 `tsubasa://` / `hysteria2://` 扫码导入二维码，并自动解析监听端口（含范围端口与 UDP 协议）一键写入主机防火墙放行规则。
+- **WebSSH 多标签页终端会话**：升级 `XTermPanel` 与独立 `SshTerminalWorkspace`，支持同时保持多个本机 PTY 与远程 SSH 会话（切换标签不中断连接、状态点实时显示、一键新建/重连/关闭标签）。
+- **宿主机 Docker Compose 自动发现与一键纳管**：新增 `GET /api/v1/docker/stacks/discovered` 与 `POST /api/v1/docker/stacks/adopt`，自动扫描带 Compose 标签的外部项目并严格校验 `config_files` 归属后一键纳管读取 `docker-compose.yml` 与同级 `.env`。
+- **视图拆分、组件测试与依赖治理**：抽离 `DockerComposeTab`、`SettingsAiTab`、`FirewallTab`、`FileModals` 与 `SshTerminalWorkspace`；新增 React 19 + `jsdom` 组件测试套件（覆盖 `AiDrawer`、`TunnelConfigModal`、`DockerComposeTab` RBAC 与交互）；升级 Docker Actions 至 v4/v6/v7（消除 Node 20 弃用警告）、升级 `@types/react` 至 `19.3.4` 并在 `.github/dependabot.yml` 忽略冲突大版本（`vite 8`、`@xterm/xterm 6`）；同步 `docs/openapi.yaml` 至 `1.0.1`。
+
 ## v1.0.0 (2026-12-20)
 
 - **架构与界面**：Go 单二进制（`go:embed` 内置 HeroUI v3 极简黑白前端，支持中英文切换、页面可见性感知轮询、严格 TypeScript `noUnusedLocals`/`noUnusedParameters` 校验与生产强制 HTTPS）。

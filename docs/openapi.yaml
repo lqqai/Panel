@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Panel API
-  version: 1.0.0
+  version: 1.0.1
   description: |
     Panel 多节点 Linux 服务器集中运维面板 HTTP API。
     - 统一响应信封：`{ "code": 0, "data": ..., "message": "ok" }`（非 0 表示错误码）。
@@ -136,3 +136,36 @@ paths:
     post: { summary: 创建或更新通知渠道（凭据加密保存，TG 支持双向交互开关）, responses: { "200": { description: ok } } }
   /api/v1/metrics/prometheus:
     get: { summary: 导出面板与各节点 Prometheus 指标, responses: { "200": { description: text/plain metrics } } }
+  /api/v1/system/version:
+    get: { summary: 获取当前版本、短 Commit SHA、构建时间及可选 GitHub Release 检查, responses: { "200": { description: ok } } }
+  /api/v1/nodes/upgrade-all:
+    post:
+      summary: 批量升级在线远程 Agent（支持 only_outdated 与 node_ids 精准筛选）
+      responses: { "200": { description: 异步升级任务 } }
+  /api/v1/docker/containers/check-updates:
+    post: { summary: 检测容器镜像远端 Digest 更新（支持多架构 manifest list）, responses: { "200": { description: ok } } }
+  /api/v1/docker/containers/{id}/upgrade:
+    post:
+      summary: 拉取最新镜像并安全重建容器（失败自动回滚）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/docker/stacks/discovered:
+    get: { summary: 自动发现宿主机上已运行的 Docker Compose 项目, responses: { "200": { description: ok } } }
+  /api/v1/docker/stacks/adopt:
+    post: { summary: 校验标签路径并一键纳管宿主机外部 Compose 项目, responses: { "200": { description: ok } } }
+  /api/v1/tools/qrcode:
+    post: { summary: 将分享链接编码为二维码布尔矩阵（供 SVG 渲染）, responses: { "200": { description: matrix } } }
+  /api/v1/audits:
+    delete:
+      summary: 清空操作审计日志（可选 ?category= 筛选，需 security:write）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/ai/providers/models:
+    post: { summary: 拉取 OpenAI 兼容或 Cloudflare Workers AI 可用模型列表, responses: { "200": { description: ok } } }
+  /api/v1/ai/chat/stream:
+    post: { summary: 流式 AI 对话（SSE，支持 provider_id 与 model 覆盖）, responses: { "200": { description: text/event-stream } } }
+  /status/{slug}:
+    get:
+      summary: 公开多节点探针状态页（脱敏无 JS，支持 ?theme=dark|light）
+      security: []
+      responses: { "200": { description: HTML } }

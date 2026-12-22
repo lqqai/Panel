@@ -56,6 +56,7 @@ type NodeInfo struct {
 	Arch            string   `json:"arch"`
 	KernelVersion   string   `json:"kernel_version"`
 	AgentVersion    string   `json:"agent_version"`
+	AgentCommit     string   `json:"agent_commit"`
 	Status          string   `json:"status"`
 	LatencyMs       int      `json:"latency_ms"`
 	Tags            []string `json:"tags"`
@@ -349,7 +350,7 @@ func parseTagsJSON(raw string) []string {
 }
 
 func (h *Hub) ListNodes() ([]NodeInfo, error) {
-	rows, err := h.st.DB.Query(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, COALESCE(sort_order, 0),
+	rows, err := h.st.DB.Query(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, COALESCE(agent_commit,''), status, latency_ms, tags_json, COALESCE(sort_order, 0),
 		COALESCE(provider,''), COALESCE(node_group,''), COALESCE(expire_at,0), COALESCE(NULLIF(billing_cycle,''),'monthly'), COALESCE(renew_price,0), COALESCE(NULLIF(currency,''),'CNY'),
 		COALESCE(traffic_limit_gb,0), COALESCE(NULLIF(traffic_reset_day,0),1), COALESCE(NULLIF(traffic_mode,''),'both'), COALESCE(asset_notes,''), last_seen_at
 		FROM nodes ORDER BY COALESCE(sort_order, 0) ASC, is_local DESC, created_at ASC`)
@@ -362,7 +363,7 @@ func (h *Hub) ListNodes() ([]NodeInfo, error) {
 		var n NodeInfo
 		var loc int
 		var tagsRaw string
-		if rows.Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder,
+		if rows.Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.AgentCommit, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder,
 			&n.Provider, &n.NodeGroup, &n.ExpireAt, &n.BillingCycle, &n.RenewPrice, &n.Currency, &n.TrafficLimitGB, &n.TrafficResetDay, &n.TrafficMode, &n.AssetNotes, &n.LastSeenAt) == nil {
 			n.IsLocal = loc == 1
 			n.Tags = parseTagsJSON(tagsRaw)
@@ -376,11 +377,11 @@ func (h *Hub) GetNode(id string) (NodeInfo, error) {
 	var n NodeInfo
 	var loc int
 	var tagsRaw string
-	err := h.st.DB.QueryRow(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, status, latency_ms, tags_json, COALESCE(sort_order, 0),
+	err := h.st.DB.QueryRow(`SELECT id, name, is_local, public_ip, region_mode, os, arch, kernel_version, agent_version, COALESCE(agent_commit,''), status, latency_ms, tags_json, COALESCE(sort_order, 0),
 		COALESCE(provider,''), COALESCE(node_group,''), COALESCE(expire_at,0), COALESCE(NULLIF(billing_cycle,''),'monthly'), COALESCE(renew_price,0), COALESCE(NULLIF(currency,''),'CNY'),
 		COALESCE(traffic_limit_gb,0), COALESCE(NULLIF(traffic_reset_day,0),1), COALESCE(NULLIF(traffic_mode,''),'both'), COALESCE(asset_notes,''), last_seen_at
 		FROM nodes WHERE id=?`, id).
-		Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder,
+		Scan(&n.ID, &n.Name, &loc, &n.PublicIP, &n.RegionMode, &n.OS, &n.Arch, &n.KernelVersion, &n.AgentVersion, &n.AgentCommit, &n.Status, &n.LatencyMs, &tagsRaw, &n.SortOrder,
 			&n.Provider, &n.NodeGroup, &n.ExpireAt, &n.BillingCycle, &n.RenewPrice, &n.Currency, &n.TrafficLimitGB, &n.TrafficResetDay, &n.TrafficMode, &n.AssetNotes, &n.LastSeenAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -762,8 +763,12 @@ func (h *Hub) HandleAgentWS(w http.ResponseWriter, r *http.Request) {
 	osName := r.URL.Query().Get("os")
 	arch := r.URL.Query().Get("arch")
 	ver := r.URL.Query().Get("version")
-	_, _ = h.st.DB.Exec(`UPDATE nodes SET status='online', os=COALESCE(NULLIF(?,''),os), arch=COALESCE(NULLIF(?,''),arch), agent_version=COALESCE(NULLIF(?,''),agent_version), last_seen_at=?, updated_at=? WHERE id=?`,
-		osName, arch, ver, now, now, dbNodeID)
+	commit := strings.TrimSpace(r.URL.Query().Get("commit"))
+	if len(commit) > 40 {
+		commit = commit[:40]
+	}
+	_, _ = h.st.DB.Exec(`UPDATE nodes SET status='online', os=COALESCE(NULLIF(?,''),os), arch=COALESCE(NULLIF(?,''),arch), agent_version=COALESCE(NULLIF(?,''),agent_version), agent_commit=COALESCE(NULLIF(?,''),agent_commit), last_seen_at=?, updated_at=? WHERE id=?`,
+		osName, arch, ver, commit, now, now, dbNodeID)
 
 	// Optional one-time secret rotation when agent advertises cap=rotate and still uses enroll token
 	var pendingRotatedSecret string

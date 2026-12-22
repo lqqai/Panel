@@ -164,6 +164,7 @@ func (s *Server) handleSystemVersion(w http.ResponseWriter, r *http.Request) {
 	mode := s.updateTargetMode()
 	resp := map[string]any{
 		"version":         version.Version,
+		"commit":          version.ShortCommit(),
 		"build_time":      version.BuildTime,
 		"os":              runtime.GOOS,
 		"arch":            runtime.GOARCH,

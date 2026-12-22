@@ -3,7 +3,7 @@ import { Button, Chip, Input, Label, TextArea } from '@heroui/react'
 import { api, copyText, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { navigateTo, useHashTab } from '../lib/nav'
-import { XTermPanel } from '../components/XTermPanel'
+import { SshTermSession, SshTerminalWorkspace } from '../components/ssh/SshTerminalWorkspace'
 import {
   ConfirmDialog,
   HeroSelect,
@@ -125,8 +125,92 @@ export function SshView({
   const [snipContent, setSnipContent] = useState('')
 
   const [pendingTermInput, setPendingTermInput] = useState('')
-  const [reconnectTick, setReconnectTick] = useState(0)
-  const [activeHost, setActiveHost] = useState<{ id: string; label: string } | null>(null)
+  const sessionSeqRef = useRef(1)
+  const sendersRef = useRef<Record<string, (data: string) => void>>({})
+  const [termSessions, setTermSessions] = useState<SshTermSession[]>(() => [
+    {
+      key: 'local-1',
+      hostId: null,
+      title: t('本机 PTY', 'Local PTY'),
+      subtitle: 'bash / shell (local)',
+      status: 'connecting',
+      reconnectTick: 0,
+    },
+  ])
+  const [activeTermKey, setActiveTermKey] = useState('local-1')
+  const activeTermKeyRef = useRef(activeTermKey)
+  activeTermKeyRef.current = activeTermKey
+
+  const openLocalTab = () => {
+    sessionSeqRef.current += 1
+    const key = `local-${sessionSeqRef.current}`
+    setTermSessions((prev) => [
+      ...prev,
+      {
+        key,
+        hostId: null,
+        title: `${t('本机 PTY', 'Local PTY')} #${sessionSeqRef.current}`,
+        subtitle: 'bash / shell (local)',
+        status: 'connecting',
+        reconnectTick: 0,
+      },
+    ])
+    setActiveTermKey(key)
+  }
+
+  const openHostTab = (h: SSHHostItem, forceNew = false) => {
+    if (!forceNew) {
+      const existing = termSessions.find((s) => s.hostId === h.id)
+      if (existing) {
+        setActiveTermKey(existing.key)
+        return
+      }
+    }
+    sessionSeqRef.current += 1
+    const key = `host-${h.id}-${sessionSeqRef.current}`
+    setTermSessions((prev) => [
+      ...prev,
+      {
+        key,
+        hostId: h.id,
+        title: h.name,
+        subtitle: `${h.username}@${h.host}:${h.port}`,
+        status: 'connecting',
+        reconnectTick: 0,
+      },
+    ])
+    setActiveTermKey(key)
+  }
+
+  const closeTermTab = (key: string) => {
+    delete sendersRef.current[key]
+    setTermSessions((prev) => {
+      if (prev.length <= 1) return prev
+      const idx = prev.findIndex((s) => s.key === key)
+      const next = prev.filter((s) => s.key !== key)
+      if (activeTermKeyRef.current === key) {
+        const pick = next[Math.max(0, idx - 1)] || next[0]
+        if (pick) setActiveTermKey(pick.key)
+      }
+      return next
+    })
+  }
+
+  const reconnectTermTab = (key: string) => {
+    setTermSessions((prev) =>
+      prev.map((s) => (s.key === key ? { ...s, status: 'connecting', reconnectTick: s.reconnectTick + 1 } : s)),
+    )
+  }
+
+  useEffect(() => {
+    if (!pendingTermInput) return
+    const send = sendersRef.current[activeTermKey]
+    const active = termSessions.find((s) => s.key === activeTermKey)
+    if (send && active?.status === 'open') {
+      send(pendingTermInput.replace(/[\r\n]+$/g, ''))
+      setPendingTermInput('')
+    }
+  }, [pendingTermInput, activeTermKey, termSessions])
 
   const load = async () => {
     try {
@@ -154,16 +238,16 @@ export function SshView({
     }
   }
 
-  const activeHostRef = useRef(activeHost)
-  activeHostRef.current = activeHost
-
   useEffect(() => {
     load()
     const onNode = () => {
       load()
-      if (!activeHostRef.current) {
-        setReconnectTick((n) => n + 1)
-      }
+      // Only reconnect local PTY tabs; keep remote saved-host SSH tabs intact.
+      setTermSessions((prev) =>
+        prev.map((s) =>
+          s.hostId === null ? { ...s, status: 'connecting', reconnectTick: s.reconnectTick + 1 } : s,
+        ),
+      )
     }
     window.addEventListener('panel:node-changed', onNode)
     return () => window.removeEventListener('panel:node-changed', onNode)
@@ -238,8 +322,8 @@ export function SshView({
               >
                 {t('✦ AI 终端助手', '✦ AI CLI Helper')}
               </Button>
-              <Button size="sm" variant="outline" onPress={() => setReconnectTick((x) => x + 1)}>
-                {t('重连终端', 'Reconnect')}
+              <Button size="sm" variant="outline" onPress={() => reconnectTermTab(activeTermKey)}>
+                {t('重连当前标签', 'Reconnect Tab')}
               </Button>
             </>
           )}
@@ -284,34 +368,28 @@ export function SshView({
               </>
             }
           >
-            <div className={`panel-surface p-2 mono text-[11px] flex items-center justify-between ${!activeHost ? 'border-[var(--text)]' : ''}`}>
+            <div className={`panel-surface p-2 mono text-[11px] flex items-center justify-between ${termSessions.find((s) => s.key === activeTermKey)?.hostId === null ? 'border-[var(--text)]' : ''}`}>
               <span>
-                <StatusDot ok={!activeHost} /> {t('本机 PTY Shell', 'Local PTY Shell')}
+                <StatusDot ok={termSessions.some((s) => s.hostId === null && s.status === 'open')} /> {t('本机 PTY Shell', 'Local PTY Shell')}
               </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() => {
-                  setActiveHost(null)
-                  setReconnectTick((x) => x + 1)
-                }}
-              >
-                {t('连接', 'Connect')}
+              <Button size="sm" variant="outline" onPress={openLocalTab}>
+                {t('+ 新建标签', '+ New Tab')}
               </Button>
             </div>
-            {hosts.map((h) => (
+            {hosts.map((h) => {
+              const hasOpen = termSessions.some((s) => s.hostId === h.id)
+              const isFocused = termSessions.find((s) => s.key === activeTermKey)?.hostId === h.id
+              return (
               <div
                 key={h.id}
-                className={`panel-surface p-2 mono text-[11px] flex items-center justify-between gap-1 ${activeHost?.id === h.id ? 'border-[var(--text)]' : ''}`}
+                className={`panel-surface p-2 mono text-[11px] flex items-center justify-between gap-1 ${isFocused ? 'border-[var(--text)]' : ''}`}
               >
                 <button
                   className="truncate text-left cursor-pointer hover:underline flex-1 min-w-0"
-                  onClick={() => {
-                    setActiveHost({ id: h.id, label: `${h.username}@${h.host}:${h.port}` })
-                    setReconnectTick((x) => x + 1)
-                  }}
+                  onClick={() => openHostTab(h)}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
+                    {hasOpen && <StatusDot ok={termSessions.some((s) => s.hostId === h.id && s.status === 'open')} />}
                     <span className="font-medium truncate">{h.name}</span>
                     <Chip size="sm" variant="soft" className="mono text-[9px] px-1.5 h-4 shrink-0">
                       {h.auth_type === 'both'
@@ -325,6 +403,9 @@ export function SshView({
                     {h.username}@{h.host}:{h.port}
                   </div>
                 </button>
+                <Button size="sm" variant="outline" onPress={() => openHostTab(h, true)}>
+                  +
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
@@ -352,7 +433,25 @@ export function SshView({
                       danger: true,
                       onConfirm: async () => {
                         await api(`/api/v1/ssh/hosts/${h.id}`, { method: 'DELETE' })
-                        if (activeHost?.id === h.id) setActiveHost(null)
+                        setTermSessions((prev) => {
+                          const rem = prev.filter((s) => s.hostId !== h.id)
+                          if (rem.length === 0) {
+                            return [
+                              {
+                                key: 'local-1',
+                                hostId: null,
+                                title: t('本机 PTY', 'Local PTY'),
+                                subtitle: 'bash / shell (local)',
+                                status: 'connecting',
+                                reconnectTick: 0,
+                              },
+                            ]
+                          }
+                          if (!rem.some((s) => s.key === activeTermKeyRef.current)) {
+                            setActiveTermKey(rem[0].key)
+                          }
+                          return rem
+                        })
                         load()
                       },
                     })
@@ -361,27 +460,27 @@ export function SshView({
                   {t('删', 'Del')}
                 </Button>
               </div>
-            ))}
+              )
+            })}
           </ViewportCard>
 
-          <ViewportCard
-            className="lg:col-span-3 min-h-[380px] lg:min-h-0"
-            bodyClassName="flex flex-col overflow-hidden p-2"
-            header={
-              <span className="mono text-[11px] font-medium">
-                {activeHost ? `REMOTE SSH · ${activeHost.label}` : t('PTY · bash / shell (本机)', 'PTY · bash / shell (Local)')}
-              </span>
-            }
-          >
-            <XTermPanel
-              wsPath={activeHost ? `/ws/v1/ssh/terminal?host_id=${encodeURIComponent(activeHost.id)}` : '/ws/v1/ssh/terminal'}
-              skin={skin}
-              reconnectKey={`${reconnectTick}-${activeHost?.id || 'local'}`}
-              initialInput={pendingTermInput}
-              onInitialSent={() => setPendingTermInput('')}
-              className="flex-1 min-h-0"
-            />
-          </ViewportCard>
+          <SshTerminalWorkspace
+            sessions={termSessions}
+            activeKey={activeTermKey}
+            skin={skin}
+            pendingInput={pendingTermInput}
+            onClearPendingInput={() => setPendingTermInput('')}
+            onSelect={setActiveTermKey}
+            onClose={closeTermTab}
+            onNewLocal={openLocalTab}
+            onReconnect={reconnectTermTab}
+            onStatusChange={(key, status) => {
+              setTermSessions((prev) => prev.map((s) => (s.key === key ? { ...s, status } : s)))
+            }}
+            onSocketReady={(key, send) => {
+              sendersRef.current[key] = send
+            }}
+          />
         </div>
       )}
 

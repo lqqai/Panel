@@ -7,6 +7,7 @@ export function XTermPanel({
   wsPath,
   skin = 'black',
   reconnectKey = 0,
+  visible = true,
   className = '',
   initialInput = '',
   onInitialSent,
@@ -16,6 +17,7 @@ export function XTermPanel({
   wsPath: string
   skin?: 'white' | 'black'
   reconnectKey?: string | number
+  visible?: boolean
   className?: string
   initialInput?: string
   onInitialSent?: () => void
@@ -24,6 +26,7 @@ export function XTermPanel({
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
+  const syncSizeRef = useRef<(() => void) | null>(null)
   const skinRef = useRef(skin)
   skinRef.current = skin
   const initialRef = useRef(initialInput)
@@ -90,6 +93,7 @@ export function XTermPanel({
 
     const syncSize = () => {
       try {
+        if (!container.offsetParent) return
         fit.fit()
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
@@ -98,11 +102,13 @@ export function XTermPanel({
         // ignore transient layout errors
       }
     }
+    syncSizeRef.current = syncSize
     const ro = new ResizeObserver(syncSize)
     ro.observe(container)
     window.addEventListener('resize', syncSize)
 
     return () => {
+      syncSizeRef.current = null
       disp.dispose()
       ro.disconnect()
       window.removeEventListener('resize', syncSize)
@@ -113,6 +119,15 @@ export function XTermPanel({
       term.dispose()
     }
   }, [wsPath, reconnectKey])
+
+  useEffect(() => {
+    if (!visible) return
+    const raf = window.requestAnimationFrame(() => {
+      syncSizeRef.current?.()
+      termRef.current?.focus()
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [visible])
 
   useEffect(() => {
     if (!termRef.current) return

@@ -240,3 +240,60 @@ export function buildHy2ShareURI(
     uri: `hysteria2://${encodeURIComponent(password)}@${host}:${port}/?${params.toString()}#${encodeURIComponent(nodeLabel)}`,
   }
 }
+
+export interface TunnelFirewallRule {
+  port: string
+  proto: 'udp' | 'tcp' | 'both'
+  note: string
+}
+
+function normalizePortSpec(rawListen: string, defaultPort: string): string | null {
+  const s = (rawListen || '').trim() || `:${defaultPort}`
+  const idx = s.lastIndexOf(':')
+  const portPart = (idx >= 0 ? s.slice(idx + 1) : s).trim()
+  const rangeMatch = /^(\d{1,5})\s*-\s*(\d{1,5})$/.exec(portPart)
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1])
+    const b = Number(rangeMatch[2])
+    if (a >= 1 && a <= 65535 && b >= a && b <= 65535) {
+      return `${a}-${b}`
+    }
+    return null
+  }
+  const singleMatch = /^(\d{1,5})$/.exec(portPart)
+  if (singleMatch) {
+    const n = Number(singleMatch[1])
+    if (n >= 1 && n <= 65535) return String(n)
+  }
+  return null
+}
+
+export function extractTunnelFirewallRule(tunnelId: string, cfg: string): TunnelFirewallRule | null {
+  if (tunnelId === 'tsubasa') {
+    const map = parseTomlMap(cfg)
+    const port = normalizePortSpec(map.listen || '', '15300')
+    if (!port) return null
+    return { port, proto: 'udp', note: 'Tsubasa' }
+  }
+  if (tunnelId === 'hysteria2') {
+    let listen = ''
+    for (const raw of cfg.split(/\r?\n/)) {
+      const trim = raw.trim()
+      if (!trim || trim.startsWith('#')) continue
+      if (!raw.startsWith(' ') && !raw.startsWith('\t') && trim.startsWith('listen:')) {
+        listen = trim.slice('listen:'.length).trim().replace(/^["']|["']$/g, '')
+        break
+      }
+    }
+    const port = normalizePortSpec(listen, '8443')
+    if (!port) return null
+    return { port, proto: 'udp', note: 'Hysteria 2' }
+  }
+  if (tunnelId === 'frps') {
+    const map = parseTomlMap(cfg)
+    const port = normalizePortSpec(map.bindport || '', '7000')
+    if (!port) return null
+    return { port, proto: 'tcp', note: 'frps' }
+  }
+  return null
+}

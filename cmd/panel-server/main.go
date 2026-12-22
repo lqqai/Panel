@@ -102,6 +102,7 @@ func main() {
 	defer stop()
 
 	var tlsCfg *tls.Config
+	var agentTLSCfg *tls.Config
 	var tlsSelfSigned bool
 	var tlsFingerprint string
 	if useHTTPS {
@@ -116,7 +117,7 @@ func main() {
 		if ip := strings.TrimSpace(localPubIP); ip != "" && ip != "127.0.0.1" {
 			extraIPs = append(extraIPs, ip)
 		}
-		selfKP, _, certPath, _, cerr := vault.EnsureSelfSignedCert(dataDir, extraIPs, nil)
+		selfKP, selfFP, certPath, _, cerr := vault.EnsureSelfSignedCert(dataDir, extraIPs, nil)
 		if cerr != nil {
 			log.Fatalf("[PANEL] failed to initialize TLS certificate: %v", cerr)
 		}
@@ -138,6 +139,8 @@ func main() {
 		tlsSelfSigned = initSelf
 		tlsFingerprint = initFP
 		tlsCfg = &tls.Config{GetCertificate: hrc.GetCertificate, MinVersion: tls.VersionTLS12}
+		agentTLSCfg = &tls.Config{GetCertificate: hrc.GetAgentCertificate, MinVersion: tls.VersionTLS12}
+		srv.SetSelfSignedFingerprint(selfFP)
 		srv.SetTLSInfo(true, tlsSelfSigned, tlsFingerprint)
 		srv.SetTLSReloader(func() (string, bool) {
 			_, fp, self := hrc.ForceReload()
@@ -188,7 +191,7 @@ func main() {
 		apiHandler = srv.AgentRouter()
 	}
 	if useHTTPS && tlsCfg != nil {
-		apiLn = tls.NewListener(apiLn, tlsCfg)
+		apiLn = tls.NewListener(apiLn, agentTLSCfg)
 	}
 	apiSrv := &http.Server{Addr: apiAddr, Handler: apiHandler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 

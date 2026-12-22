@@ -5,7 +5,9 @@ import { api, fmtBps, fmtBytes, getCached, wsURL } from '../lib/api'
 import { useActiveNodeId } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { usePerm } from '../lib/perm'
+import { useUiMode } from '../lib/uiMode'
 import { navigateTo } from '../lib/nav'
+import { SimpleDashboard } from '../components/dashboard/SimpleDashboard'
 import { HeroProgress, HeroTabs, PageShell, StatusDot, ViewportCard } from '../components/UiPrimitives'
 import { NavKey } from '../components/Shell'
 
@@ -136,13 +138,19 @@ function drawDualLineChart(
 
 export function DashboardView({
   skin,
+  role = 'admin',
   onNavigate,
+  onAskAI,
 }: {
   skin: 'white' | 'black'
+  role?: 'admin' | 'viewer'
   onNavigate: (nav: NavKey) => void
+  onAskAI?: (prompt: string) => void
 }) {
   const { t } = useI18n()
   const { can } = usePerm()
+  const { isSimple, setMode } = useUiMode()
+  const isViewer = role === 'viewer'
   const activeNodeId = useActiveNodeId()
   const cachedOv = getCached<Overview>('/api/v1/metrics/overview')
   const [ov, setOv] = useState<Overview | null>(() => cachedOv ?? null)
@@ -254,6 +262,29 @@ export function DashboardView({
   }, [series, skin])
 
   const latest = ov?.latest
+
+  if (isSimple) {
+    return (
+      <PageShell className="overflow-y-auto">
+        <SimpleDashboard
+          hostname={ov?.hostname || ''}
+          uptimeText={ov?.uptime_text || ''}
+          cpuPct={latest?.cpu_pct ?? 0}
+          memPct={latest?.mem_pct ?? 0}
+          memUsed={latest?.mem_used_bytes ?? 0}
+          memTotal={latest?.mem_total_bytes ?? 0}
+          diskPct={ov?.disk_pct ?? 0}
+          diskUsed={ov?.disk_used ?? 0}
+          diskTotal={ov?.disk_total ?? 0}
+          summary={summary}
+          isViewer={isViewer}
+          onNavigate={onNavigate}
+          onAskAI={onAskAI}
+          onSwitchGeek={() => setMode('geek')}
+        />
+      </PageShell>
+    )
+  }
 
   return (
     <PageShell className="overflow-y-auto md:overflow-hidden">

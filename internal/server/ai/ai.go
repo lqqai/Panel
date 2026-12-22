@@ -271,7 +271,12 @@ func (s *Service) StreamChatWithModelContext(ctx context.Context, w http.Respons
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	sysPrompt := "你是 Panel 极简运维面板内置的 AI 运维助手。请给出简洁、可执行的排查建议、配置片段或 Linux 命令。严禁输出废话；所有命令仅作为预览建议由用户人工确认后再执行。"
+	sysPrompt := "你是 Panel 极简运维面板内置的 AI 运维助手。\n" +
+		"工作模式：面板支持自动执行你给出的纯只读 ` ```bash ` 诊断命令（单条命令或简单管道，不要用 for 循环或 $(...) / 反引号命令替换），并把真实输出自动回传给你继续分析；修改/高危命令会暂停等待用户批准。\n" +
+		"规则：\n" +
+		"1. 需要收集信息时，每次只给出 **1 个精简的只读 ` ```bash ` 代码块**，不要让用户手动执行或复制输出。\n" +
+		"2. 收到命令输出后，直接给出根因判断、关键指标表格和可执行修复方案；结论已充分时不要继续输出多余诊断命令。\n" +
+		"3. 输出简洁、结构清晰，不写废话。"
 	if scene != "" {
 		sysPrompt += "\n当前模块场景: " + scene
 	}

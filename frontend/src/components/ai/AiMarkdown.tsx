@@ -1,12 +1,11 @@
-import React from 'react'
-import { Button } from '@heroui/react'
-import { Copy, Play } from 'lucide-react'
+import React, { useState } from 'react'
+import { Button, Spinner } from '@heroui/react'
+import { Check, Copy, Play } from 'lucide-react'
 import { copyText } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
-import { parseInlineTokens, parseMarkdownBlocks } from './aiMarkdownParser'
+import { InlineToken, parseInlineTokens, parseMarkdownBlocks } from './aiMarkdownParser'
 
-function InlineContent({ text }: { text: string }) {
-  const tokens = parseInlineTokens(text)
+function RenderInlineTokens({ tokens }: { tokens: InlineToken[] }) {
   return (
     <>
       {tokens.map((tok, i) => {
@@ -23,12 +22,16 @@ function InlineContent({ text }: { text: string }) {
         if (tok.kind === 'bold') {
           return (
             <strong key={i} className="font-semibold text-[var(--text)]">
-              {tok.value}
+              <RenderInlineTokens tokens={tok.children} />
             </strong>
           )
         }
         if (tok.kind === 'italic') {
-          return <em key={i}>{tok.value}</em>
+          return (
+            <em key={i}>
+              <RenderInlineTokens tokens={tok.children} />
+            </em>
+          )
         }
         if (tok.kind === 'link') {
           return (
@@ -43,7 +46,6 @@ function InlineContent({ text }: { text: string }) {
             </a>
           )
         }
-        // Preserve soft line breaks inside paragraphs without raw HTML
         const lines = tok.value.split('\n')
         return (
           <React.Fragment key={i}>
@@ -60,18 +62,73 @@ function InlineContent({ text }: { text: string }) {
   )
 }
 
+function InlineContent({ text }: { text: string }) {
+  return <RenderInlineTokens tokens={parseInlineTokens(text)} />
+}
+
+function CodeBlock({
+  lang,
+  content,
+  runnable,
+  activeNode,
+  isViewer,
+  isRunning,
+  onRunCommand,
+}: {
+  lang: string
+  content: string
+  runnable: boolean
+  activeNode: string
+  isViewer: boolean
+  isRunning: boolean
+  onRunCommand: (cmd: string) => void
+}) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = async () => {
+    await copyText(content)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1400)
+  }
+
+  return (
+    <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden">
+      <div className="px-2.5 py-1 border-b border-[var(--border)] bg-[var(--surface-2)] flex items-center justify-between gap-2">
+        <span className="mono text-[10px] uppercase tracking-wider text-[var(--text-subtle)]">
+          {lang || 'text'}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="outline" onPress={() => void handleCopy()}>
+            {copied ? <Check className="w-3 h-3 mr-1" /> : <Copy className="w-3 h-3 mr-1" />}
+            {copied ? t('已复制', 'Copied') : t('复制', 'Copy')}
+          </Button>
+          {runnable && !isViewer && (
+            <Button size="sm" variant="primary" isDisabled={isRunning} onPress={() => onRunCommand(content)}>
+              {isRunning ? <Spinner size="sm" color="current" /> : <Play className="w-3 h-3 mr-1" />}
+              {isRunning ? t('执行中...', 'Running...') : t(`在 ${activeNode} 执行`, `Run on ${activeNode}`)}
+            </Button>
+          )}
+        </div>
+      </div>
+      <pre className="p-2.5 mono text-[12px] overflow-auto max-h-72 whitespace-pre">{content}</pre>
+    </div>
+  )
+}
+
 export function AiMarkdown({
   content,
   activeNode,
   isViewer,
+  runningCmd,
   onRunCommand,
 }: {
   content: string
   activeNode: string
   isViewer: boolean
+  runningCmd?: string
   onRunCommand: (cmd: string) => void
 }) {
-  const { t } = useI18n()
   const blocks = parseMarkdownBlocks(content)
 
   return (
@@ -79,26 +136,16 @@ export function AiMarkdown({
       {blocks.map((blk, idx) => {
         if (blk.kind === 'code') {
           return (
-            <div key={idx} className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden">
-              <div className="px-2.5 py-1 border-b border-[var(--border)] bg-[var(--surface-2)] flex items-center justify-between gap-2">
-                <span className="mono text-[10px] uppercase tracking-wider text-[var(--text-subtle)]">
-                  {blk.lang || 'text'}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <Button size="sm" variant="outline" onPress={() => copyText(blk.content)}>
-                    <Copy className="w-3 h-3 mr-1" />
-                    {t('复制', 'Copy')}
-                  </Button>
-                  {blk.runnable && !isViewer && (
-                    <Button size="sm" variant="primary" onPress={() => onRunCommand(blk.content)}>
-                      <Play className="w-3 h-3 mr-1" />
-                      {t(`在 ${activeNode} 执行`, `Run on ${activeNode}`)}
-                    </Button>
-                  )}
-                </div>
-              </div>
-              <pre className="p-2.5 mono text-[12px] overflow-x-auto whitespace-pre">{blk.content}</pre>
-            </div>
+            <CodeBlock
+              key={idx}
+              lang={blk.lang}
+              content={blk.content}
+              runnable={blk.runnable}
+              activeNode={activeNode}
+              isViewer={isViewer}
+              isRunning={Boolean(runningCmd && runningCmd === blk.content)}
+              onRunCommand={onRunCommand}
+            />
           )
         }
         if (blk.kind === 'heading') {

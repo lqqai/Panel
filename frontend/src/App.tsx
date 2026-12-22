@@ -5,6 +5,7 @@ import { translateDynamic, useI18n } from './lib/i18n'
 import { AuthGate } from './components/AuthGate'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { PermProvider } from './lib/perm'
+import { UiModeProvider } from './lib/uiMode'
 import { NAV_ITEMS, NavKey, Shell } from './components/Shell'
 
 const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })))
@@ -172,6 +173,7 @@ export default function App() {
   const userRole: 'admin' | 'viewer' = me?.role === 'admin' ? 'admin' : 'viewer'
 
   return (
+    <UiModeProvider>
     <PermProvider
       role={me?.role || userRole}
       isAdmin={me?.is_admin ?? me?.role === 'admin'}
@@ -209,7 +211,14 @@ export default function App() {
                 </div>
               }
             >
-              {activeNav === 'dashboard' && <DashboardView skin={skin} onNavigate={navigate} />}
+              {activeNav === 'dashboard' && (
+                <DashboardView
+                  skin={skin}
+                  role={userRole}
+                  onNavigate={navigate}
+                  onAskAI={userRole === 'viewer' ? undefined : setAiPrompt}
+                />
+              )}
               {activeNav === 'nodes' && <NodesView toast={toast} role={userRole} onOpenTerminal={() => navigate('ssh')} />}
               {activeNav === 'containers' && (
                 <ContainersView
@@ -270,5 +279,6 @@ export default function App() {
         ))}
       </div>
     </PermProvider>
+    </UiModeProvider>
   )
 }

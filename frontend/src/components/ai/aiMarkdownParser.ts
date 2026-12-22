@@ -9,8 +9,8 @@ export type MarkdownBlock =
 
 export type InlineToken =
   | { kind: 'text'; value: string }
-  | { kind: 'bold'; value: string }
-  | { kind: 'italic'; value: string }
+  | { kind: 'bold'; children: InlineToken[] }
+  | { kind: 'italic'; children: InlineToken[] }
   | { kind: 'code'; value: string }
   | { kind: 'link'; label: string; href: string }
 
@@ -171,7 +171,7 @@ export function isSafeHttpURL(href: string): boolean {
   return /^https?:\/\/[^\s<>"]+$/i.test(s)
 }
 
-export function parseInlineTokens(text: string): InlineToken[] {
+export function parseInlineTokens(text: string, depth = 0): InlineToken[] {
   const tokens: InlineToken[] = []
   const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]\n]+\]\(((?:[^()\s]|\([^()\s]*\))+)\))/g
   let lastIdx = 0
@@ -195,9 +195,17 @@ export function parseInlineTokens(text: string): InlineToken[] {
     if (raw.startsWith('`') && raw.endsWith('`')) {
       tokens.push({ kind: 'code', value: raw.slice(1, -1) })
     } else if (raw.startsWith('**') && raw.endsWith('**')) {
-      tokens.push({ kind: 'bold', value: raw.slice(2, -2) })
+      const inner = raw.slice(2, -2)
+      tokens.push({
+        kind: 'bold',
+        children: depth < 3 ? parseInlineTokens(inner, depth + 1) : [{ kind: 'text', value: inner }],
+      })
     } else if (raw.startsWith('*') && raw.endsWith('*')) {
-      tokens.push({ kind: 'italic', value: raw.slice(1, -1) })
+      const inner = raw.slice(1, -1)
+      tokens.push({
+        kind: 'italic',
+        children: depth < 3 ? parseInlineTokens(inner, depth + 1) : [{ kind: 'text', value: inner }],
+      })
     } else if (raw.startsWith('[')) {
       const labelEnd = raw.indexOf('](')
       const label = raw.slice(1, labelEnd)

@@ -41,14 +41,28 @@ var readOnlyCmds = map[string]bool{
 	"netstat": true, "ip": true, "ping": true, "traceroute": true, "mtr": true, "dig": true,
 	"nslookup": true, "curl": true, "journalctl": true, "dmesg": true, "echo": true, "printf": true,
 	"test": true, "true": true, "false": true, "nproc": true, "vmstat": true, "iostat": true,
-	"sar": true, "who": true, "w": true, "last": true, "file": true, "readlink": true,
+	"sar": true, "iotop": true, "pidstat": true, "mpstat": true, "findmnt": true, "swapon": true,
+	"lsmod": true, "who": true, "w": true, "last": true, "file": true, "readlink": true,
 }
 
-var modifyingKeywords = regexp.MustCompile(`(?i)\b(systemctl\s+(start|stop|restart|reload|enable|disable)|service\s+\S+\s+(start|stop|restart|reload)|docker\s+(rm|rmi|stop|start|restart|kill|prune|pull|run|exec|compose)|apt|apt-get|yum|dnf|apk|pip|npm|pnpm|mv|cp|rm|mkdir|touch|chmod|chown|ln|tee|kill|pkill|killall|nginx\s+-s|crontab|ufw|iptables|sysctl|mount|umount)\b`)
+var modifyingKeywords = regexp.MustCompile(`(?i)\b(systemctl\s+(start|stop|restart|reload|enable|disable)|service\s+\S+\s+(start|stop|restart|reload)|docker\s+(rm|rmi|stop|start|restart|kill|prune|pull|run|exec|compose)|apt|apt-get|yum|dnf|apk|pip|npm|pnpm|mv|cp|rm|mkdir|touch|chmod|chown|ln|tee|kill|pkill|killall|nginx\s+-s|crontab|iptables|sysctl\s+-w|mount|umount)\b`)
+
+func stripCommentLines(cmd string) string {
+	lines := strings.Split(cmd, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		kept = append(kept, ln)
+	}
+	return strings.TrimSpace(strings.Join(kept, "\n"))
+}
 
 // ClassifyCommand performs heuristic server-side risk classification for shell commands.
 func ClassifyCommand(cmd string) CommandRisk {
-	trimmed := strings.TrimSpace(cmd)
+	trimmed := stripCommentLines(cmd)
 	if trimmed == "" {
 		return CommandRisk{Level: "read_only", Reasons: []string{"空命令"}}
 	}
@@ -60,6 +74,10 @@ func ClassifyCommand(cmd string) CommandRisk {
 	}
 	if len(reasons) > 0 {
 		return CommandRisk{Level: "dangerous", Reasons: reasons, BlockedByDefault: true}
+	}
+	// Subshells / command substitution must never be treated as auto-run read-only.
+	if strings.Contains(trimmed, "$(") || strings.Contains(trimmed, "`") || strings.Contains(trimmed, "<(") || strings.Contains(trimmed, ">(") {
+		return CommandRisk{Level: "modifying", Reasons: []string{"包含子 shell 或命令替换，请确认后执行"}}
 	}
 	// Redirection to files or modifying keywords elevate to modifying.
 	if strings.Contains(trimmed, ">") || modifyingKeywords.MatchString(trimmed) {
@@ -97,6 +115,24 @@ func ClassifyCommand(cmd string) CommandRisk {
 			}
 			allReadOnly = false
 			break
+		}
+		if base == "nginx" && len(fields) > 1 {
+			sub := fields[1]
+			if sub == "-t" || sub == "-T" || sub == "-v" || sub == "-V" {
+				continue
+			}
+			allReadOnly = false
+			break
+		}
+		if base == "ufw" {
+			if len(fields) > 1 && fields[1] == "status" {
+				continue
+			}
+			allReadOnly = false
+			break
+		}
+		if base == "sysctl" && !strings.Contains(seg, " -w") && !strings.Contains(seg, "=") {
+			continue
 		}
 		if base == "sed" && (strings.Contains(seg, " -i") || strings.Contains(seg, "--in-place")) {
 			allReadOnly = false

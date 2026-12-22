@@ -77,4 +77,27 @@ func TestVersionCommitAndOutdatedUpgradeFilter(t *testing.T) {
 	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"commit":"abc1234"`) {
 		t.Fatalf("expected commit in system/version response, got %d %s", rr.Code, rr.Body.String())
 	}
+
+	// 5. handleAgentInstallScript pins stable self-signed FP for IP hosts even when ACME is active,
+	//    and omits --tls-sha256 for domain hosts when ACME (non-self-signed) is active.
+	s.SetSelfSignedFingerprint("deadbeefself")
+	s.SetTLSInfo(true, false, "cafebabeacme")
+	nid, tok, err := s.hub.CreatePendingNode("ip-test-node", "203.0.113.10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rrIP := httptest.NewRecorder()
+	reqIP := httptest.NewRequest(http.MethodGet, "https://203.0.113.10:18888/api/v1/agent/install.sh?node_id="+nid+"&token="+tok, nil)
+	reqIP.Host = "203.0.113.10:18888"
+	s.handleAgentInstallScript(rrIP, reqIP)
+	if rrIP.Code != http.StatusOK || !strings.Contains(rrIP.Body.String(), "--tls-sha256 deadbeefself") {
+		t.Fatalf("expected IP install script to pin self-signed FP, got %d %s", rrIP.Code, rrIP.Body.String())
+	}
+	rrDom := httptest.NewRecorder()
+	reqDom := httptest.NewRequest(http.MethodGet, "https://panel.example.com:18888/api/v1/agent/install.sh?node_id="+nid+"&token="+tok, nil)
+	reqDom.Host = "panel.example.com:18888"
+	s.handleAgentInstallScript(rrDom, reqDom)
+	if rrDom.Code != http.StatusOK || strings.Contains(rrDom.Body.String(), "--tls-sha256") {
+		t.Fatalf("expected domain ACME install script to omit --tls-sha256, got %d %s", rrDom.Code, rrDom.Body.String())
+	}
 }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Button, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Globe } from 'lucide-react'
-import { api, getActiveNodeId, getCached } from '../lib/api'
+import { api, copyText, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { useHashTab } from '../lib/nav'
+import { navigateTo, useHashTab } from '../lib/nav'
+import { useUiMode } from '../lib/uiMode'
 import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import { EditableSiteOptions, SiteEditModal } from '../components/websites/SiteEditModal'
 import { SiteDdnsModal, SiteDdnsTab } from '../components/websites/SiteDdnsSection'
@@ -76,6 +77,10 @@ export function WebsitesView({
   onAskAI?: (prompt: string) => void
 }) {
   const isViewer = role === 'viewer'
+  const { isSimple } = useUiMode()
+  const activeNodes = getCached<{ id: string; public_ip?: string }[]>('/api/v1/nodes', 'local') || []
+  const activeNodeIP = activeNodes.find((n) => n.id === (getActiveNodeId() || 'local'))?.public_ip || ''
+  const [allowingWebPorts, setAllowingWebPorts] = useState(false)
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   type WebsitesResp = {
@@ -607,8 +612,17 @@ export function WebsitesView({
               <tbody>
                 {sites.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="text-center text-[var(--text-subtle)] py-12">
-                      {t('暂无站点，点击右上角「+ 新建站点」创建反向代理或静态站', 'No sites yet. Click "+ Add Site" to create a proxy or static site.')}
+                    <td colSpan={6} className="text-center text-[var(--text-subtle)] py-12 space-y-2.5">
+                      <div>
+                        {t('暂无站点，点击右上角「+ 新建站点」创建反向代理或静态站', 'No sites yet. Click "+ Add Site" to create a proxy or static site.')}
+                      </div>
+                      {isSimple && (
+                        <div>
+                          <Button size="sm" variant="outline" onPress={() => navigateTo('containers', 'apps')}>
+                            {t('想建 WordPress / Halo 博客？去应用商店一键装 →', 'Want WordPress or Halo? Install from App Store →')}
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -1062,6 +1076,64 @@ export function WebsitesView({
       {siteModal && (
         <Modal title={t('新建站点（自动补全 Nginx 子配置）', 'Add Site (Auto Nginx Sub-Config)')} onClose={() => setSiteModal(false)} widthClass="max-w-2xl">
           <div className="space-y-3">
+            {isSimple && (
+              <div className="panel-surface rounded-xl border border-[var(--border)] p-3 space-y-1.5 text-[12px]">
+                <div className="font-semibold text-[12.5px]">{t('小白建站 3 步提醒', 'Quick 3-Step Website Guide')}</div>
+                <div className="text-[var(--text-muted)] space-y-1 leading-relaxed">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>{t('1. 先在域名商添加 A 记录指向服务器 IP：', '1. Point your domain A record to server IP:')}</span>
+                    {activeNodeIP ? (
+                      <>
+                        <code className="mono px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text)]">
+                          {activeNodeIP}
+                        </code>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={async () => {
+                            await copyText(activeNodeIP)
+                            toast(t('已复制服务器 IP', 'Server IP copied'))
+                          }}
+                        >
+                          {t('复制 IP', 'Copy IP')}
+                        </Button>
+                      </>
+                    ) : (
+                      <span>{t('（可在节点页查看公网 IP）', '(see Nodes page for public IP)')}</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>{t('2. 确认安全组与防火墙已放行 80 / 443 端口：', '2. Ensure ports 80 / 443 are open:')}</span>
+                    {!isViewer && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        isDisabled={allowingWebPorts}
+                        onPress={async () => {
+                          setAllowingWebPorts(true)
+                          try {
+                            await api('/api/v1/firewall/rules', {
+                              method: 'POST',
+                              body: JSON.stringify({ action: 'allow', proto: 'tcp', port: '80', source: '', note: 'HTTP' }),
+                            })
+                            await api('/api/v1/firewall/rules', {
+                              method: 'POST',
+                              body: JSON.stringify({ action: 'allow', proto: 'tcp', port: '443', source: '', note: 'HTTPS' }),
+                            })
+                            toast(t('已放行 80/tcp 和 443/tcp', 'Allowed 80/tcp and 443/tcp'))
+                          } finally {
+                            setAllowingWebPorts(false)
+                          }
+                        }}
+                      >
+                        {allowingWebPorts ? t('放行中...', 'Opening...') : t('一键放行 80/443', 'Allow 80/443')}
+                      </Button>
+                    )}
+                  </div>
+                  <div>{t('3. 创建完成后，在站点列表点击「SSL 证书」即可一键开启免费 HTTPS。', '3. After creation, click SSL on the site row for free HTTPS.')}</div>
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('站点标识', 'Site Name')}</Label>

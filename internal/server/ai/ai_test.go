@@ -72,13 +72,32 @@ secretbody
 }
 
 func TestClassifyCommand(t *testing.T) {
-	ro := []string{"ps aux | head -n 20", "df -h", "docker ps", "systemctl status nginx", "ss -tulpn", "ls -la /var/log 2>/dev/null"}
+	ro := []string{
+		"ps aux | head -n 20",
+		"df -h",
+		"docker ps",
+		"systemctl status nginx",
+		"ss -tulpn",
+		"ls -la /var/log 2>/dev/null",
+		"# Check CPU and disk\nps -eo pid,comm,%cpu --sort=-%cpu | head -n 6\ndf -h",
+		"nginx -t",
+		"ufw status",
+		"sysctl vm.swappiness",
+	}
 	for _, c := range ro {
 		if r := ClassifyCommand(c); r.Level != "read_only" {
 			t.Fatalf("expected read_only for %q, got %+v", c, r)
 		}
 	}
-	mod := []string{"systemctl restart nginx", "docker compose up -d", "apt update", "cp a b"}
+	mod := []string{
+		"systemctl restart nginx",
+		"docker compose up -d",
+		"apt update",
+		"cp a b",
+		"for p in $(ls /proc); do cat /proc/$p/status; done",
+		"echo `id`",
+		"sysctl -w vm.swappiness=10",
+	}
 	for _, c := range mod {
 		if r := ClassifyCommand(c); r.Level != "modifying" {
 			t.Fatalf("expected modifying for %q, got %+v", c, r)

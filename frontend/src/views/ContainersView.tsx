@@ -6,6 +6,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { api, copyText, getCached, wsURL } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
+import { useUiMode } from '../lib/uiMode'
 import { useHashTab } from '../lib/nav'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
 import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
@@ -68,6 +69,7 @@ export function ContainersView({
   onAskAI?: (prompt: string) => void
 }) {
   const isViewer = role === 'viewer'
+  const { isSimple } = useUiMode()
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   type ContainersResp = { installed: boolean; items: ContainerItem[] }
@@ -749,6 +751,11 @@ export function ContainersView({
             )}
             {tab === 'containers' && installed && (
               <>
+                {isSimple && (
+                  <Button size="sm" variant="outline" onPress={() => setTab('apps')}>
+                    {t('应用商店一键装', 'App Store')}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
@@ -896,11 +903,28 @@ export function ContainersView({
                       </div>
                     </td>
                     <td className="mono text-[11px]">
-                      <div>{c.status}</div>
-                      {st && (
-                        <div className="text-[10px] text-[var(--text-subtle)]">
-                          CPU {st.cpu_perc} · RAM {st.mem_usage} ({st.mem_perc})
+                      {isSimple ? (
+                        <div>
+                          <div className="font-sans text-[12px] font-medium">
+                            {c.state === 'running'
+                              ? t('运行中', 'Running')
+                              : c.state === 'restarting'
+                                ? t('重启中', 'Restarting')
+                                : c.state === 'paused'
+                                  ? t('已暂停', 'Paused')
+                                  : t('已停止', 'Stopped')}
+                          </div>
+                          <div className="text-[10px] text-[var(--text-subtle)]">{c.status}</div>
                         </div>
+                      ) : (
+                        <>
+                          <div>{c.status}</div>
+                          {st && (
+                            <div className="text-[10px] text-[var(--text-subtle)]">
+                              CPU {st.cpu_perc} · RAM {st.mem_usage} ({st.mem_perc})
+                            </div>
+                          )}
+                        </>
                       )}
                     </td>
                     <td className="mono text-[11px] text-[var(--text-muted)]">{c.ports || '-'}</td>

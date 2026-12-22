@@ -119,6 +119,9 @@ func TestHotReloadCert(t *testing.T) {
 	if !gotSelf || gotFP != fbFP {
 		t.Fatalf("expected fallback cert initially, gotSelf=%v gotFP=%s want=%s", gotSelf, gotFP, fbFP)
 	}
+	if hrc.FallbackFingerprint() != fbFP {
+		t.Fatalf("FallbackFingerprint() = %s, want %s", hrc.FallbackFingerprint(), fbFP)
+	}
 
 	// Write a separate cert to panel-acme.{crt,key} and simulate elapsed check interval
 	extDir := t.TempDir()
@@ -151,6 +154,26 @@ func TestHotReloadCert(t *testing.T) {
 	}
 	if len(reloadEvents) == 0 || reloadEvents[len(reloadEvents)-1] != extFP {
 		t.Fatalf("expected reload callback with %s, got %+v", extFP, reloadEvents)
+	}
+
+	// Web UI GetCertificate always serves active ACME cert.
+	webCert, _ := hrc.GetCertificate(nil)
+	if webCert == nil || CertFingerprint(*webCert) != extFP {
+		t.Fatalf("expected GetCertificate to serve ACME cert %s", extFP)
+	}
+	// Agent Hub GetAgentCertificate serves ACME cert for domain SNI,
+	// but keeps serving stable self-signed fallback for raw-IP (empty SNI) connections.
+	domCert, _ := hrc.GetAgentCertificate(&tls.ClientHelloInfo{ServerName: "panel.example.com"})
+	if domCert == nil || CertFingerprint(*domCert) != extFP {
+		t.Fatalf("expected GetAgentCertificate(domain) to serve ACME cert %s", extFP)
+	}
+	ipCert, _ := hrc.GetAgentCertificate(&tls.ClientHelloInfo{ServerName: ""})
+	if ipCert == nil || CertFingerprint(*ipCert) != fbFP {
+		t.Fatalf("expected GetAgentCertificate(empty SNI) to serve fallback cert %s", fbFP)
+	}
+	nilCert, _ := hrc.GetAgentCertificate(nil)
+	if nilCert == nil || CertFingerprint(*nilCert) != fbFP {
+		t.Fatalf("expected GetAgentCertificate(nil) to serve fallback cert %s", fbFP)
 	}
 
 	// Removing the acme cert should revert cleanly to fallback

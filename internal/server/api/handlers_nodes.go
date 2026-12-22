@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -332,7 +333,7 @@ func (s *Server) handleNodesUpgradeAll(w http.ResponseWriter, r *http.Request) {
 				"url":    dlURL,
 				"sha256": sum,
 			}
-			if tlsSelf && tlsFP != "" {
+			if tlsFP != "" && (tlsSelf || net.ParseIP(host) != nil) {
 				reqMap["tls_sha256"] = tlsFP
 			}
 			payload, _ := json.Marshal(reqMap)
@@ -456,12 +457,19 @@ func (s *Server) handleAgentInstallScript(w http.ResponseWriter, r *http.Request
 	if s.isHTTPSRequest(r) || tlsEn {
 		httpScheme = "https"
 		wsScheme = "wss"
-		if tlsSelf && tlsFP != "" {
+		isIPHost := net.ParseIP(host) != nil
+		if tlsSelf || isIPHost {
 			if pin := s.activeCertSPKIPin(); pin != "" {
 				curlFlag = "-fsSkL --pinnedpubkey " + pin
 			} else {
 				curlFlag = "-fsSkL"
 			}
+		}
+		if isIPHost {
+			if selfFP := s.selfSignedFingerprint(); selfFP != "" {
+				tlsFlag = " --tls-sha256 " + selfFP
+			}
+		} else if tlsSelf && tlsFP != "" {
 			tlsFlag = " --tls-sha256 " + tlsFP
 		}
 	}

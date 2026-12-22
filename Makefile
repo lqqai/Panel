@@ -1,4 +1,4 @@
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v1.0.1)
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v1.0.2)
 COMMIT ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo dev)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X panel/internal/version.Version=$(VERSION) -X panel/internal/version.Commit=$(COMMIT) -X panel/internal/version.BuildTime=$(BUILD_TIME)

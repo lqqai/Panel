@@ -10,7 +10,7 @@ RUN pnpm run typecheck && pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS go-builder
 WORKDIR /src
-ARG VERSION=v1.0.1
+ARG VERSION=v1.0.2
 ARG COMMIT=dev
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64

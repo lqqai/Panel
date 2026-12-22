@@ -548,6 +548,25 @@ func (h *HotReloadCert) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate
 	return c, nil
 }
 
+// FallbackFingerprint returns the SHA-256 fingerprint of the stable self-signed fallback cert (panel-tls.crt).
+func (h *HotReloadCert) FallbackFingerprint() string {
+	return h.fbFP
+}
+
+// GetAgentCertificate selects the TLS certificate for the Agent Hub (:19999).
+// Raw-IP connections omit SNI (hello.ServerName == "") and must keep receiving the stable
+// self-signed panel-tls.crt so agents pinned via --tls-sha256 do not drop offline when
+// a domain ACME certificate is issued for the Web UI (:18888). Domain connections receive
+// the active cert from h.Active().
+func (h *HotReloadCert) GetAgentCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if hello != nil && strings.TrimSpace(hello.ServerName) != "" {
+		c, _, _ := h.Active()
+		return c, nil
+	}
+	fb := h.fallback
+	return &fb, nil
+}
+
 // CertMeta describes metadata of an active or uploaded X.509 certificate.
 type CertMeta struct {
 	Source      string   `json:"source"` // acme | custom_db | self_signed | disabled

@@ -27,6 +27,7 @@ import {
   Settings,
   ShieldCheck,
   Sliders,
+  SlidersHorizontal,
   Sparkles,
   Terminal,
   User,
@@ -38,8 +39,10 @@ import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { navigateTo } from '../lib/nav'
 import { usePerm } from '../lib/perm'
+import { useUiMode, applyNavPrefs } from '../lib/uiMode'
 import { NAV_GROUP_MAP, NAV_META_MAP, NavGroupKey } from '../lib/navMeta'
 import { AiDrawer } from './AiDrawer'
+import { NavCustomizeModal } from './NavCustomizeModal'
 import { PanelLogo } from './PanelLogo'
 import { TaskItem, TasksDrawer } from './TasksDrawer'
 import { HeroSelect, HeroTabs, Modal } from './UiPrimitives'
@@ -147,6 +150,9 @@ export function Shell({
     : isViewer
       ? NAV_ITEMS.filter((i) => i.key !== 'ssh' && i.key !== 'files' && i.key !== 'hostsys' && can(navToModule[i.key], 'read'))
       : NAV_ITEMS.filter((i) => can(navToModule[i.key], 'read'))
+  const { mode: uiMode, isSimple, setMode: setUiMode, navPrefs, setNavPrefs, resetNavPrefs } = useUiMode()
+  const orderedNavItems = applyNavPrefs(visibleNavItems, navPrefs)
+  const [navCustomizeOpen, setNavCustomizeOpen] = useState(false)
   const { lang, setLang, toggleLang, t } = useI18n()
   const [collapsed, setCollapsed] = useState(false)
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
@@ -572,7 +578,7 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.0'
+  const verText = sysVer?.version || 'v1.0.2'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
 
   return (
@@ -611,6 +617,7 @@ export function Shell({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {(!isSimple || nodes.length > 1) && (
           <div className="hidden md:flex items-center gap-1 shrink-0">
             <div className="w-[245px]">
               <HeroSelect
@@ -637,6 +644,7 @@ export function Shell({
               </Button>
             )}
           </div>
+          )}
 
           <Button size="sm" variant="outline" className="mono px-2 sm:px-2.5 gap-1.5" onPress={() => setCmdOpen(true)} aria-label={t('快速跳转', 'Quick jump')}>
             <Search className="w-3.5 h-3.5" />
@@ -699,6 +707,16 @@ export function Shell({
 
           <HeroTabs
             className="hidden sm:block shrink-0"
+            value={uiMode}
+            onChange={(k) => setUiMode(k as 'simple' | 'geek')}
+            items={[
+              { key: 'simple', label: t('小白', 'Simple') },
+              { key: 'geek', label: t('极客', 'Geek') },
+            ]}
+          />
+
+          <HeroTabs
+            className="hidden sm:block shrink-0"
             value={skin}
             onChange={(k) => onToggleSkin(k as 'white' | 'black')}
             items={[
@@ -717,47 +735,61 @@ export function Shell({
       <div className="flex-1 flex min-h-0 relative">
         {/* Left Navigation (Desktop) */}
         <aside
-          className={`hidden md:flex shrink-0 border-r border-[var(--border)] bg-[var(--bg-elevated)] flex-col pt-2 pb-1.5 relative overflow-visible transition-all ${
-            collapsed ? 'w-14 px-2' : 'w-40 px-2'
+          className={`hidden md:flex shrink-0 border-r border-[var(--border)] bg-[var(--bg-elevated)] flex-col pt-2.5 pb-2 relative overflow-visible transition-all ${
+            collapsed ? 'w-16 px-2' : 'w-52 px-2.5'
           }`}
         >
-          <nav className="space-y-px flex-1 min-h-0 overflow-y-auto no-scrollbar">
-            {visibleNavItems.map((item, idx) => {
-              const Icon = item.icon
-              const active = activeNav === item.key
-              const showGroup = !collapsed && (idx === 0 || visibleNavItems[idx - 1].groupKey !== item.groupKey)
-              const gMeta = NAV_GROUP_MAP[item.groupKey]
-              const isGroupClosed = !collapsed && Boolean(collapsedGroups[item.groupKey]) && !active
-              return (
-                <React.Fragment key={item.key}>
-                  {showGroup && (
-                    <button
-                      type="button"
-                      onClick={() => toggleNavGroup(item.groupKey)}
-                      className={`w-full flex items-center justify-between px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--text-subtle)] hover:text-[var(--text)] cursor-pointer ${idx > 0 ? 'pt-2 pb-0.5' : 'pb-0.5'}`}
-                    >
-                      <span>{t(gMeta.labelZh, gMeta.labelEn)}</span>
-                      <span className="text-[9px]">{collapsedGroups[item.groupKey] ? '▸' : '▾'}</span>
-                    </button>
-                  )}
-                  {!isGroupClosed && (
-                    <button
-                      onClick={() => onSelectNav(item.key)}
-                      title={t(item.label, item.labelEn)}
-                      className={`w-full flex items-center gap-2 px-2.5 py-1 rounded-lg text-[12px] leading-5 font-medium transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      {!collapsed && <span className="truncate">{t(item.label, item.labelEn)}</span>}
-                    </button>
-                  )}
-                </React.Fragment>
-              )
-            })}
+          <nav className="space-y-0.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
+            {(() => {
+              const showGroups = !collapsed && !isSimple
+              return orderedNavItems.map((item, idx) => {
+                const Icon = item.icon
+                const active = activeNav === item.key
+                const showGroup = showGroups && (idx === 0 || orderedNavItems[idx - 1].groupKey !== item.groupKey)
+                const gMeta = NAV_GROUP_MAP[item.groupKey]
+                const isGroupClosed = showGroups && Boolean(collapsedGroups[item.groupKey]) && !active
+                return (
+                  <React.Fragment key={item.key}>
+                    {showGroup && (
+                      <button
+                        type="button"
+                        onClick={() => toggleNavGroup(item.groupKey)}
+                        className={`w-full flex items-center justify-between px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-subtle)] hover:text-[var(--text)] cursor-pointer ${idx > 0 ? 'pt-3 pb-1' : 'pb-1'}`}
+                      >
+                        <span>{t(gMeta.labelZh, gMeta.labelEn)}</span>
+                        <span className="text-[10px]">{collapsedGroups[item.groupKey] ? '▸' : '▾'}</span>
+                      </button>
+                    )}
+                    {!isGroupClosed && (
+                      <button
+                        onClick={() => onSelectNav(item.key)}
+                        title={t(item.label, item.labelEn)}
+                        className={`w-full flex items-center gap-3 px-3 ${isSimple ? 'py-2.5' : 'py-2'} rounded-xl text-[14px] leading-5 font-medium transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
+                        }`}
+                      >
+                        <Icon className="w-[18px] h-[18px] shrink-0" />
+                        {!collapsed && <span className="truncate">{t(item.label, item.labelEn)}</span>}
+                      </button>
+                    )}
+                  </React.Fragment>
+                )
+              })
+            })()}
           </nav>
+          <div className="pt-1 pb-1">
+            <button
+              type="button"
+              onClick={() => setNavCustomizeOpen(true)}
+              title={t('自定义左侧菜单（排序/显隐）', 'Customize sidebar menu (reorder/hide)')}
+              className={`w-full flex items-center ${collapsed ? 'justify-center py-2' : 'gap-2.5 px-3 py-1.5'} rounded-xl text-[12px] text-[var(--text-subtle)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors`}
+            >
+              <SlidersHorizontal className="w-4 h-4 shrink-0" />
+              {!collapsed && <span className="truncate">{t('自定义菜单', 'Customize Menu')}</span>}
+            </button>
+          </div>
           <div ref={accountMenuRef} className="relative pt-1.5 border-t border-[var(--border)]">
             {accountOpen && (
               <div
@@ -927,14 +959,14 @@ export function Shell({
                 </div>
               </div>
               <nav className="flex-1 overflow-y-auto px-2.5 py-2 space-y-0.5">
-                {visibleNavItems.map((item, idx) => {
+                {orderedNavItems.map((item, idx) => {
                   const Icon = item.icon
                   const active = activeNav === item.key
-                  const showGroup = idx === 0 || visibleNavItems[idx - 1].group !== item.group
+                  const showGroup = !isSimple && (idx === 0 || orderedNavItems[idx - 1].group !== item.group)
                   return (
                     <React.Fragment key={item.key}>
                       {showGroup && (
-                        <div className={`px-2.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-subtle)] ${idx > 0 ? 'pt-3 pb-1' : 'pb-1'}`}>
+                        <div className={`px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-subtle)] ${idx > 0 ? 'pt-3 pb-1' : 'pb-1'}`}>
                           {t(item.group)}
                         </div>
                       )}
@@ -943,20 +975,43 @@ export function Shell({
                           onSelectNav(item.key)
                           setMobileNavOpen(false)
                         }}
-                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[14px] font-medium transition-all cursor-pointer ${
                           active
                             ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
                             : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
                         }`}
                       >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{t(item.label)}</span>
+                        <Icon className="w-[18px] h-[18px] shrink-0" />
+                        <span className="truncate">{t(item.label, item.labelEn)}</span>
                       </button>
                     </React.Fragment>
                   )
                 })}
               </nav>
               <div className="border-t border-[var(--border)] p-3 space-y-2.5 pb-safe">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] text-[var(--text-muted)]">{t('使用模式', 'Mode')}</span>
+                  <HeroTabs
+                    value={uiMode}
+                    onChange={(k) => setUiMode(k as 'simple' | 'geek')}
+                    items={[
+                      { key: 'simple', label: t('小白', 'Simple') },
+                      { key: 'geek', label: t('极客', 'Geek') },
+                    ]}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-full"
+                  onPress={() => {
+                    setMobileNavOpen(false)
+                    setNavCustomizeOpen(true)
+                  }}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" />
+                  {t('自定义左侧菜单', 'Customize Menu')}
+                </Button>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] text-[var(--text-muted)]">{t('语言', 'Language')}</span>
                   <HeroTabs
@@ -1181,6 +1236,15 @@ export function Shell({
           </div>
         </Modal>
       )}
+      <NavCustomizeModal
+        open={navCustomizeOpen}
+        onClose={() => setNavCustomizeOpen(false)}
+        mode={uiMode}
+        allItems={visibleNavItems}
+        prefs={navPrefs}
+        onChange={setNavPrefs}
+        onReset={resetNavPrefs}
+      />
     </div>
   )
 }

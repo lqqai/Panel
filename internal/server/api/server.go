@@ -77,12 +77,13 @@ type Server struct {
 	ddnsSvc   *ddns.Service
 	tgBot     *tgbot.Manager
 
-	tlsMu          sync.RWMutex
-	tlsEnabled     bool
-	tlsSelfSigned  bool
-	tlsFingerprint string
-	tlsReloadFn    func() (string, bool)
-	tlsStatusFn    func() vault.CertMeta
+	tlsMu           sync.RWMutex
+	tlsEnabled      bool
+	tlsSelfSigned   bool
+	tlsFingerprint  string
+	tlsSelfSignedFP string
+	tlsReloadFn     func() (string, bool)
+	tlsStatusFn     func() vault.CertMeta
 
 	fwMu         sync.Mutex
 	fwPending    bool
@@ -557,6 +558,21 @@ func (s *Server) tlsInfo() (bool, bool, string) {
 	s.tlsMu.RLock()
 	defer s.tlsMu.RUnlock()
 	return s.tlsEnabled, s.tlsSelfSigned, s.tlsFingerprint
+}
+
+func (s *Server) SetSelfSignedFingerprint(fp string) {
+	s.tlsMu.Lock()
+	s.tlsSelfSignedFP = fp
+	s.tlsMu.Unlock()
+}
+
+func (s *Server) selfSignedFingerprint() string {
+	s.tlsMu.RLock()
+	defer s.tlsMu.RUnlock()
+	if s.tlsSelfSignedFP != "" {
+		return s.tlsSelfSignedFP
+	}
+	return s.tlsFingerprint
 }
 
 func (s *Server) SetTLSReloader(fn func() (string, bool)) {

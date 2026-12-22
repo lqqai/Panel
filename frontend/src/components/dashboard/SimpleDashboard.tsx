@@ -256,7 +256,7 @@ export function SimpleDashboard({
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-0.5">
           <div className="text-[14px] font-semibold">
-            {t('正在运行的服务桌面', 'Running Services')}
+            {t('运行中的服务', 'Running Services')}
             {!showSkeleton && (
               <span className="ml-2 text-[12px] font-normal text-[var(--text-subtle)]">
                 {sites.length + runningApps.length}

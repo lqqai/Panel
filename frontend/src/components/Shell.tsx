@@ -39,6 +39,7 @@ import {
 } from 'lucide-react'
 import { ApiError, api, getActiveNodeId, setActiveNodeId } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
+import { useIsMobile } from '../hooks/useIsMobile'
 import { useI18n } from '../lib/i18n'
 import { navigateTo } from '../lib/nav'
 import { usePerm } from '../lib/perm'
@@ -49,6 +50,7 @@ import { NavCustomizeModal } from './NavCustomizeModal'
 import { PanelLogo } from './PanelLogo'
 import { TaskItem, TasksDrawer } from './TasksDrawer'
 import { CountryFlag } from './CountryFlag'
+import { MobileAppShell } from './mobile/MobileAppShell'
 import { HeroSelect, HeroTabs, Modal } from './UiPrimitives'
 
 export type { TaskItem }
@@ -162,6 +164,7 @@ export function Shell({
       ? NAV_ITEMS.filter((i) => i.key !== 'ssh' && i.key !== 'files' && i.key !== 'hostsys' && can(navToModule[i.key], 'read'))
       : NAV_ITEMS.filter((i) => can(navToModule[i.key], 'read'))
   const { mode: uiMode, isSimple, setMode: setUiMode, navPrefs, setNavPrefs, resetNavPrefs } = useUiMode()
+  const isMobileViewport = useIsMobile()
   const orderedNavItems = applyNavPrefs(visibleNavItems, navPrefs)
   const [navCustomizeOpen, setNavCustomizeOpen] = useState(false)
   const { lang, setLang, toggleLang, t } = useI18n()
@@ -201,7 +204,23 @@ export function Shell({
   const [renameVal, setRenameVal] = useState('')
   const [renaming, setRenaming] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
-  const [sysVer, setSysVer] = useState<{ version?: string; commit?: string; latest_version?: string; has_update?: boolean } | null>(null)
+  const [sysVer, setSysVer] = useState<{
+    version?: string
+    commit?: string
+    latest_version?: string
+    published_at?: string
+    release_url?: string
+    release_notes?: string
+    checked_at?: number
+    has_update?: boolean
+  } | null>(null)
+  const [verDismissedKey, setVerDismissedKey] = useState(() => {
+    try {
+      return sessionStorage.getItem('panel:ver-dismissed') || ''
+    } catch {
+      return ''
+    }
+  })
   const [nodeMenuOpen, setNodeMenuOpen] = useState(false)
   const [upgradeBannerDismissed, setUpgradeBannerDismissed] = useState(false)
   const [upgradingAgents, setUpgradingAgents] = useState(false)
@@ -346,37 +365,55 @@ export function Shell({
     }
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    api<{ version?: string; latest_version?: string; has_update?: boolean }>('/api/v1/system/version', {
+  const refreshSystemVersion = (forceCheck = false) => {
+    const path = forceCheck ? '/api/v1/system/version?check=1' : '/api/v1/system/version'
+    api<{
+      version?: string
+      commit?: string
+      latest_version?: string
+      published_at?: string
+      release_url?: string
+      release_notes?: string
+      checked_at?: number
+      has_update?: boolean
+    }>(path, {
       nodeId: 'local',
       silentError: true,
     })
       .then((res) => {
-        if (!cancelled && res) setSysVer(res)
+        if (!res) return
+        setSysVer((prev) => ({ ...prev, ...res }))
+        if (!forceCheck && !isViewer && !res.checked_at && typeof window !== 'undefined' && !sessionStorage.getItem('panel:ver-checked')) {
+          sessionStorage.setItem('panel:ver-checked', '1')
+          refreshSystemVersion(true)
+        }
       })
       .catch(() => {})
-    if (!isViewer && typeof window !== 'undefined' && !sessionStorage.getItem('panel:ver-checked')) {
-      sessionStorage.setItem('panel:ver-checked', '1')
-      api<{ version?: string; latest_version?: string; has_update?: boolean }>('/api/v1/system/version?check=1', {
-        nodeId: 'local',
-        silentError: true,
-      })
-        .then((res) => {
-          if (!cancelled && res) setSysVer((prev) => ({ ...prev, ...res }))
-        })
-        .catch(() => {})
-    }
+  }
+
+  useEffect(() => {
+    refreshSystemVersion(false)
     const onVerUpdated = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ version?: string; latest_version?: string; has_update?: boolean } | undefined>).detail
+      const detail = (ev as CustomEvent<{
+        version?: string
+        commit?: string
+        latest_version?: string
+        published_at?: string
+        release_url?: string
+        release_notes?: string
+        checked_at?: number
+        has_update?: boolean
+      } | undefined>).detail
       if (detail) setSysVer((prev) => ({ ...prev, ...detail }))
     }
     window.addEventListener('panel:version-updated', onVerUpdated)
     return () => {
-      cancelled = true
       window.removeEventListener('panel:version-updated', onVerUpdated)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isViewer])
+
+  useVisibilityInterval(() => refreshSystemVersion(false), isViewer ? null : 10 * 60 * 1000)
 
   useEffect(() => {
     if (aiExternalPrompt) {
@@ -610,8 +647,18 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.7'
+  const verText = sysVer?.version || 'v1.0.8'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
+  const updateKey = `${sysVer?.latest_version || ''}|${sysVer?.published_at || ''}`
+  const showUpdateBanner = hasUpdate && Boolean(sysVer?.latest_version) && verDismissedKey !== updateKey
+  const dismissUpdateBanner = () => {
+    setVerDismissedKey(updateKey)
+    try {
+      sessionStorage.setItem('panel:ver-dismissed', updateKey)
+    } catch {
+      // ignore storage errors
+    }
+  }
   const masterNode = nodes.find((n) => n.is_local)
   const offlineCount = nodes.filter((n) => !n.is_local && n.status !== 'online').length
   const outdatedAgents = nodes.filter((n) => {
@@ -624,6 +671,67 @@ export function Shell({
     return Boolean(mc && mc !== 'dev' && nc && nc !== 'dev' && nc !== mc)
   })
   const activeNodeObj = nodes.find((n) => n.id === currentNode) || nodes[0]
+
+  if (isMobileViewport) {
+    return (
+      <>
+        <MobileAppShell
+          activeNav={activeNav}
+          onSelectNav={onSelectNav}
+          skin={skin}
+          onToggleSkin={onToggleSkin}
+          username={username}
+          isViewer={isViewer}
+          nodes={nodes}
+          currentNode={currentNode}
+          onSwitchNode={switchNode}
+          runningTasksCount={runningTasksCount}
+          totalTasksCount={tasks.length}
+          outdatedCount={outdatedAgents.length}
+          masterVer={masterNode?.agent_version || verText}
+          version={verText}
+          hasUpdate={hasUpdate}
+          latestVersion={sysVer?.latest_version}
+          showUpdateBanner={showUpdateBanner}
+          onDismissUpdate={dismissUpdateBanner}
+          onGoUpdate={() => navigateTo('settings', 'about')}
+          onOpenAI={() => {
+            setTasksOpen(false)
+            setAiOpen(true)
+          }}
+          onOpenTasks={() => {
+            setAiOpen(false)
+            setTasksOpen(true)
+          }}
+          onAskAI={onTriggerAI}
+          onLogout={onLogout}
+          toast={notifyToast}
+        >
+          {children}
+        </MobileAppShell>
+
+        <AiDrawer
+          open={aiOpen}
+          onClose={() => setAiOpen(false)}
+          navKey={activeNav}
+          navLabel={navLabel}
+          isViewer={isViewer}
+          externalPrompt={aiExternalPrompt}
+          onClearExternalPrompt={onClearAiPrompt}
+        />
+
+        <TasksDrawer
+          open={tasksOpen}
+          onClose={() => setTasksOpen(false)}
+          tasks={tasks}
+          setTasks={setTasks}
+          isViewer={isViewer}
+          onRefresh={loadNodesAndTasks}
+          onTriggerAI={onTriggerAI}
+        />
+      </>
+    )
+  }
 
   return (
     <div className="h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
@@ -817,6 +925,29 @@ export function Shell({
           </Button>
         </div>
       </header>
+
+      {/* New Panel Version Available Banner */}
+      {showUpdateBanner && (
+        <div className="shrink-0 px-4 py-1.5 bg-[var(--surface-2)] border-b border-[var(--border-strong)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <span className="inline-flex items-center gap-2 text-[var(--text)]">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+            <span>
+              {t('发现 Panel 新版本 {latest}（当前 {cur}）', 'Panel update available: {latest} (current {cur})', {
+                latest: sysVer?.latest_version || '',
+                cur: verText,
+              })}
+            </span>
+          </span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="primary" onPress={() => navigateTo('settings', 'about')}>
+              {t('前往更新', 'Update Now')}
+            </Button>
+            <Button size="sm" variant="ghost" isIconOnly aria-label={t('忽略提示', 'Dismiss')} onPress={dismissUpdateBanner}>
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Outdated Remote Agent Sync Banner */}
       {!isViewer && !upgradeBannerDismissed && outdatedAgents.length > 0 && (

@@ -1,0 +1,371 @@
+import React, { useState } from 'react'
+import { Button, Chip, Spinner } from '@heroui/react'
+import {
+  Activity,
+  AlertTriangle,
+  Box,
+  ChevronDown,
+  ChevronLeft,
+  Globe,
+  LayoutDashboard,
+  MoreHorizontal,
+  Sparkles,
+  X,
+} from 'lucide-react'
+import { api } from '../../lib/api'
+import { useI18n } from '../../lib/i18n'
+import { CountryFlag } from '../CountryFlag'
+import { NavKey, NodeSummary } from '../Shell'
+import { MobileAppsScreen } from './MobileAppsScreen'
+import { MobileMoreScreen } from './MobileMoreScreen'
+import { MobileOpsScreen } from './MobileOpsScreen'
+import { MobileOverviewScreen } from './MobileOverviewScreen'
+import { MobileSheet } from './MobileSheet'
+import { MobileWebsitesScreen } from './MobileWebsitesScreen'
+
+type MobileTab = 'overview' | 'apps' | 'websites' | 'ops' | 'more'
+
+export function MobileAppShell({
+  activeNav,
+  onSelectNav,
+  skin,
+  onToggleSkin,
+  username,
+  isViewer,
+  nodes,
+  currentNode,
+  onSwitchNode,
+  runningTasksCount,
+  totalTasksCount,
+  outdatedCount,
+  masterVer,
+  version,
+  hasUpdate,
+  latestVersion,
+  showUpdateBanner = false,
+  onDismissUpdate,
+  onGoUpdate,
+  onOpenAI,
+  onOpenTasks,
+  onAskAI,
+  onLogout,
+  toast,
+  children,
+}: {
+  activeNav: NavKey
+  onSelectNav: (nav: NavKey) => void
+  skin: 'white' | 'black'
+  onToggleSkin: (s: 'white' | 'black') => void
+  username: string
+  isViewer: boolean
+  nodes: NodeSummary[]
+  currentNode: string
+  onSwitchNode: (id: string) => void
+  runningTasksCount: number
+  totalTasksCount: number
+  outdatedCount: number
+  masterVer: string
+  version: string
+  hasUpdate: boolean
+  latestVersion?: string
+  showUpdateBanner?: boolean
+  onDismissUpdate?: () => void
+  onGoUpdate?: () => void
+  onOpenAI: () => void
+  onOpenTasks: () => void
+  onAskAI?: (prompt: string) => void
+  onLogout: () => void
+  toast: (m: string, err?: boolean) => void
+  children: React.ReactNode
+}) {
+  const { t } = useI18n()
+  const [nodeSheetOpen, setNodeSheetOpen] = useState(false)
+  const [inSubPage, setInSubPage] = useState(false)
+  const [bannerDismissed, setBannerDismissed] = useState(false)
+  const [upgrading, setUpgrading] = useState(false)
+  const [mobileTab, setMobileTab] = useState<MobileTab>(() => {
+    if (activeNav === 'containers') return 'apps'
+    if (activeNav === 'websites') return 'websites'
+    if (activeNav === 'monitors' || activeNav === 'nodes' || activeNav === 'ssh') return 'ops'
+    if (activeNav === 'dashboard') return 'overview'
+    return 'more'
+  })
+
+  const activeNodeObj = nodes.find((n) => n.id === currentNode) || nodes[0]
+  const offlineCount = nodes.filter((n) => !n.is_local && n.status !== 'online').length
+
+  const switchTab = (next: MobileTab) => {
+    setInSubPage(false)
+    setMobileTab(next)
+    if (next === 'overview') onSelectNav('dashboard')
+    else if (next === 'apps') onSelectNav('containers')
+    else if (next === 'websites') onSelectNav('websites')
+    else if (next === 'ops') onSelectNav('monitors')
+  }
+
+  const openSubPage = (nav: NavKey) => {
+    onSelectNav(nav)
+    setInSubPage(true)
+  }
+
+  const tabItems: { key: MobileTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { key: 'overview', label: t('总览', 'Home'), icon: LayoutDashboard },
+    { key: 'apps', label: t('应用', 'Apps'), icon: Box },
+    { key: 'websites', label: t('网站', 'Sites'), icon: Globe },
+    { key: 'ops', label: t('监控', 'Ops'), icon: Activity },
+    { key: 'more', label: t('更多', 'More'), icon: MoreHorizontal },
+  ]
+
+  return (
+    <div className="h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
+      {/* iOS Frosted Navigation Bar */}
+      <header className="shrink-0 pt-safe bg-[var(--bg-elevated)]/92 backdrop-blur-xl border-b border-[var(--border)]">
+        <div className="h-14 px-3.5 flex items-center justify-between gap-2">
+          {inSubPage ? (
+            <button
+              type="button"
+              onClick={() => setInSubPage(false)}
+              className="h-10 px-2.5 -ml-1 rounded-xl flex items-center gap-1 text-[15px] font-medium active:bg-[var(--surface-hover)] cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" />
+              <span>{t('返回', 'Back')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setNodeSheetOpen(true)}
+              aria-label={t('切换管理节点', 'Switch node')}
+              className="h-10 px-3 rounded-full bg-[var(--surface-2)] border border-[var(--border)] flex items-center gap-2 min-w-0 max-w-[215px] active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  activeNodeObj?.is_local || activeNodeObj?.status === 'online' ? 'bg-emerald-500' : 'bg-red-500'
+                }`}
+              />
+              {activeNodeObj?.country_code && <CountryFlag code={activeNodeObj.country_code} />}
+              <span className="text-[14px] font-semibold truncate">{activeNodeObj?.name || currentNode}</span>
+              {offlineCount > 0 && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />}
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--text-subtle)] shrink-0" />
+            </button>
+          )}
+
+          <div className="flex items-center gap-2 shrink-0">
+            {!isViewer && (
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={onOpenAI}
+                aria-label="AI"
+                className="h-10 px-3 rounded-full gap-1.5"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span className="text-[13px]">AI</span>
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={onOpenTasks}
+              aria-label={t('任务', 'Tasks')}
+              className="h-10 px-3 rounded-full mono gap-1.5"
+            >
+              {runningTasksCount > 0 ? (
+                <Spinner size="sm" color="current" />
+              ) : (
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />
+              )}
+              <span className="text-[12.5px]">{runningTasksCount || totalTasksCount}</span>
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {/* Panel New Version Banner */}
+      {!isViewer && showUpdateBanner && latestVersion && (
+        <div className="shrink-0 px-3.5 py-2 bg-[var(--surface-2)] border-b border-[var(--border-strong)] flex items-center justify-between gap-2 text-[12px]">
+          <span className="inline-flex items-center gap-1.5 text-[var(--text)] min-w-0 truncate">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+            <span className="truncate">{t('发现新版本 {v}', 'Update available: {v}', { v: latestVersion })}</span>
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              size="sm"
+              variant="primary"
+              className="h-8 px-2.5 rounded-lg text-[11.5px]"
+              onPress={() => {
+                onGoUpdate?.()
+                setInSubPage(true)
+              }}
+            >
+              {t('去更新', 'Update')}
+            </Button>
+            {onDismissUpdate && (
+              <button
+                type="button"
+                onClick={onDismissUpdate}
+                aria-label={t('忽略提示', 'Dismiss')}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-subtle)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Outdated Agents Banner */}
+      {!isViewer && !bannerDismissed && outdatedCount > 0 && (
+        <div className="shrink-0 px-3.5 py-2 bg-amber-500/10 border-b border-amber-500/25 flex items-center justify-between gap-2 text-[12px]">
+          <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 min-w-0 truncate">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{t('{n} 台节点待同步升级', '{n} node(s) outdated', { n: outdatedCount })}</span>
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              size="sm"
+              variant="primary"
+              isDisabled={upgrading}
+              className="h-8 px-2.5 rounded-lg text-[11.5px]"
+              onPress={async () => {
+                setUpgrading(true)
+                try {
+                  await api('/api/v1/nodes/upgrade-all', {
+                    method: 'POST',
+                    nodeId: 'local',
+                    confirm: true,
+                    body: JSON.stringify({ only_outdated: true }),
+                  })
+                  toast(t('已发起落后节点升级 ({v})', 'Upgrading nodes to {v}', { v: masterVer }))
+                  setBannerDismissed(true)
+                } finally {
+                  setUpgrading(false)
+                }
+              }}
+            >
+              {t('同步升级', 'Sync')}
+            </Button>
+            <button
+              type="button"
+              onClick={() => setBannerDismissed(true)}
+              aria-label={t('忽略提示', 'Dismiss')}
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-subtle)] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main className={`flex-1 min-h-0 px-3.5 pt-3.5 ${inSubPage ? 'overflow-y-auto' : mobileTab === 'ops' ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'}`}>
+        {inSubPage ? (
+          <div className="min-h-full">{children}</div>
+        ) : mobileTab === 'overview' ? (
+          <MobileOverviewScreen
+            activeNodeId={currentNode}
+            publicIP={activeNodeObj?.public_ip || ''}
+            onOpenApps={() => switchTab('apps')}
+            onOpenWebsites={() => switchTab('websites')}
+          />
+        ) : mobileTab === 'apps' ? (
+          <MobileAppsScreen activeNodeId={currentNode} isViewer={isViewer} toast={toast} />
+        ) : mobileTab === 'websites' ? (
+          <MobileWebsitesScreen activeNodeId={currentNode} isViewer={isViewer} onAskAI={onAskAI} toast={toast} />
+        ) : mobileTab === 'ops' ? (
+          <MobileOpsScreen
+            nodes={nodes}
+            currentNode={currentNode}
+            onSelectNode={(id) => {
+              onSwitchNode(id)
+              toast(t('已切换节点', 'Node switched'))
+            }}
+            isViewer={isViewer}
+            skin={skin}
+            onAskAI={onAskAI}
+            toast={toast}
+          />
+        ) : (
+          <MobileMoreScreen
+            username={username}
+            isViewer={isViewer}
+            skin={skin}
+            onToggleSkin={onToggleSkin}
+            version={version}
+            hasUpdate={hasUpdate}
+            onOpenSubNav={openSubPage}
+            onLogout={onLogout}
+            toast={toast}
+          />
+        )}
+      </main>
+
+      {/* Native iOS Frosted Glass 5-Tab Bar */}
+      <nav className="shrink-0 bg-[var(--bg-elevated)]/94 backdrop-blur-xl border-t border-[var(--border)] grid grid-cols-5 pt-1.5 pb-safe">
+        {tabItems.map((it) => {
+          const Icon = it.icon
+          const active = !inSubPage ? mobileTab === it.key : it.key === 'more'
+          return (
+            <button
+              key={it.key}
+              type="button"
+              onClick={() => switchTab(it.key)}
+              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                active ? 'text-[var(--text)] font-semibold' : 'text-[var(--text-subtle)]'
+              }`}
+            >
+              <Icon className="w-[21px] h-[21px]" />
+              <span className="text-[10.5px] leading-none">{it.label}</span>
+            </button>
+          )
+        })}
+      </nav>
+
+      {/* iOS Bottom Sheet Node Switcher */}
+      <MobileSheet
+        open={nodeSheetOpen}
+        title={t('选择服务器节点', 'Select Node')}
+        subtitle={`${nodes.length} ${t('台节点', 'nodes')}${offlineCount > 0 ? ` · ${offlineCount} ${t('离线', 'offline')}` : ''}`}
+        onClose={() => setNodeSheetOpen(false)}
+      >
+        <div className="space-y-2 pb-2">
+          {nodes.map((n) => {
+            const online = n.is_local || n.status === 'online'
+            const selected = n.id === currentNode
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => {
+                  onSwitchNode(n.id)
+                  setNodeSheetOpen(false)
+                }}
+                className={`w-full min-h-[60px] px-4 py-3 rounded-2xl border text-left flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                  selected
+                    ? 'bg-[var(--surface-2)] border-[var(--border-strong)]'
+                    : 'bg-[var(--bg-elevated)] border-[var(--border)] active:bg-[var(--surface-hover)]'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${online ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                  {n.country_code && <CountryFlag code={n.country_code} />}
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-semibold truncate">{n.name}</div>
+                    <div className="text-[12px] mono text-[var(--text-subtle)] mt-0.5">
+                      {online ? `CPU ${(n.cpu_pct ?? 0).toFixed(0)}% · RAM ${(n.mem_pct ?? 0).toFixed(0)}%` : t('离线', 'offline')}
+                      {(n.traffic_used_pct ?? 0) > 0 ? ` · ${t('流量', 'TRF')} ${(n.traffic_used_pct ?? 0).toFixed(0)}%` : ''}
+                    </div>
+                  </div>
+                </div>
+                {typeof n.days_to_expire === 'number' && n.days_to_expire <= 7 && (
+                  <Chip size="sm" variant="soft" color={n.days_to_expire < 0 ? 'danger' : 'warning'} className="h-5 text-[10.5px] shrink-0">
+                    {n.days_to_expire < 0 ? t('已过期', 'Exp') : `${n.days_to_expire}d`}
+                  </Chip>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </MobileSheet>
+    </div>
+  )
+}

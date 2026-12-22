@@ -19,6 +19,24 @@ import (
 	"panel/internal/vault"
 )
 
+func TestComputeHasUpdate(t *testing.T) {
+	if computeHasUpdate("v1.0.8", "2026-12-22T12:00:00Z", "", "") {
+		t.Fatalf("empty latest tag must not report update")
+	}
+	if !computeHasUpdate("v1.0.7", "2026-12-22T12:00:00Z", "v1.0.8", "2026-12-22T12:05:00Z") {
+		t.Fatalf("different tag must report update")
+	}
+	if computeHasUpdate("v1.0.8", "2026-12-22T12:00:00Z", "v1.0.8", "2026-12-22T12:03:00Z") {
+		t.Fatalf("same tag published within 5m buffer must not report update")
+	}
+	if !computeHasUpdate("v1.0.8", "2026-12-22T12:00:00Z", "v1.0.8", "2026-12-22T12:30:00Z") {
+		t.Fatalf("same tag rebuilt/republished >5m later must report update")
+	}
+	if computeHasUpdate("v1.0.8", "dev", "v1.0.8", "2026-12-22T12:30:00Z") {
+		t.Fatalf("dev buildTime with same tag should not false-positive")
+	}
+}
+
 func TestInferUpdateProgress(t *testing.T) {
 	cases := []struct {
 		name     string

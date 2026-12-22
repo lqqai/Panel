@@ -184,7 +184,7 @@ export function XTermPanel({
 
       {/* Mobile always-visible touch shortcut bar (toggleable on desktop) */}
       <div
-        className={`${barExpanded ? 'flex' : 'flex md:hidden'} shrink-0 items-center gap-1.5 px-2 py-1.5 bg-[#111113] border-t border-white/10 overflow-x-auto no-scrollbar`}
+        className={`${barExpanded ? 'flex' : 'flex md:hidden'} shrink-0 items-center gap-2 px-2.5 py-2 pb-safe bg-[#111113] border-t border-white/10 overflow-x-auto no-scrollbar`}
       >
         {[
           { label: 'ESC', onPress: () => sendSeq('\x1b') },
@@ -194,7 +194,7 @@ export function XTermPanel({
             key={k.label}
             type="button"
             onClick={k.onPress}
-            className="shrink-0 h-8 px-2.5 rounded-lg bg-[#1f1f23] active:bg-[#2e2e33] border border-white/10 text-[#e4e4e7] text-[11.5px] font-mono cursor-pointer"
+            className="shrink-0 h-10 px-3 rounded-xl bg-[#1f1f23] active:bg-[#2e2e33] border border-white/10 text-[#e4e4e7] text-[12px] font-mono cursor-pointer"
           >
             {k.label}
           </button>
@@ -205,7 +205,7 @@ export function XTermPanel({
             setCtrlArmed((v) => !v)
             termRef.current?.focus()
           }}
-          className={`shrink-0 h-8 px-2.5 rounded-lg border text-[11.5px] font-mono cursor-pointer transition-colors ${
+          className={`shrink-0 h-10 px-3 rounded-xl border text-[12px] font-mono cursor-pointer transition-colors ${
             ctrlArmed
               ? 'bg-[#e4e4e7] text-[#0c0c0d] border-[#e4e4e7] font-semibold'
               : 'bg-[#1f1f23] text-[#e4e4e7] border-white/10'
@@ -216,7 +216,7 @@ export function XTermPanel({
         <button
           type="button"
           onClick={() => sendSeq('\x03')}
-          className="shrink-0 h-8 px-2.5 rounded-lg bg-[#1f1f23] active:bg-[#2e2e33] border border-white/10 text-[#fda4af] text-[11.5px] font-mono cursor-pointer"
+          className="shrink-0 h-10 px-3 rounded-xl bg-[#1f1f23] active:bg-[#2e2e33] border border-white/10 text-[#fda4af] text-[12px] font-mono cursor-pointer"
         >
           ^C
         </button>
@@ -230,7 +230,7 @@ export function XTermPanel({
             key={k.label}
             type="button"
             onClick={() => sendSeq(k.seq)}
-            className="shrink-0 h-8 w-8 rounded-lg bg-[#1f1f23] active:bg-[#2e2e33] border border-white/10 text-[#e4e4e7] text-[13px] font-mono cursor-pointer flex items-center justify-center"
+            className="shrink-0 h-10 w-10 rounded-xl bg-[#1f1f23] active:bg-[#2e2e33] border border-white/10 text-[#e4e4e7] text-[14px] font-mono cursor-pointer flex items-center justify-center"
           >
             {k.label}
           </button>
@@ -238,7 +238,7 @@ export function XTermPanel({
         <button
           type="button"
           onClick={pasteFromClipboard}
-          className="shrink-0 h-8 px-2.5 rounded-lg bg-[#1f1f23] active:bg-[#2e2e33] border border-white/10 text-[#e4e4e7] text-[11.5px] font-mono cursor-pointer ml-auto"
+          className="shrink-0 h-10 px-3 rounded-xl bg-[#1f1f23] active:bg-[#2e2e33] border border-white/10 text-[#e4e4e7] text-[12px] font-mono cursor-pointer ml-auto"
         >
           {t('粘贴', 'Paste')}
         </button>

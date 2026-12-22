@@ -112,6 +112,9 @@ type Server struct {
 
 	remoteTasksMu    sync.Mutex
 	remoteTasksCache map[string]remoteTaskCacheEntry
+
+	verCheckMu sync.RWMutex
+	verCache   cachedVersionCheck
 }
 
 func (s *Server) exitFn() {
@@ -518,6 +521,7 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.startFleetLatencyScheduler()
 	s.startAIInspectScheduler()
 	s.startContainerWatchScheduler()
+	s.startVersionCheckScheduler()
 	s.initTGBot()
 	s.acmeSvc.StartAutoRenew(func(certID string) {
 		s.onCertReplaced(certID, "auto_renew")

@@ -119,7 +119,7 @@ export function SettingsAboutTab({
             <div className="font-semibold text-[13px]">{t('Panel 运行版本与在线升级', 'Panel Version & Upgrade')}</div>
             <div className="mono text-[11px] text-[var(--text-muted)] flex flex-wrap items-center gap-1.5">
               <span>
-                {t('当前:', 'Current:')} {sysVer?.version || 'v1.0.7'}
+                {t('当前:', 'Current:')} {sysVer?.version || 'v1.0.8'}
                 {sysVer?.commit && sysVer.commit !== 'dev' ? ` (${sysVer.commit})` : ''} ({sysVer?.os || 'linux'}/{sysVer?.arch || 'amd64'})
                 {sysVer?.build_time && ` · ${sysVer.build_time}`}
               </span>

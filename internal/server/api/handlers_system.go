@@ -154,6 +154,141 @@ func validateLinuxELFArch(raw []byte, goarch string) error {
 	return nil
 }
 
+type cachedVersionCheck struct {
+	Repo          string
+	LatestVersion string
+	ReleaseURL    string
+	ReleaseNotes  string
+	PublishedAt   string
+	CheckedAt     time.Time
+	HasUpdate     bool
+	NotifiedKey   string
+}
+
+func computeHasUpdate(currentVer, buildTime, latestTag, publishedAt string) bool {
+	lt := strings.TrimSpace(latestTag)
+	cv := strings.TrimSpace(currentVer)
+	if lt == "" {
+		return false
+	}
+	if lt != cv {
+		return true
+	}
+	// Same tag rebuilt/replaced in-place: compare published_at against buildTime (+5m buffer).
+	bt, errB := time.Parse(time.RFC3339, strings.TrimSpace(buildTime))
+	pa, errP := time.Parse(time.RFC3339, strings.TrimSpace(publishedAt))
+	if errB == nil && errP == nil && pa.After(bt.Add(5*time.Minute)) {
+		return true
+	}
+	return false
+}
+
+func (s *Server) checkLatestVersion(ctx context.Context, force bool) cachedVersionCheck {
+	repo := strings.TrimSpace(s.st.GetSetting("update_repo"))
+	if repo == "" {
+		repo = version.DefaultRepo
+	}
+	s.verCheckMu.RLock()
+	cur := s.verCache
+	s.verCheckMu.RUnlock()
+	if !force && cur.Repo == repo && !cur.CheckedAt.IsZero() && time.Since(cur.CheckedAt) < 15*time.Minute {
+		cur.HasUpdate = computeHasUpdate(version.Version, version.BuildTime, cur.LatestVersion, cur.PublishedAt)
+		return cur
+	}
+	if !reUpdateRepo.MatchString(repo) {
+		return cur
+	}
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return cur
+	}
+	req.Header.Set("User-Agent", "Panel/"+version.Version)
+	res, err := proxyhttp.Client(s.st, 10*time.Second).Do(req)
+	if err != nil {
+		return cur
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return cur
+	}
+	var rel struct {
+		TagName     string `json:"tag_name"`
+		HTMLURL     string `json:"html_url"`
+		Body        string `json:"body"`
+		PublishedAt string `json:"published_at"`
+	}
+	if json.NewDecoder(res.Body).Decode(&rel) != nil || strings.TrimSpace(rel.TagName) == "" {
+		return cur
+	}
+	notes := strings.TrimSpace(rel.Body)
+	if utf8.RuneCountInString(notes) > 1200 {
+		rs := []rune(notes)
+		notes = string(rs[:1200]) + "..."
+	}
+	next := cachedVersionCheck{
+		Repo:          repo,
+		LatestVersion: strings.TrimSpace(rel.TagName),
+		ReleaseURL:    strings.TrimSpace(rel.HTMLURL),
+		ReleaseNotes:  notes,
+		PublishedAt:   strings.TrimSpace(rel.PublishedAt),
+		CheckedAt:     time.Now(),
+		HasUpdate:     computeHasUpdate(version.Version, version.BuildTime, rel.TagName, rel.PublishedAt),
+		NotifiedKey:   cur.NotifiedKey,
+	}
+	s.verCheckMu.Lock()
+	s.verCache = next
+	s.verCheckMu.Unlock()
+	return next
+}
+
+func (s *Server) startVersionCheckScheduler() {
+	if s.isAgentMode {
+		return
+	}
+	go func() {
+		select {
+		case <-s.pruneStop:
+			return
+		case <-time.After(20 * time.Second):
+		}
+		runOnce := func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			res := s.checkLatestVersion(ctx, true)
+			if !res.HasUpdate || res.LatestVersion == "" {
+				return
+			}
+			key := res.LatestVersion + "|" + res.PublishedAt
+			s.verCheckMu.Lock()
+			already := s.verCache.NotifiedKey == key
+			if !already {
+				s.verCache.NotifiedKey = key
+			}
+			s.verCheckMu.Unlock()
+			if !already {
+				title := "[Panel 更新] 发现新版本 " + res.LatestVersion
+				msg := fmt.Sprintf("当前版本：%s\n最新版本：%s\n发布地址：%s", version.Version, res.LatestVersion, res.ReleaseURL)
+				if s.notifySvc != nil {
+					s.notifySvc.Broadcast("alert", title, msg)
+				}
+				s.st.WriteAudit("system", "version-check", "operation", "local", "system", "update_available", res.LatestVersion, "127.0.0.1", "auto-check", 200, 0, "")
+			}
+		}
+		runOnce()
+		ticker := time.NewTicker(30 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-s.pruneStop:
+				return
+			case <-ticker.C:
+				runOnce()
+			}
+		}
+	}()
+}
+
 func (s *Server) handleSystemVersion(w http.ResponseWriter, r *http.Request) {
 	repo := strings.TrimSpace(s.st.GetSetting("update_repo"))
 	if repo == "" {
@@ -178,23 +313,25 @@ func (s *Server) handleSystemVersion(w http.ResponseWriter, r *http.Request) {
 		"tls_self_signed": tlsSelf,
 		"tls_fingerprint": tlsFP,
 	}
-	if r.URL.Query().Get("check") == "1" && repo != "" {
-		apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
-		req, _ := http.NewRequest("GET", apiURL, nil)
-		req.Header.Set("User-Agent", "Panel/"+version.Version)
-		if res, err := proxyhttp.Client(s.st, 10*time.Second).Do(req); err == nil {
-			defer res.Body.Close()
-			if res.StatusCode == 200 {
-				var rel struct {
-					TagName string `json:"tag_name"`
-					HTMLURL string `json:"html_url"`
-				}
-				if json.NewDecoder(res.Body).Decode(&rel) == nil && rel.TagName != "" {
-					resp["latest_version"] = rel.TagName
-					resp["release_url"] = rel.HTMLURL
-					resp["has_update"] = rel.TagName != version.Version
-				}
-			}
+	var chk cachedVersionCheck
+	if r.URL.Query().Get("check") == "1" {
+		chk = s.checkLatestVersion(r.Context(), true)
+	} else {
+		s.verCheckMu.RLock()
+		chk = s.verCache
+		s.verCheckMu.RUnlock()
+		if chk.LatestVersion != "" {
+			chk.HasUpdate = computeHasUpdate(version.Version, version.BuildTime, chk.LatestVersion, chk.PublishedAt)
+		}
+	}
+	if chk.LatestVersion != "" {
+		resp["latest_version"] = chk.LatestVersion
+		resp["release_url"] = chk.ReleaseURL
+		resp["release_notes"] = chk.ReleaseNotes
+		resp["published_at"] = chk.PublishedAt
+		resp["has_update"] = chk.HasUpdate
+		if !chk.CheckedAt.IsZero() {
+			resp["checked_at"] = chk.CheckedAt.Unix()
 		}
 	}
 	auth.WriteJSON(w, 200, 0, resp, "ok")

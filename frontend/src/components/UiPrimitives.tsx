@@ -107,7 +107,7 @@ export function HeroTabs({
       variant="primary"
       className={`max-w-full ${className}`}
     >
-      <Tabs.ListContainer className="max-w-full overflow-x-auto">
+      <Tabs.ListContainer className="max-w-full overflow-x-auto no-scrollbar">
         <Tabs.List
           className={`w-fit flex-nowrap border border-[var(--border)] ${
             isSecondary ? 'bg-[var(--bg-elevated)] p-0.5 rounded-xl' : 'bg-[var(--surface-2)] p-1 rounded-2xl'
@@ -119,7 +119,7 @@ export function HeroTabs({
               id={it.key}
               className={`${
                 isSecondary ? 'h-7 px-3 text-[12px] rounded-lg' : 'h-8 px-3.5 text-[13px] rounded-xl'
-              } font-medium whitespace-nowrap cursor-pointer flex items-center gap-1.5 text-[var(--text-muted)] data-[selected=true]:text-[var(--accent-fg)] transition-colors`}
+              } shrink-0 font-medium whitespace-nowrap cursor-pointer flex items-center gap-1.5 text-[var(--text-muted)] data-[selected=true]:text-[var(--accent-fg)] transition-colors`}
             >
               <Tabs.Indicator className={`${isSecondary ? 'rounded-lg' : 'rounded-xl'} bg-[var(--accent-bg)] shadow-xs`} />
               <span className="relative z-10 flex items-center gap-1.5">{it.label}</span>
@@ -226,17 +226,26 @@ export function HeroSwitch({
   checked,
   onChange,
   label,
+  ariaLabel,
   isDisabled,
   className = '',
 }: {
   checked: boolean
   onChange: (checked: boolean) => void
   label?: React.ReactNode
+  ariaLabel?: string
   isDisabled?: boolean
   className?: string
 }) {
   return (
-    <Switch isSelected={checked} onChange={onChange} isDisabled={isDisabled} size="sm" className={`cursor-pointer ${className}`}>
+    <Switch
+      isSelected={checked}
+      onChange={onChange}
+      isDisabled={isDisabled}
+      aria-label={ariaLabel}
+      size="sm"
+      className={`cursor-pointer ${className}`}
+    >
       <Switch.Content className="inline-flex flex-row items-center gap-2">
         <Switch.Control className="shrink-0">
           <Switch.Thumb />
@@ -330,8 +339,11 @@ export function Modal({
         }}
         variant="blur"
       >
-        <HeroModal.Container placement="center" scroll="inside" className="w-full p-2 sm:p-4">
-          <HeroModal.Dialog className={`w-full ${widthClass} p-0 gap-0 bg-[var(--bg-elevated)] text-[var(--text)] border border-[var(--border-strong)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh]`}>
+        <HeroModal.Container placement="center" scroll="inside" className="w-full p-0 sm:p-4 items-end sm:items-center">
+          <HeroModal.Dialog className={`w-full ${widthClass} p-0 gap-0 bg-[var(--bg-elevated)] text-[var(--text)] border-t sm:border border-[var(--border-strong)] rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh] pb-safe sm:pb-0`}>
+            <div className="sm:hidden flex justify-center pt-2 pb-1 shrink-0 bg-[var(--surface-2)]/70">
+              <span className="w-9 h-1 rounded-full bg-[var(--border-strong)]" />
+            </div>
             <HeroModal.Header className="flex flex-row items-center justify-between gap-3 shrink-0 w-full m-0 px-5 py-3.5 border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-left">
               <HeroModal.Heading className="font-semibold text-[15px] leading-snug tracking-tight truncate flex-1 min-w-0 text-left">
                 {title}
@@ -342,7 +354,7 @@ export function Modal({
                 isIconOnly
                 onPress={onClose}
                 aria-label={t('关闭', 'Close')}
-                className="shrink-0 w-8 h-8 min-w-8 rounded-xl text-[var(--text-muted)] hover:text-[var(--text)]"
+                className="shrink-0 w-10 h-10 sm:w-8 sm:h-8 min-w-10 sm:min-w-8 rounded-xl text-[var(--text-muted)] hover:text-[var(--text)]"
               >
                 <X className="w-4 h-4" />
               </Button>

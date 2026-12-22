@@ -720,8 +720,8 @@ export function AiDrawer({
       style={winStyle}
       aria-label={t('AI 运维助手', 'AI Ops Assistant')}
       className={`${
-        isMobile ? 'relative flex-1' : 'fixed z-40'
-      } rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl flex flex-col overflow-hidden ${
+        isMobile ? 'relative flex-1 w-full h-full rounded-none border-0 pt-safe pb-safe' : 'fixed z-40 rounded-2xl border border-[var(--border-strong)] shadow-2xl'
+      } bg-[var(--bg-elevated)] flex flex-col overflow-hidden ${
         dragging ? 'select-none' : ''
       }`}
     >
@@ -734,7 +734,7 @@ export function AiDrawer({
           if (target?.closest('button, input, select, a, [role="button"], [role="listbox"]')) return
           setMaximized((v) => !v)
         }}
-        className={`h-11 px-3 border-b border-[var(--border)] bg-[var(--surface-2)]/70 flex items-center justify-between gap-2 shrink-0 ${
+        className={`${isMobile ? 'h-14 px-3.5' : 'h-11 px-3'} border-b border-[var(--border)] bg-[var(--surface-2)]/70 flex items-center justify-between gap-2 shrink-0 ${
           !isMobile && !maximized ? 'cursor-move' : ''
         }`}
       >
@@ -752,7 +752,7 @@ export function AiDrawer({
             variant={historyOpen ? 'primary' : 'outline'}
             onPress={() => setHistoryOpen((v) => !v)}
             aria-label={t('历史对话', 'History')}
-            className="h-7 px-2 gap-1"
+            className={isMobile ? 'h-10 px-3 gap-1.5 rounded-xl' : 'h-7 px-2 gap-1'}
           >
             <History className="w-3.5 h-3.5" />
             {sessions.length > 0 && <span className="mono text-[10px]">{sessions.length}</span>}
@@ -761,7 +761,7 @@ export function AiDrawer({
             size="sm"
             variant="outline"
             isIconOnly
-            className="h-7 w-7 min-w-7"
+            className={isMobile ? 'h-10 w-10 min-w-10 rounded-xl' : 'h-7 w-7 min-w-7'}
             onPress={startNewSession}
             aria-label={t('新建对话', 'New conversation')}
           >
@@ -1129,10 +1129,7 @@ export function AiDrawer({
     <>
       {isMobile ? (
         <div
-          className="fixed inset-0 z-40 bg-black/45 p-2 flex flex-col"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onClose()
-          }}
+          className="fixed inset-0 z-50 bg-[var(--bg-elevated)] flex flex-col"
         >
           {windowCard}
         </div>

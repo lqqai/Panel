@@ -597,12 +597,12 @@ export function DashboardView({
         </Card>
 
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-3 h-10">
-            <div className="flex items-center gap-2 text-[13.5px] font-semibold">
-              <span>{t('网络吞吐', 'Network Throughput')}</span>
-              <span className="mono text-[11px] font-normal text-[var(--text-subtle)]">— TX · -- RX</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold">
+              <span className="whitespace-nowrap">{t('网络吞吐', 'Network Throughput')}</span>
+              <span className="mono text-[11px] font-normal text-[var(--text-subtle)] whitespace-nowrap">— TX · -- RX</span>
             </div>
-            <div className="mono text-[12px] text-[var(--text-muted)]">
+            <div className="mono text-[12px] text-[var(--text-muted)] whitespace-nowrap">
               RX {fmtBps(latest?.net_rx_bps)} · TX {fmtBps(latest?.net_tx_bps)}
             </div>
           </div>

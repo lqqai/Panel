@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Network,
   Pencil,
   Search,
@@ -29,6 +30,7 @@ import {
   Sliders,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Terminal,
   User,
   Wrench,
@@ -578,14 +580,14 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.3'
+  const verText = sysVer?.version || 'v1.0.4'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
 
   return (
     <div className="h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
       {/* HeroUI Frosted Top Bar */}
-      <header className="h-12 shrink-0 border-b border-[var(--border)] px-2.5 sm:px-3.5 flex items-center justify-between gap-1.5 sm:gap-2 bg-[var(--bg-elevated)]/90 backdrop-blur-md">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+      <header className="h-14 shrink-0 border-b border-[var(--border)] px-3 sm:px-5 flex items-center justify-between gap-2 bg-[var(--bg-elevated)]/90 backdrop-blur-md">
+        <div className="flex items-center gap-2.5 min-w-0">
           <Button
             size="sm"
             variant="outline"
@@ -604,16 +606,16 @@ export function Shell({
             onPress={() => setCollapsed((c) => !c)}
             aria-label={t('折叠侧边栏', 'Toggle sidebar')}
           >
-            {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </Button>
-          <div className="flex items-center gap-2 font-semibold tracking-wider text-[13px] shrink-0">
-            <PanelLogo size={24} />
+          <div className="flex items-center gap-2 font-semibold tracking-wider text-[14px] shrink-0">
+            <PanelLogo size={26} />
             <span className="hidden sm:inline">PANEL</span>
           </div>
-          <span className="text-[var(--text-subtle)]">/</span>
-          <Chip size="sm" variant="soft" className="font-medium truncate max-w-[110px] sm:max-w-none">
-            {navLabel}
-          </Chip>
+          <span className="text-[var(--border-strong)]">/</span>
+          <span className="text-[14px] font-semibold truncate max-w-[140px] sm:max-w-none">
+            {isSimple && activeNav === 'containers' ? t('应用', 'Apps') : navLabel}
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -715,15 +717,16 @@ export function Shell({
             ]}
           />
 
-          <HeroTabs
-            className="hidden sm:block shrink-0"
-            value={skin}
-            onChange={(k) => onToggleSkin(k as 'white' | 'black')}
-            items={[
-              { key: 'white', label: t('纯白', 'Light') },
-              { key: 'black', label: t('纯黑', 'Dark') },
-            ]}
-          />
+          <Button
+            size="sm"
+            variant="outline"
+            isIconOnly
+            className="hidden sm:inline-flex shrink-0 h-8 w-8 min-w-8"
+            onPress={() => onToggleSkin(skin === 'white' ? 'black' : 'white')}
+            aria-label={skin === 'white' ? t('切换深色主题', 'Switch to dark mode') : t('切换浅色主题', 'Switch to light mode')}
+          >
+            {skin === 'white' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+          </Button>
 
           <Button size="sm" variant="outline" isIconOnly className="hidden sm:inline-flex" onPress={onLogout} aria-label={`${t('退出', 'Sign out')} (${username})`}>
             <LogOut className="w-3.5 h-3.5" />
@@ -879,17 +882,20 @@ export function Shell({
                 <button
                   type="button"
                   onClick={() => setAccountOpen((v) => !v)}
-                  className="w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer"
                 >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <span className="mono truncate font-medium">{username}</span>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="w-6 h-6 rounded-full bg-[var(--accent-bg)] text-[var(--accent-fg)] text-[11px] font-semibold flex items-center justify-center shrink-0 uppercase">
+                      {(username || 'A').slice(0, 1)}
+                    </span>
+                    <span className="truncate font-medium text-[var(--text)]">{username}</span>
                     {isViewer && (
                       <Chip size="sm" variant="soft" className="mono text-[9px] px-1.5 h-4 shrink-0">
                         {t('只读', 'VIEWER')}
                       </Chip>
                     )}
                   </span>
-                  <ChevronsUpDown className="w-3 h-3 shrink-0 text-[var(--text-subtle)]" />
+                  <ChevronsUpDown className="w-3.5 h-3.5 shrink-0 text-[var(--text-subtle)]" />
                 </button>
                 {isViewer ? (
                   <div className="px-2 pb-0.5 text-[10px] text-[var(--text-subtle)] mono truncate">{verText}</div>
@@ -1085,7 +1091,9 @@ export function Shell({
         )}
 
         {/* Active View Content — Full-Viewport Workspace Canvas */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-y-auto md:overflow-hidden p-3 sm:p-4 bg-[var(--bg)]">{children}</main>
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-y-auto md:overflow-hidden p-4 sm:p-5 lg:p-6 bg-[var(--bg)]">
+          <div className="max-w-[1600px] mx-auto w-full h-full flex flex-col min-h-0">{children}</div>
+        </main>
 
         <AiDrawer
           open={aiOpen}
@@ -1153,7 +1161,7 @@ export function Shell({
             <div className="flex items-center gap-2 border-b border-[var(--border)] pb-2.5">
               <Search className="w-4 h-4 text-[var(--text-subtle)] shrink-0" />
               <Input
-                className="flex-1 h-8 text-[13px] border-none shadow-none bg-transparent"
+                className="flex-1 h-10 text-[14px] border-none shadow-none bg-transparent"
                 placeholder={t('搜模块 / 功能 / 节点 (WireGuard, 月流量, BBR, 防爆破, cloudflared...)', 'Search module, feature or node (WireGuard, Traffic, BBR, SSH Guard...)')}
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}

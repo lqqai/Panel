@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Button, Card, Input, Label, Spinner } from '@heroui/react'
-import { Languages, Lock, ShieldCheck } from 'lucide-react'
+import { Languages, Lock, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { ApiError, api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { PanelLogo } from './PanelLogo'
@@ -11,6 +11,18 @@ export function AuthGate({
   onAuthenticated: () => void
 }) {
   const { lang, toggleLang, t } = useI18n()
+  const [skin, setSkin] = useState<'white' | 'black'>(() =>
+    typeof window !== 'undefined' && localStorage.getItem('panel-skin') === 'black' ? 'black' : 'white',
+  )
+  const toggleSkin = () => {
+    const next = skin === 'white' ? 'black' : 'white'
+    setSkin(next)
+    localStorage.setItem('panel-skin', next)
+    const html = document.documentElement
+    html.setAttribute('data-skin', next)
+    html.setAttribute('data-theme', next === 'black' ? 'dark' : 'light')
+    html.classList.toggle('dark', next === 'black')
+  }
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const [mfaTicket, setMfaTicket] = useState('')
@@ -99,24 +111,34 @@ export function AuthGate({
 
   return (
     <div className="min-h-dvh flex items-center justify-center bg-[var(--bg)] bg-dot-grid text-[var(--text)] p-4">
-      <Card className="w-full max-w-[390px] bg-[var(--bg-elevated)] border border-[var(--border-strong)] rounded-2xl p-5 sm:p-6 shadow-xl gap-5">
+      <Card className="w-full max-w-[420px] bg-[var(--bg-elevated)] border border-[var(--border-strong)] rounded-3xl p-7 sm:p-8 shadow-2xl gap-6">
         <Card.Header className="flex flex-row items-center justify-between gap-2 border-b border-[var(--border)] pb-4 px-0 pt-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <PanelLogo size={36} />
+          <div className="flex items-center gap-3 min-w-0">
+            <PanelLogo size={40} />
             <div className="min-w-0">
-              <div className="font-semibold tracking-wider text-[14px] leading-tight">PANEL</div>
-              <div className="text-[11px] text-[var(--text-subtle)] truncate">{t('服务器运维控制台', 'Server Operations Console')}</div>
+              <div className="font-semibold tracking-wider text-[16px] leading-tight">PANEL</div>
+              <div className="text-[12px] text-[var(--text-muted)] truncate">{t('服务器运维控制台', 'Server Operations Console')}</div>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <Button
               size="sm"
               variant="outline"
+              isIconOnly
+              onPress={toggleSkin}
+              className="h-8 w-8 min-w-8"
+              aria-label={skin === 'white' ? t('切换深色主题', 'Dark mode') : t('切换浅色主题', 'Light mode')}
+            >
+              {skin === 'white' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
               onPress={toggleLang}
-              className="mono h-7 px-2 text-[11px]"
+              className="mono h-8 px-2.5 text-[11.5px]"
               aria-label={t('切换语言', 'Switch language')}
             >
-              <Languages className="w-3 h-3" />
+              <Languages className="w-3.5 h-3.5" />
               <span>{lang === 'zh' ? 'EN' : '中文'}</span>
             </Button>
           </div>
@@ -140,9 +162,9 @@ export function AuthGate({
           {!mfaTicket ? (
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-1.5">
-                <Label className="block text-[11px] font-medium text-[var(--text-muted)]">{t('用户名', 'Username')}</Label>
+                <Label className="block text-[12.5px] font-medium text-[var(--text-muted)]">{t('用户名', 'Username')}</Label>
                 <Input
-                  className="mono h-9 w-full"
+                  className="mono h-10 w-full rounded-xl text-[13.5px]"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   autoFocus
@@ -150,10 +172,10 @@ export function AuthGate({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="block text-[11px] font-medium text-[var(--text-muted)]">{t('密码', 'Password')}</Label>
+                <Label className="block text-[12.5px] font-medium text-[var(--text-muted)]">{t('密码', 'Password')}</Label>
                 <Input
                   type="password"
-                  className="mono h-9 w-full"
+                  className="mono h-10 w-full rounded-xl text-[13.5px]"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -164,7 +186,7 @@ export function AuthGate({
                   {error}
                 </div>
               )}
-              <Button type="submit" variant="primary" fullWidth isDisabled={loading} className="h-9 font-medium">
+              <Button type="submit" variant="primary" fullWidth isDisabled={loading} className="h-10 rounded-xl font-medium text-[14px]">
                 {loading ? <Spinner size="sm" color="current" /> : <Lock className="w-3.5 h-3.5" />}
                 <span>{loading ? t('正在验证...', 'Authenticating...') : t('登录面板', 'Sign In')}</span>
               </Button>

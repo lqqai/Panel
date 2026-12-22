@@ -7,10 +7,12 @@ import {
   DEFAULT_CF_AI_MODEL,
 } from '../lib/aiPresets'
 import { useI18n } from '../lib/i18n'
+import { useUiMode } from '../lib/uiMode'
 import { navigateTo, useHashTab } from '../lib/nav'
 import { QrCodeSvg } from '../components/QrCodeSvg'
 import { SettingsUsersTab } from '../components/settings/SettingsUsersTab'
 import { SettingsAiTab } from '../components/settings/SettingsAiTab'
+import { SimpleSettingsHub } from '../components/settings/SimpleSettingsHub'
 import { AccessControl } from '../components/settings/AccessControl'
 import {
   ACTIVE_UPDATE_STORAGE_KEY,
@@ -79,6 +81,8 @@ export function SettingsView({
 }) {
   const isViewer = role === 'viewer'
   const { lang, setLang, t } = useI18n()
+  const { isSimple, setMode } = useUiMode()
+  const [simpleDetail, setSimpleDetail] = useState(false)
   const { confirm, confirmDialog } = useConfirmDialog()
   const [tab, setTab] = useHashTab<'region' | 'sec' | 'mfa' | 'users' | 'ai' | 'about'>('region', [
     'region',
@@ -593,21 +597,68 @@ export function SettingsView({
     )
   }
 
+  const defaultAI = aiProviders.find((p) => p.is_default) || aiProviders[0]
+
+  if (isSimple && !simpleDetail) {
+    return (
+      <PageShell>
+        <SimpleSettingsHub
+          totpEnabled={totpEnabled}
+          tlsEnabled={tlsStatus?.tls_enabled}
+          tlsSelfSigned={tlsStatus?.self_signed}
+          tlsDaysLeft={tlsStatus?.days_left}
+          aiSummary={defaultAI ? `${defaultAI.name} · ${defaultAI.model}` : ''}
+          version={sysVer?.version || 'v1.0.4'}
+          commit={sysVer?.commit}
+          latestVersion={sysVer?.latest_version}
+          hasUpdate={sysVer?.has_update}
+          onOpenTab={(target) => {
+            setTab(target)
+            setSimpleDetail(true)
+          }}
+          onCheckUpdate={async () => {
+            const res = await api<SystemVersionInfo>('/api/v1/system/version?check=1')
+            if (res) {
+              setSysVer(res)
+              window.dispatchEvent(new CustomEvent('panel:version-updated', { detail: res }))
+              toast(
+                res.latest_version
+                  ? res.has_update
+                    ? t('发现新版本 {v}', 'Update available: {v}', { v: res.latest_version })
+                    : t('已是最新版本 ({v})', 'Up to date ({v})', { v: res.latest_version })
+                  : t('未检测到新 Release', 'No new release detected'),
+              )
+            }
+          }}
+          onSwitchGeek={() => setMode('geek')}
+        />
+        {confirmDialog}
+      </PageShell>
+    )
+  }
+
   return (
     <PageShell>
       <PageToolbar>
-        <HeroTabs
-          value={tab}
-          onChange={(k) => setTab(k as typeof tab)}
-          items={[
-            { key: 'region', label: t('区域节点与出站代理', 'Language, Region & Proxy') },
-            { key: 'sec', label: t('安全入口与面板 HTTPS', 'Security & Panel HTTPS') },
-            { key: 'mfa', label: t('2FA / 会话 / API Key', '2FA / Sessions / API Keys') },
-            { key: 'users', label: t('用户与角色', 'Users & Roles') },
-            { key: 'ai', label: t('AI 接口 (OpenAI 兼容)', 'AI Providers (OpenAI)') },
-            { key: 'about', label: t('更新与关于', 'Updates & About') },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {isSimple && simpleDetail && (
+            <Button size="sm" variant="outline" onPress={() => setSimpleDetail(false)}>
+              ← {t('返回常用设置', 'Back')}
+            </Button>
+          )}
+          <HeroTabs
+            value={tab}
+            onChange={(k) => setTab(k as typeof tab)}
+            items={[
+              { key: 'region', label: t('区域节点与出站代理', 'Language, Region & Proxy') },
+              { key: 'sec', label: t('安全入口与面板 HTTPS', 'Security & Panel HTTPS') },
+              { key: 'mfa', label: t('2FA / 会话 / API Key', '2FA / Sessions / API Keys') },
+              { key: 'users', label: t('用户与角色', 'Users & Roles') },
+              { key: 'ai', label: t('AI 接口 (OpenAI 兼容)', 'AI Providers (OpenAI)') },
+              { key: 'about', label: t('更新与关于', 'Updates & About') },
+            ]}
+          />
+        </div>
       </PageToolbar>
 
       {/* Network Region, Language & Proxy — Full-Width Full-Viewport Split */}

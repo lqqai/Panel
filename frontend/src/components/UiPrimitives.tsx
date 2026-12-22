@@ -18,11 +18,12 @@ import { X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 
 export function StatusDot({ ok, warn }: { ok?: boolean; warn?: boolean }) {
-  if (warn) {
-    return <span className="mono text-[11px] font-semibold text-amber-600">[!]</span>
-  }
   return (
-    <span className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${ok ? 'bg-emerald-500' : 'bg-[var(--text-subtle)]'}`} />
+    <span
+      className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+        warn ? 'bg-amber-500' : ok ? 'bg-emerald-500' : 'bg-[var(--text-subtle)]'
+      }`}
+    />
   )
 }
 
@@ -72,7 +73,7 @@ export function PageShell({
   children: React.ReactNode
   className?: string
 }) {
-  return <div className={`md:h-full flex flex-col gap-3 min-h-0 ${className}`}>{children}</div>
+  return <div className={`md:h-full flex flex-col gap-4 min-h-0 ${className}`}>{children}</div>
 }
 
 export function PageToolbar({
@@ -82,7 +83,7 @@ export function PageToolbar({
   children: React.ReactNode
   className?: string
 }) {
-  return <div className={`shrink-0 flex flex-wrap items-center justify-between gap-2.5 ${className}`}>{children}</div>
+  return <div className={`shrink-0 flex flex-wrap items-center justify-between gap-3 ${className}`}>{children}</div>
 }
 
 export function HeroTabs({
@@ -109,7 +110,7 @@ export function HeroTabs({
       <Tabs.ListContainer className="max-w-full overflow-x-auto">
         <Tabs.List
           className={`w-fit flex-nowrap border border-[var(--border)] ${
-            isSecondary ? 'bg-[var(--bg-elevated)] p-0.5 rounded-lg' : 'bg-[var(--surface-2)] p-1 rounded-xl'
+            isSecondary ? 'bg-[var(--bg-elevated)] p-0.5 rounded-xl' : 'bg-[var(--surface-2)] p-1 rounded-2xl'
           }`}
         >
           {items.map((it) => (
@@ -117,10 +118,10 @@ export function HeroTabs({
               key={it.key}
               id={it.key}
               className={`${
-                isSecondary ? 'h-6 px-2.5 text-[11px] rounded-md' : 'h-7 px-3 text-[12px] rounded-lg'
+                isSecondary ? 'h-7 px-3 text-[12px] rounded-lg' : 'h-8 px-3.5 text-[13px] rounded-xl'
               } font-medium whitespace-nowrap cursor-pointer flex items-center gap-1.5 text-[var(--text-muted)] data-[selected=true]:text-[var(--accent-fg)] transition-colors`}
             >
-              <Tabs.Indicator className={`${isSecondary ? 'rounded-md' : 'rounded-lg'} bg-[var(--accent-bg)] shadow-xs`} />
+              <Tabs.Indicator className={`${isSecondary ? 'rounded-lg' : 'rounded-xl'} bg-[var(--accent-bg)] shadow-xs`} />
               <span className="relative z-10 flex items-center gap-1.5">{it.label}</span>
             </Tabs.Tab>
           ))}
@@ -148,13 +149,13 @@ export function ViewportCard({
       className={`flex-1 min-h-0 flex flex-col bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-xs p-0 gap-0 ${className}`}
     >
       {header && (
-        <div className="shrink-0 px-3.5 py-2.5 border-b border-[var(--border)] bg-[var(--surface-2)]/70 flex flex-wrap items-center justify-between gap-2">
+        <div className="shrink-0 px-4 sm:px-5 py-3 border-b border-[var(--border)] bg-[var(--surface-2)]/60 flex flex-wrap items-center justify-between gap-2.5">
           {header}
         </div>
       )}
       <div className={`flex-1 min-h-0 overflow-auto ${bodyClassName}`}>{children}</div>
       {footer && (
-        <div className="shrink-0 px-3.5 py-2.5 border-t border-[var(--border)] bg-[var(--surface-2)]/50">
+        <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-[var(--border)] bg-[var(--surface-2)]/40">
           {footer}
         </div>
       )}
@@ -179,9 +180,9 @@ export function HeroSelect({
   className?: string
   size?: 'sm' | 'md'
 }) {
-  const textCls = size === 'sm' ? 'text-[11px]' : 'text-[12px]'
-  const triggerCls = size === 'sm' ? 'h-7 min-h-7 py-0 ps-2.5 pe-8' : 'h-8 min-h-8 py-0 ps-3 pe-8'
-  const itemHeightCls = size === 'sm' ? 'min-h-7' : 'min-h-8'
+  const textCls = size === 'sm' ? 'text-[12px]' : 'text-[13px]'
+  const triggerCls = size === 'sm' ? 'h-8 min-h-8 py-0 ps-3 pe-8' : 'h-9 min-h-9 py-0 ps-3.5 pe-8'
+  const itemHeightCls = size === 'sm' ? 'min-h-8' : 'min-h-9'
   return (
     <Select
       aria-label={ariaLabel || placeholder || 'Select option'}
@@ -193,23 +194,23 @@ export function HeroSelect({
       className={`min-w-0 ${className}`}
     >
       <Select.Trigger
-        className={`w-full ${triggerCls} ${textCls} bg-[var(--field-background)] text-[var(--field-foreground)] border border-[var(--border)] rounded-lg flex items-center gap-2 cursor-pointer shadow-none`}
+        className={`w-full ${triggerCls} ${textCls} bg-[var(--field-background)] text-[var(--field-foreground)] border border-[var(--border)] rounded-xl flex items-center gap-2 cursor-pointer shadow-none`}
       >
-        <Select.Value className={`mono ${textCls} truncate text-left flex-1 min-w-0`} />
+        <Select.Value className={`${textCls} truncate text-left flex-1 min-w-0`} />
         <Select.Indicator className="shrink-0 opacity-70" />
       </Select.Trigger>
       <Select.Popover
         placement="bottom start"
         offset={4}
-        className="z-[90] min-w-[var(--trigger-width)] max-w-[calc(100vw-1rem)] bg-[var(--bg-elevated)] border border-[var(--border-strong)] rounded-lg shadow-xl p-0"
+        className="z-[90] min-w-[var(--trigger-width)] max-w-[calc(100vw-1rem)] bg-[var(--bg-elevated)] border border-[var(--border-strong)] rounded-xl shadow-xl p-0"
       >
-        <ListBox className="max-h-64 overflow-y-auto outline-none p-1">
+        <ListBox className="max-h-64 overflow-y-auto outline-none p-1.5">
           {options.map((opt) => (
             <ListBox.Item
               key={opt.value}
               id={opt.value}
               textValue={opt.label}
-              className={`mono text-[12px] ${itemHeightCls} ps-2.5 pe-8 py-1 rounded-md cursor-pointer flex items-center gap-2 hover:bg-[var(--surface-hover)] focus:bg-[var(--surface-hover)] data-[focused=true]:bg-[var(--surface-hover)] outline-none`}
+              className={`text-[13px] ${itemHeightCls} ps-3 pe-8 py-1.5 rounded-lg cursor-pointer flex items-center gap-2 hover:bg-[var(--surface-hover)] focus:bg-[var(--surface-hover)] data-[focused=true]:bg-[var(--surface-hover)] outline-none`}
             >
               <span className="truncate flex-1 min-w-0">{opt.label}</span>
               <ListBox.ItemIndicator />
@@ -240,7 +241,7 @@ export function HeroSwitch({
         <Switch.Control className="shrink-0">
           <Switch.Thumb />
         </Switch.Control>
-        {label && <Label className="text-[12px] font-medium select-none cursor-pointer">{label}</Label>}
+        {label && <Label className="text-[13px] font-medium select-none cursor-pointer">{label}</Label>}
       </Switch.Content>
     </Switch>
   )
@@ -263,7 +264,7 @@ export function HeroCheckbox({
         <Checkbox.Control className="shrink-0">
           <Checkbox.Indicator />
         </Checkbox.Control>
-        {label && <Label className="text-[12px] select-none cursor-pointer">{label}</Label>}
+        {label && <Label className="text-[13px] select-none cursor-pointer">{label}</Label>}
       </Checkbox.Content>
     </Checkbox>
   )
@@ -301,7 +302,7 @@ export function HeroProgress({
   const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0))
   return (
     <ProgressBar value={clamped} aria-label={ariaLabel} size="sm" className={className}>
-      <ProgressBar.Track className="h-1.5 bg-[var(--surface-2)] rounded-full overflow-hidden">
+      <ProgressBar.Track className="h-2 bg-[var(--surface-2)] rounded-full overflow-hidden">
         <ProgressBar.Fill className="h-full bg-[var(--text)] rounded-full transition-all duration-300" />
       </ProgressBar.Track>
     </ProgressBar>
@@ -330,9 +331,9 @@ export function Modal({
         variant="blur"
       >
         <HeroModal.Container placement="center" scroll="inside" className="w-full p-2 sm:p-4">
-          <HeroModal.Dialog className={`w-full ${widthClass} p-0 gap-0 bg-[var(--bg-elevated)] text-[var(--text)] border border-[var(--border-strong)] rounded-xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh]`}>
-            <HeroModal.Header className="flex flex-row items-center justify-between gap-3 shrink-0 w-full m-0 px-4 sm:px-5 py-3 border-b border-[var(--border)] bg-[var(--surface-2)] text-left">
-              <HeroModal.Heading className="font-semibold text-[13px] leading-snug tracking-tight truncate flex-1 min-w-0 text-left">
+          <HeroModal.Dialog className={`w-full ${widthClass} p-0 gap-0 bg-[var(--bg-elevated)] text-[var(--text)] border border-[var(--border-strong)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh]`}>
+            <HeroModal.Header className="flex flex-row items-center justify-between gap-3 shrink-0 w-full m-0 px-5 py-3.5 border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-left">
+              <HeroModal.Heading className="font-semibold text-[15px] leading-snug tracking-tight truncate flex-1 min-w-0 text-left">
                 {title}
               </HeroModal.Heading>
               <Button
@@ -341,12 +342,12 @@ export function Modal({
                 isIconOnly
                 onPress={onClose}
                 aria-label={t('关闭', 'Close')}
-                className="shrink-0 w-7 h-7 min-w-7 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)]"
+                className="shrink-0 w-8 h-8 min-w-8 rounded-xl text-[var(--text-muted)] hover:text-[var(--text)]"
               >
                 <X className="w-4 h-4" />
               </Button>
             </HeroModal.Header>
-            <HeroModal.Body className="m-0 p-4 sm:p-5 overflow-y-auto flex-1 text-[var(--text)]">{children}</HeroModal.Body>
+            <HeroModal.Body className="m-0 p-5 overflow-y-auto flex-1 text-[var(--text)]">{children}</HeroModal.Body>
           </HeroModal.Dialog>
         </HeroModal.Container>
       </HeroModal.Backdrop>
@@ -375,7 +376,7 @@ export function ConfirmDialog({
   if (!open) return null
   return (
     <Modal title={title} onClose={onCancel} widthClass="max-w-md">
-      <p className="text-[12px] text-[var(--text-muted)] whitespace-pre-wrap mb-5 leading-relaxed">{message}</p>
+      <p className="text-[13.5px] text-[var(--text-muted)] whitespace-pre-wrap mb-5 leading-relaxed">{message}</p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button size="sm" variant="outline" onPress={onCancel}>
           {t('取消', 'Cancel')}
@@ -439,12 +440,12 @@ export function EmptyBox({
       className={`flex-1 min-h-[340px] bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-6 sm:p-10 flex flex-col items-center justify-center text-center gap-3.5 shadow-xs ${className}`}
     >
       {icon && (
-        <div className="w-12 h-12 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+        <div className="w-14 h-14 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
           {icon}
         </div>
       )}
-      <div className="text-[15px] font-semibold tracking-tight">{title}</div>
-      {description && <div className="text-[12px] text-[var(--text-muted)] max-w-lg leading-relaxed">{description}</div>}
+      <div className="text-[16px] font-semibold tracking-tight">{title}</div>
+      {description && <div className="text-[13px] text-[var(--text-muted)] max-w-lg leading-relaxed">{description}</div>}
       {action && <div className="mt-2 w-full flex flex-wrap items-center justify-center gap-2">{action}</div>}
     </Card>
   )

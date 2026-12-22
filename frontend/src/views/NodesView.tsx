@@ -458,11 +458,11 @@ export function NodesView({
                 )}
               </div>
             </Card>
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-[var(--text-muted)]">{t('总流量使用', 'Total Traffic')}</div>
-              <div className="text-[18px] font-semibold mono mt-1">
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
+              <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('总流量使用', 'Total Traffic')}</div>
+              <div className="text-[22px] font-semibold mono mt-1.5">
                 {fmtBytes(assetsSummary?.total_traffic_used || 0)}
-                <span className="text-[12px] font-normal text-[var(--text-muted)]">
+                <span className="text-[13px] font-normal text-[var(--text-muted)]">
                   {' / '}{(assetsSummary?.total_traffic_limit || 0) > 0 ? fmtBytes(assetsSummary?.total_traffic_limit) : '∞'}
                 </span>
               </div>
@@ -470,12 +470,12 @@ export function NodesView({
                 <HeroProgress value={Math.min(100, assetsSummary?.total_traffic_pct || 0)} ariaLabel="Total Traffic" />
               )}
             </Card>
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-[var(--text-muted)]">{t('即将到期 / 已过期', 'Expiring / Expired')}</div>
-              <div className={`text-[20px] font-semibold mono mt-1 ${(assetsSummary?.expired_count || 0) > 0 ? 'text-red-500' : (assetsSummary?.expiring_count || 0) > 0 ? 'text-amber-500' : ''}`}>
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
+              <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('即将到期 / 已过期', 'Expiring / Expired')}</div>
+              <div className={`text-[24px] font-semibold mono mt-1.5 ${(assetsSummary?.expired_count || 0) > 0 ? 'text-red-500' : (assetsSummary?.expiring_count || 0) > 0 ? 'text-amber-500' : ''}`}>
                 {assetsSummary?.expiring_count ?? 0} / {assetsSummary?.expired_count ?? 0}
               </div>
-              <div className="text-[10px] text-[var(--text-subtle)] mono mt-0.5">{t('分组', 'Groups')} {allGroups.length} · {t('标签', 'Tags')} {allTags.length}</div>
+              <div className="text-[11px] text-[var(--text-subtle)] mono mt-1">{t('分组', 'Groups')} {allGroups.length} · {t('标签', 'Tags')} {allTags.length}</div>
             </Card>
           </div>
 
@@ -523,13 +523,13 @@ export function NodesView({
                 } ${dragOverId === n.id && dragNodeId !== n.id ? 'ring-2 ring-[var(--text)]/60' : ''}`}
               >
               <Card
-                className={`h-full bg-[var(--bg-elevated)] border rounded-2xl p-4 space-y-3 shadow-xs ${
+                className={`h-full bg-[var(--bg-elevated)] border rounded-2xl p-5 space-y-3.5 shadow-xs transition-colors hover:border-[var(--border-strong)] ${
                   dragOverId === n.id && dragNodeId !== n.id ? 'border-[var(--text)]' : 'border-[var(--border)]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 font-semibold text-[13px]">
+                    <div className="flex items-center gap-2 font-semibold text-[15px]">
                       {!isViewer && (
                         <span
                           title={t('拖拽排序', 'Drag to reorder')}
@@ -555,7 +555,7 @@ export function NodesView({
                   </div>
                 </div>
 
-                <div className="space-y-2 text-[11px]">
+                <div className="space-y-2.5 text-[12px]">
                   <div>
                     <div className="flex justify-between mono mb-1">
                       <span>CPU · Load {n.load1.toFixed(2)}</span>

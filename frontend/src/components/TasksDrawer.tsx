@@ -62,10 +62,10 @@ export function TasksDrawer({
             if (e.target === e.currentTarget) onClose()
           }}
         >
-          <aside className="w-full sm:w-[420px] lg:w-[420px] h-full shrink-0 border-l border-[var(--border)] bg-[var(--bg-elevated)] flex flex-col shadow-2xl lg:shadow-none">
-            <div className="h-11 px-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+          <aside className="w-full sm:w-[440px] lg:w-[440px] h-full shrink-0 border-l border-[var(--border)] bg-[var(--bg-elevated)] flex flex-col shadow-2xl lg:shadow-none">
+            <div className="h-14 px-4 border-b border-[var(--border)] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-[12px]">{t('后台实时任务流', 'Background Task Stream')}</span>
+                <span className="font-semibold text-[14px]">{t('后台实时任务流', 'Background Task Stream')}</span>
                 {runningTasksCount > 0 && <Spinner size="sm" color="current" />}
               </div>
               <div className="flex items-center gap-1.5">

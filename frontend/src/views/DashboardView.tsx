@@ -298,60 +298,72 @@ export function DashboardView({
   return (
     <PageShell className="overflow-y-auto md:overflow-hidden">
       {/* 4 KPI Cards */}
-      <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2 shadow-xs">
-          <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-            <span className="flex items-center gap-1.5 font-medium">
-              <Cpu className="w-3.5 h-3.5" /> CPU
+      <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
+            <span className="flex items-center gap-2 font-medium">
+              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+                <Cpu className="w-4 h-4" />
+              </span>
+              CPU
             </span>
-            <span className="mono">{ov?.cpu_cores || 0} vCPU</span>
+            <span className="mono text-[11.5px]">{ov?.cpu_cores || 0} vCPU</span>
           </div>
-          <div className="text-[22px] font-semibold mono leading-none tracking-tight">{(latest?.cpu_pct ?? 0).toFixed(1)}%</div>
+          <div className="text-[26px] font-semibold mono leading-none tracking-tight">{(latest?.cpu_pct ?? 0).toFixed(1)}%</div>
           <HeroProgress value={latest?.cpu_pct || 0} ariaLabel="CPU Usage" />
         </Card>
 
-        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2 shadow-xs">
-          <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-            <span className="flex items-center gap-1.5 font-medium">
-              <MemoryStick className="w-3.5 h-3.5" /> {t('内存', 'Memory')}
+        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
+            <span className="flex items-center gap-2 font-medium">
+              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+                <MemoryStick className="w-4 h-4" />
+              </span>
+              {t('内存', 'Memory')}
             </span>
-            <span className="mono">
+            <span className="mono text-[11.5px]">
               {fmtBytes(latest?.mem_used_bytes)} / {fmtBytes(latest?.mem_total_bytes)}
             </span>
           </div>
-          <div className="text-[22px] font-semibold mono leading-none tracking-tight">{(latest?.mem_pct ?? 0).toFixed(1)}%</div>
+          <div className="text-[26px] font-semibold mono leading-none tracking-tight">{(latest?.mem_pct ?? 0).toFixed(1)}%</div>
           <HeroProgress value={latest?.mem_pct || 0} ariaLabel="Memory Usage" />
         </Card>
 
-        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2 shadow-xs">
-          <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-            <span className="flex items-center gap-1.5 font-medium">
-              <Activity className="w-3.5 h-3.5" /> {t('负载 (1/5/15)', 'Load (1/5/15)')}
+        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
+            <span className="flex items-center gap-2 font-medium">
+              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+                <Activity className="w-4 h-4" />
+              </span>
+              {t('负载 (1/5/15)', 'Load (1/5/15)')}
             </span>
-            <span className="mono">CORES {ov?.cpu_cores || 0}</span>
+            <span className="mono text-[11.5px]">CORES {ov?.cpu_cores || 0}</span>
           </div>
-          <div className="text-[22px] font-semibold mono leading-none tracking-tight">{(latest?.load1 ?? 0).toFixed(2)}</div>
-          <div className="text-[11px] text-[var(--text-muted)] mono">
+          <div className="text-[26px] font-semibold mono leading-none tracking-tight">{(latest?.load1 ?? 0).toFixed(2)}</div>
+          <div className="text-[12px] text-[var(--text-muted)] mono">
             {(latest?.load1 ?? 0).toFixed(2)} / {(latest?.load5 ?? 0).toFixed(2)} / {(latest?.load15 ?? 0).toFixed(2)}
           </div>
         </Card>
 
-        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2 shadow-xs">
-          <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-            <span className="flex items-center gap-1.5 font-medium">
-              <HardDrive className="w-3.5 h-3.5" /> {t('磁盘 /', 'Disk /')}
+        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
+            <span className="flex items-center gap-2 font-medium">
+              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+                <HardDrive className="w-4 h-4" />
+              </span>
+              {t('磁盘 /', 'Disk /')}
             </span>
-            <span className="mono">
+            <span className="mono text-[11.5px]">
               {fmtBytes(ov?.disk_used)} / {fmtBytes(ov?.disk_total)}
             </span>
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-[22px] font-semibold mono leading-none tracking-tight">{(ov?.disk_pct ?? 0).toFixed(1)}%</span>
+            <span className="text-[26px] font-semibold mono leading-none tracking-tight">{(ov?.disk_pct ?? 0).toFixed(1)}%</span>
             <button
-              className="mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer underline"
+              className="mono text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer underline"
               onClick={() => onNavigate('disks')}
             >
-              {ov?.swap_active ? ov.swap_label : '[!] Swap 0B'}
+              {ov?.swap_active ? ov.swap_label : 'Swap 0B'}
             </button>
           </div>
           <HeroProgress value={ov?.disk_pct || 0} ariaLabel="Disk Usage" />
@@ -359,10 +371,10 @@ export function DashboardView({
       </div>
 
       {/* Charts */}
-      <div className="shrink-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div className="flex items-center gap-2 text-[12px] font-semibold">
+      <div className="shrink-0 grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2 text-[13.5px] font-semibold">
               <span>{t('CPU / 内存趋势', 'CPU / Memory Trend')}</span>
               <span className="mono text-[11px] font-normal text-[var(--text-subtle)]">— CPU · -- MEM</span>
             </div>
@@ -375,20 +387,20 @@ export function DashboardView({
               }))}
             />
           </div>
-          <canvas ref={cpuCanvasRef} className="w-full h-36 sm:h-40 block" />
+          <canvas ref={cpuCanvasRef} className="w-full h-40 sm:h-44 block" />
         </Card>
 
-        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-          <div className="flex items-center justify-between mb-2.5 h-9">
-            <div className="flex items-center gap-2 text-[12px] font-semibold">
+        <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
+          <div className="flex items-center justify-between mb-3 h-10">
+            <div className="flex items-center gap-2 text-[13.5px] font-semibold">
               <span>{t('网络吞吐', 'Network Throughput')}</span>
               <span className="mono text-[11px] font-normal text-[var(--text-subtle)]">— TX · -- RX</span>
             </div>
-            <div className="mono text-[11px] text-[var(--text-muted)]">
+            <div className="mono text-[12px] text-[var(--text-muted)]">
               RX {fmtBps(latest?.net_rx_bps)} · TX {fmtBps(latest?.net_tx_bps)}
             </div>
           </div>
-          <canvas ref={netCanvasRef} className="w-full h-36 sm:h-40 block" />
+          <canvas ref={netCanvasRef} className="w-full h-40 sm:h-44 block" />
         </Card>
       </div>
 

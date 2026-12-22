@@ -325,21 +325,21 @@ export function AppStore({
       {loading && <LoadingCard />}
 
       {!loading && sub === 'market' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {filtered.map((tpl) => (
-            <Card key={tpl.slug} className="panel-card p-4 flex flex-col justify-between gap-3">
-              <div className="space-y-1.5">
+            <Card key={tpl.slug} className="panel-card p-5 flex flex-col justify-between gap-3.5 hover:border-[var(--border-strong)] transition-colors">
+              <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <AppIcon slug={tpl.slug} icon={tpl.icon} name={tpl.name} />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <AppIcon slug={tpl.slug} icon={tpl.icon} name={tpl.name} size="lg" />
                     <div className="min-w-0">
-                      <div className="font-semibold text-[13px] truncate">{tpl.name}</div>
-                      <div className="text-[10px] mono text-[var(--text-muted)]">{tpl.category} · v{tpl.version}</div>
+                      <div className="font-semibold text-[15px] truncate">{tpl.name}</div>
+                      <div className="text-[11px] mono text-[var(--text-muted)]">{tpl.category} · v{tpl.version}</div>
                     </div>
                   </div>
-                  {tpl.is_builtin && <Chip size="sm" variant="soft" className="text-[10px] shrink-0">{t('内置', 'Builtin')}</Chip>}
+                  {tpl.is_builtin && <Chip size="sm" variant="soft" className="text-[10.5px] shrink-0">{t('内置', 'Builtin')}</Chip>}
                 </div>
-                <p className="text-[11px] text-[var(--text-muted)] leading-relaxed line-clamp-2">{tpl.description || tpl.slug}</p>
+                <p className="text-[12.5px] text-[var(--text-muted)] leading-relaxed line-clamp-2">{tpl.description || tpl.slug}</p>
                 {(tpl.tags || []).length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
                     {tpl.tags!.map((tg) => (
@@ -376,10 +376,10 @@ export function AppStore({
           {installed.map((a) => (
             <Card key={a.id} className="panel-card p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <AppIcon slug={a.template_slug} icon={a.icon} name={a.template_name || a.name} />
+                <AppIcon slug={a.template_slug} icon={a.icon} name={a.template_name || a.name} size="lg" />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-[13px]">{a.name}</span>
+                    <span className="font-semibold text-[15px]">{a.name}</span>
                     <Chip size="sm" variant="soft" className="mono text-[10px]">{a.node_id}</Chip>
                     <Chip size="sm" variant="soft" className="mono text-[10px]">v{a.version}</Chip>
                     {a.update_available && (

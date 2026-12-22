@@ -57,14 +57,16 @@ export function AppIcon({
   slug?: string
   icon?: string
   name: string
-  size?: 'sm' | 'md'
+  size?: 'sm' | 'md' | 'lg'
 }) {
   const [failed, setFailed] = useState(false)
   const src = failed ? null : resolveAppIconSrc(slug, icon)
   const boxClass =
     size === 'sm'
       ? 'w-8 h-8 rounded-lg p-1.5'
-      : 'w-9 h-9 rounded-xl p-1.5'
+      : size === 'lg'
+        ? 'w-11 h-11 rounded-2xl p-2'
+        : 'w-9 h-9 rounded-xl p-1.5'
 
   return (
     <div

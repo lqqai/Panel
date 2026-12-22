@@ -57,12 +57,12 @@ export function TasksDrawer({
     <>
       {open && (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-black/40 lg:static lg:inset-auto lg:z-auto lg:bg-transparent"
+          className="fixed inset-0 z-40 flex justify-end bg-black/30"
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose()
           }}
         >
-          <aside className="w-full sm:w-[440px] lg:w-[440px] h-full shrink-0 border-l border-[var(--border)] bg-[var(--bg-elevated)] flex flex-col shadow-2xl lg:shadow-none pt-safe pb-safe">
+          <aside className="w-full sm:w-[440px] lg:w-[440px] h-full shrink-0 border-l border-[var(--border)] bg-[var(--bg-elevated)] flex flex-col shadow-2xl pt-safe pb-safe">
             <div className="h-14 px-4 border-b border-[var(--border)] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-[14px]">{t('后台实时任务流', 'Background Task Stream')}</span>
@@ -117,7 +117,7 @@ export function TasksDrawer({
                 <div className="text-[12px] text-[var(--text-subtle)] text-center py-8 mono">{t('暂无后台任务记录', 'No background tasks')}</div>
               )}
               {tasks.map((task) => {
-                const collapsed = task.id in taskCollapseOverrides ? taskCollapseOverrides[task.id] : task.status === 'done'
+                const collapsed = task.id in taskCollapseOverrides ? taskCollapseOverrides[task.id] : true
                 const toggle = () => setTaskCollapseOverrides((prev) => ({ ...prev, [task.id]: !collapsed }))
                 return (
                   <Card key={task.id} className={`bg-[var(--surface-2)] border border-[var(--border)] rounded-xl ${collapsed ? 'px-3 py-2.5 space-y-1' : 'p-3 space-y-2'}`}>

@@ -327,10 +327,6 @@ export function Shell({
 
   useEffect(() => {
     const onStarted = () => {
-      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-        setAiOpen(false)
-      }
-      setTasksOpen(true)
       loadNodesAndTasks(true)
     }
     window.addEventListener('panel:task-started', onStarted)
@@ -348,6 +344,7 @@ export function Shell({
         setCmdOpen(false)
         setAccountOpen(false)
         setNodeMenuOpen(false)
+        setTasksOpen(false)
       }
     }
     const onPointerDown = (e: MouseEvent) => {

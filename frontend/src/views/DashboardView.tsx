@@ -136,6 +136,15 @@ function drawDualLineChart(
   plot(getA, false)
 }
 
+interface TrafficSum {
+  counted_bytes: number
+  limit_bytes: number
+  used_pct: number
+  rx_bytes: number
+  tx_bytes: number
+  config: { enabled: boolean; reset_day: number }
+}
+
 export function DashboardView({
   skin,
   role = 'admin',
@@ -152,80 +161,183 @@ export function DashboardView({
   const { isSimple, setMode } = useUiMode()
   const isViewer = role === 'viewer'
   const activeNodeId = useActiveNodeId()
-  const cachedOv = getCached<Overview>('/api/v1/metrics/overview')
-  const [ov, setOv] = useState<Overview | null>(() => cachedOv ?? null)
+  const canContainers = can('containers', 'read')
+  const canWebsites = can('websites', 'read')
+  const canNetwork = can('network', 'read')
+  const canCrons = can('crons', 'read')
+
+  const readCacheForNode = (nid: string) => {
+    const ovCached = getCached<Overview>('/api/v1/metrics/overview', nid)
+    const dcCached = canContainers ? getCached<{ items?: SimpleContainerItem[] }>('/api/v1/docker/containers', nid) : undefined
+    const wsCached = canWebsites ? getCached<{ items?: SimpleSiteItem[] }>('/api/v1/websites', nid) : undefined
+    const fwCached = canNetwork ? getCached<unknown[]>('/api/v1/forwards', nid) : undefined
+    const fwallCached = canNetwork ? getCached<{ enabled: boolean }>('/api/v1/firewall/status', nid) : undefined
+    const crCached = canCrons ? getCached<unknown[]>('/api/v1/crons', nid) : undefined
+    const trCached = canNetwork ? getCached<TrafficSum>('/api/v1/network/traffic', nid) : undefined
+    const cItems = Array.isArray(dcCached?.items) ? dcCached!.items! : []
+    const sItems = Array.isArray(wsCached?.items) ? wsCached!.items! : []
+    return {
+      ovCached,
+      cItems,
+      sItems,
+      hasServicesCache: (!canContainers || dcCached !== undefined) && (!canWebsites || wsCached !== undefined),
+      hasMetaCache: (!canNetwork || fwallCached !== undefined) && (!canCrons || crCached !== undefined),
+      summary: {
+        containersRunning: cItems.filter((c) => c.state === 'running').length,
+        containersTotal: cItems.length,
+        sites: sItems.length,
+        forwards: Array.isArray(fwCached) ? fwCached.length : 0,
+        fwOn: Boolean(fwallCached?.enabled),
+        crons: Array.isArray(crCached) ? crCached.length : 0,
+      },
+      trafficSum: trCached ?? null,
+    }
+  }
+
+  const initCache = readCacheForNode(activeNodeId)
+  const [ov, setOv] = useState<Overview | null>(() => initCache.ovCached ?? null)
   const [range, setRange] = useState<'live' | '1h' | '6h' | '24h' | '7d'>('live')
-  const [series, setSeries] = useState<Sample[]>(() => cachedOv?.series || [])
-  const [summary, setSummary] = useState({ containersRunning: 0, containersTotal: 0, sites: 0, forwards: 0, fwOn: false, crons: 0 })
-  const [simpleSites, setSimpleSites] = useState<SimpleSiteItem[]>([])
-  const [simpleContainers, setSimpleContainers] = useState<SimpleContainerItem[]>([])
-  const [trafficSum, setTrafficSum] = useState<{
-    counted_bytes: number
-    limit_bytes: number
-    used_pct: number
-    rx_bytes: number
-    tx_bytes: number
-    config: { enabled: boolean; reset_day: number }
-  } | null>(null)
+  const [series, setSeries] = useState<Sample[]>(() => initCache.ovCached?.series || [])
+  const [summary, setSummary] = useState(() => initCache.summary)
+  const [simpleSites, setSimpleSites] = useState<SimpleSiteItem[]>(() => initCache.sItems)
+  const [simpleContainers, setSimpleContainers] = useState<SimpleContainerItem[]>(() => initCache.cItems)
+  const [servicesLoaded, setServicesLoaded] = useState<boolean>(() => initCache.hasServicesCache)
+  const [metaLoaded, setMetaLoaded] = useState<boolean>(() => initCache.hasMetaCache)
+  const [trafficSum, setTrafficSum] = useState<TrafficSum | null>(() => initCache.trafficSum)
+
+  const rangeRef = useRef(range)
+  rangeRef.current = range
+  const reqSeqRef = useRef(0)
 
   const cpuCanvasRef = useRef<HTMLCanvasElement>(null)
   const netCanvasRef = useRef<HTMLCanvasElement>(null)
 
-  const loadAll = async () => {
-    try {
-      const data = await api<Overview>('/api/v1/metrics/overview')
-      setOv(data)
-      if (range === 'live') {
-        setSeries(data.series || [])
-      }
-      Promise.allSettled([
-        can('containers', 'read')
-          ? api<{ items?: SimpleContainerItem[] }>('/api/v1/docker/containers', { silentError: true })
-          : Promise.resolve({ items: [] as SimpleContainerItem[] }),
-        can('websites', 'read')
-          ? api<{ items?: SimpleSiteItem[] }>('/api/v1/websites', { silentError: true })
-          : Promise.resolve({ items: [] as SimpleSiteItem[] }),
-        can('network', 'read')
-          ? api<unknown[]>('/api/v1/forwards', { silentError: true })
-          : Promise.resolve([]),
-        can('network', 'read')
-          ? api<{ enabled: boolean }>('/api/v1/firewall/status', { silentError: true })
-          : Promise.resolve({ enabled: false }),
-        can('crons', 'read')
-          ? api<unknown[]>('/api/v1/crons', { silentError: true })
-          : Promise.resolve([]),
-        can('network', 'read')
-          ? api<{ counted_bytes: number; limit_bytes: number; used_pct: number; rx_bytes: number; tx_bytes: number; config: { enabled: boolean; reset_day: number } }>('/api/v1/network/traffic', { silentError: true })
-          : Promise.resolve(null),
-      ]).then(([dc, ws, fw, fwall, cr, tr]) => {
-        const cItems = dc.status === 'fulfilled' && Array.isArray(dc.value.items) ? dc.value.items : []
-        const sItems = ws.status === 'fulfilled' && Array.isArray(ws.value.items) ? ws.value.items : []
-        setSimpleContainers(cItems)
-        setSimpleSites(sItems)
-        setSummary({
-          containersRunning: cItems.filter((c) => c.state === 'running').length,
-          containersTotal: cItems.length,
-          sites: sItems.length,
-          forwards: fw.status === 'fulfilled' && Array.isArray(fw.value) ? fw.value.length : 0,
-          fwOn: fwall.status === 'fulfilled' ? !!fwall.value.enabled : false,
-          crons: cr.status === 'fulfilled' && Array.isArray(cr.value) ? cr.value.length : 0,
-        })
-        if (tr.status === 'fulfilled' && tr.value) {
-          setTrafficSum(tr.value)
+  const loadAll = (targetNodeId: string) => {
+    const seq = ++reqSeqRef.current
+    const snap = readCacheForNode(targetNodeId)
+
+    // Immediately hydrate cached values for instant node switching
+    setOv(snap.ovCached ?? null)
+    if (rangeRef.current === 'live') {
+      setSeries(snap.ovCached?.series || [])
+    }
+    setSimpleContainers(snap.cItems)
+    setSimpleSites(snap.sItems)
+    setSummary(snap.summary)
+    setTrafficSum(snap.trafficSum)
+    setServicesLoaded(snap.hasServicesCache)
+    setMetaLoaded(snap.hasMetaCache)
+
+    const isStale = () => seq !== reqSeqRef.current
+
+    // Fire all requests concurrently and update UI progressively
+    api<Overview>('/api/v1/metrics/overview', { nodeId: targetNodeId, silentError: true })
+      .then((data) => {
+        if (isStale()) return
+        setOv(data)
+        if (rangeRef.current === 'live') {
+          setSeries(data.series || [])
         }
       })
-    } catch {
-      // ignore initial fail
+      .catch(() => {})
+
+    let containersDone = !canContainers
+    let sitesDone = !canWebsites
+    const checkServicesDone = () => {
+      if (isStale()) return
+      if (containersDone && sitesDone) setServicesLoaded(true)
+    }
+
+    if (canContainers) {
+      api<{ items?: SimpleContainerItem[] }>('/api/v1/docker/containers', { nodeId: targetNodeId, silentError: true })
+        .then((res) => {
+          if (isStale()) return
+          const cItems = Array.isArray(res?.items) ? res.items : []
+          setSimpleContainers(cItems)
+          setSummary((prev) => ({
+            ...prev,
+            containersRunning: cItems.filter((c) => c.state === 'running').length,
+            containersTotal: cItems.length,
+          }))
+          if (cItems.length > 0) setServicesLoaded(true)
+        })
+        .catch(() => {})
+        .finally(() => {
+          containersDone = true
+          checkServicesDone()
+        })
+    }
+
+    if (canWebsites) {
+      api<{ items?: SimpleSiteItem[] }>('/api/v1/websites', { nodeId: targetNodeId, silentError: true })
+        .then((res) => {
+          if (isStale()) return
+          const sItems = Array.isArray(res?.items) ? res.items : []
+          setSimpleSites(sItems)
+          setSummary((prev) => ({ ...prev, sites: sItems.length }))
+          if (sItems.length > 0) setServicesLoaded(true)
+        })
+        .catch(() => {})
+        .finally(() => {
+          sitesDone = true
+          checkServicesDone()
+        })
+    }
+
+    let fwDone = !canNetwork
+    let cronsDone = !canCrons
+    const checkMetaDone = () => {
+      if (isStale()) return
+      if (fwDone && cronsDone) setMetaLoaded(true)
+    }
+
+    if (canNetwork) {
+      api<{ enabled: boolean }>('/api/v1/firewall/status', { nodeId: targetNodeId, silentError: true })
+        .then((res) => {
+          if (isStale()) return
+          setSummary((prev) => ({ ...prev, fwOn: Boolean(res?.enabled) }))
+        })
+        .catch(() => {})
+        .finally(() => {
+          fwDone = true
+          checkMetaDone()
+        })
+
+      api<TrafficSum>('/api/v1/network/traffic', { nodeId: targetNodeId, silentError: true })
+        .then((res) => {
+          if (isStale() || !res) return
+          setTrafficSum(res)
+        })
+        .catch(() => {})
+
+      if (!isSimple) {
+        api<unknown[]>('/api/v1/forwards', { nodeId: targetNodeId, silentError: true })
+          .then((res) => {
+            if (isStale()) return
+            setSummary((prev) => ({ ...prev, forwards: Array.isArray(res) ? res.length : 0 }))
+          })
+          .catch(() => {})
+      }
+    }
+
+    if (canCrons) {
+      api<unknown[]>('/api/v1/crons', { nodeId: targetNodeId, silentError: true })
+        .then((res) => {
+          if (isStale()) return
+          setSummary((prev) => ({ ...prev, crons: Array.isArray(res) ? res.length : 0 }))
+        })
+        .catch(() => {})
+        .finally(() => {
+          cronsDone = true
+          checkMetaDone()
+        })
     }
   }
 
   useEffect(() => {
-    loadAll()
-    const onNodeChange = () => loadAll()
-    window.addEventListener('panel:node-changed', onNodeChange)
-    return () => window.removeEventListener('panel:node-changed', onNodeChange)
+    loadAll(activeNodeId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [activeNodeId, isSimple])
 
   useEffect(() => {
     let cancelled = false
@@ -276,16 +388,23 @@ export function DashboardView({
         <SimpleDashboard
           uptimeText={ov?.uptime_text || ''}
           cpuPct={latest?.cpu_pct ?? 0}
+          cpuCores={ov?.cpu_cores ?? 0}
+          load1={latest?.load1 ?? 0}
           memPct={latest?.mem_pct ?? 0}
           memUsed={latest?.mem_used_bytes ?? 0}
           memTotal={latest?.mem_total_bytes ?? 0}
           diskPct={ov?.disk_pct ?? 0}
           diskUsed={ov?.disk_used ?? 0}
           diskTotal={ov?.disk_total ?? 0}
+          netRxBps={latest?.net_rx_bps ?? 0}
+          netTxBps={latest?.net_tx_bps ?? 0}
+          trafficSum={trafficSum}
           publicIP={pubIP}
           sites={simpleSites}
           containers={simpleContainers}
           summary={summary}
+          servicesLoading={!servicesLoaded}
+          metaLoaded={metaLoaded}
           isViewer={isViewer}
           onNavigate={onNavigate}
           onAskAI={onAskAI}

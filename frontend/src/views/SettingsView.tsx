@@ -595,7 +595,7 @@ export function SettingsView({
           tlsSelfSigned={tlsStatus?.self_signed}
           tlsDaysLeft={tlsStatus?.days_left}
           aiSummary={defaultAI ? `${defaultAI.name} · ${defaultAI.model}` : ''}
-          version={sysVer?.version || 'v1.0.5'}
+          version={sysVer?.version || 'v1.0.6'}
           commit={sysVer?.commit}
           latestVersion={sysVer?.latest_version}
           hasUpdate={sysVer?.has_update}

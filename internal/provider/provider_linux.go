@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/creack/pty"
@@ -24,6 +25,19 @@ import (
 
 type linuxProvider struct {
 	dataDir string
+
+	dockerClientOnce sync.Once
+	dockerClient     *http.Client
+
+	dockerAvailMu sync.Mutex
+	dockerAvailAt time.Time
+	dockerAvailOK bool
+
+	fwCacheMu     sync.Mutex
+	fwCacheAt     time.Time
+	fwCacheDriver string
+	fwCacheOn     bool
+	fwCacheRules  []FirewallRule
 }
 
 func New(dataDir string) OSProvider {
@@ -44,24 +58,46 @@ func (p *linuxProvider) DockerAvailable() bool {
 	if _, err := os.Stat("/var/run/docker.sock"); err != nil {
 		return false
 	}
-	c := p.DockerHTTPClient()
-	resp, err := c.Get("http://docker/_ping")
-	if err != nil {
-		return false
+	p.dockerAvailMu.Lock()
+	if !p.dockerAvailAt.IsZero() && time.Since(p.dockerAvailAt) < 5*time.Second {
+		ok := p.dockerAvailOK
+		p.dockerAvailMu.Unlock()
+		return ok
 	}
-	_ = resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
+	p.dockerAvailMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/_ping", nil)
+	ok := false
+	if err == nil {
+		if resp, rerr := p.DockerHTTPClient().Do(req); rerr == nil {
+			_ = resp.Body.Close()
+			ok = resp.StatusCode == http.StatusOK
+		}
+	}
+	p.dockerAvailMu.Lock()
+	p.dockerAvailAt = time.Now()
+	p.dockerAvailOK = ok
+	p.dockerAvailMu.Unlock()
+	return ok
 }
 
 func (p *linuxProvider) DockerHTTPClient() *http.Client {
-	return &http.Client{
-		Timeout: 15 * time.Second,
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return (&net.Dialer{}).DialContext(ctx, "unix", "/var/run/docker.sock")
+	p.dockerClientOnce.Do(func() {
+		p.dockerClient = &http.Client{
+			Timeout: 15 * time.Second,
+			Transport: &http.Transport{
+				MaxIdleConns:        16,
+				MaxIdleConnsPerHost: 16,
+				IdleConnTimeout:     60 * time.Second,
+				DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+					return (&net.Dialer{}).DialContext(ctx, "unix", "/var/run/docker.sock")
+				},
 			},
-		},
-	}
+		}
+	})
+	return p.dockerClient
 }
 
 func (p *linuxProvider) detectFirewallDriver() string {
@@ -156,7 +192,39 @@ func (p *linuxProvider) panelEffectivePorts() (sshPort, webPort, apiPort int) {
 	return sshPort, webPort, apiPort
 }
 
+func (p *linuxProvider) invalidateFirewallCache() {
+	p.fwCacheMu.Lock()
+	p.fwCacheAt = time.Time{}
+	p.fwCacheMu.Unlock()
+}
+
 func (p *linuxProvider) FirewallStatus() (string, bool, []FirewallRule, error) {
+	p.fwCacheMu.Lock()
+	if !p.fwCacheAt.IsZero() && time.Since(p.fwCacheAt) < 10*time.Second {
+		drv := p.fwCacheDriver
+		on := p.fwCacheOn
+		rules := make([]FirewallRule, len(p.fwCacheRules))
+		copy(rules, p.fwCacheRules)
+		p.fwCacheMu.Unlock()
+		return drv, on, rules, nil
+	}
+	p.fwCacheMu.Unlock()
+
+	drv, on, rules, err := p.firewallStatusUncached()
+	if err == nil {
+		cloned := make([]FirewallRule, len(rules))
+		copy(cloned, rules)
+		p.fwCacheMu.Lock()
+		p.fwCacheAt = time.Now()
+		p.fwCacheDriver = drv
+		p.fwCacheOn = on
+		p.fwCacheRules = cloned
+		p.fwCacheMu.Unlock()
+	}
+	return drv, on, rules, err
+}
+
+func (p *linuxProvider) firewallStatusUncached() (string, bool, []FirewallRule, error) {
 	drv := p.detectFirewallDriver()
 	switch drv {
 	case "ufw":
@@ -288,6 +356,7 @@ func (p *linuxProvider) FirewallStatus() (string, bool, []FirewallRule, error) {
 }
 
 func (p *linuxProvider) FirewallSetEnabled(enabled bool) error {
+	defer p.invalidateFirewallCache()
 	drv := p.detectFirewallDriver()
 	switch drv {
 	case "ufw":
@@ -342,6 +411,7 @@ add rule inet panel_fw input tcp dport %d accept
 }
 
 func (p *linuxProvider) FirewallAddRule(action, proto, port, source, note string) error {
+	defer p.invalidateFirewallCache()
 	drv, enabled, _, _ := p.FirewallStatus()
 	if !enabled {
 		return errors.New("firewall is disabled; enable firewall first")
@@ -437,6 +507,7 @@ func (p *linuxProvider) FirewallAddRule(action, proto, port, source, note string
 }
 
 func (p *linuxProvider) FirewallDeleteRule(id string) error {
+	defer p.invalidateFirewallCache()
 	drv := p.detectFirewallDriver()
 	switch drv {
 	case "ufw":

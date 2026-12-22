@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -476,30 +477,74 @@ func (s *Server) syncAllForwards() {
 }
 
 func (s *Server) refreshAllForwardStats() {
-	nodes, err := s.hub.ListNodes()
+	if s.isAgentMode || s.st == nil || s.hub == nil {
+		return
+	}
+	// Check if any enabled forward rule exists on a remote node before touching agents.
+	rows, err := s.st.DB.Query(`SELECT DISTINCT entry_node_id FROM forward_rules WHERE enabled=1 AND entry_node_id != '' AND entry_node_id != 'local'`)
 	if err != nil {
 		return
 	}
-	for _, n := range nodes {
-		if n.IsLocal || n.Status != "online" {
-			continue
-		}
-		resp, ferr := s.hub.Forward(n.ID, http.MethodGet, "/api/v1/forwards/agent-stats", nil)
-		if ferr != nil || resp.Status >= 400 {
-			continue
-		}
-		var env struct {
-			Code int                 `json:"code"`
-			Data map[string][2]int64 `json:"data"`
-		}
-		if json.Unmarshal(resp.Body, &env) == nil && env.Code == 0 {
-			for id, pair := range env.Data {
-				if strings.HasPrefix(id, "fwd_") && (pair[0] > 0 || pair[1] > 0) {
-					_, _ = s.st.DB.Exec(`UPDATE forward_rules SET rx_bytes=rx_bytes+?, tx_bytes=tx_bytes+? WHERE id=?`, pair[0], pair[1], id)
-				}
-			}
+	var targetIDs []string
+	for rows.Next() {
+		var nid string
+		if rows.Scan(&nid) == nil && nid != "" {
+			targetIDs = append(targetIDs, nid)
 		}
 	}
+	_ = rows.Close()
+	if len(targetIDs) == 0 {
+		return
+	}
+
+	s.fwdStatsMu.Lock()
+	if s.fwdStatsInflight || (!s.fwdStatsLast.IsZero() && time.Since(s.fwdStatsLast) < 15*time.Second) {
+		s.fwdStatsMu.Unlock()
+		return
+	}
+	s.fwdStatsInflight = true
+	s.fwdStatsMu.Unlock()
+
+	go func(ids []string) {
+		defer func() {
+			s.fwdStatsMu.Lock()
+			s.fwdStatsLast = time.Now()
+			s.fwdStatsInflight = false
+			s.fwdStatsMu.Unlock()
+		}()
+		online := make(map[string]bool)
+		for _, id := range s.hub.OnlineNodeIDs() {
+			online[id] = true
+		}
+		var wg sync.WaitGroup
+		for _, nid := range ids {
+			if !online[nid] {
+				continue
+			}
+			wg.Add(1)
+			go func(id string) {
+				defer wg.Done()
+				ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
+				defer cancel()
+				resp, ferr := s.hub.ForwardWithOptions(ctx, id, http.MethodGet, "/api/v1/forwards/agent-stats", nil, nil, 2500*time.Millisecond)
+				if ferr != nil || resp.Status >= 400 {
+					return
+				}
+				var env struct {
+					Code int                 `json:"code"`
+					Data map[string][2]int64 `json:"data"`
+				}
+				if json.Unmarshal(resp.Body, &env) == nil && env.Code == 0 {
+					for rid, pair := range env.Data {
+						if strings.HasPrefix(rid, "fwd_") && (pair[0] > 0 || pair[1] > 0) {
+							_, _ = s.st.DB.Exec(`UPDATE forward_rules SET rx_bytes=rx_bytes+?, tx_bytes=tx_bytes+? WHERE id=?`, pair[0], pair[1], rid)
+						}
+					}
+				}
+			}(nid)
+		}
+		wg.Wait()
+	}(targetIDs)
 }
 
 func (s *Server) handleExposedPortsMatrix(w http.ResponseWriter, r *http.Request) {

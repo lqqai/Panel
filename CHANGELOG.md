@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.6 (2026-12-22)
+
+- **全链路响应速度优化（告别首屏卡顿与闪空）**：
+  - **`metrics.Overview()` 零阻塞内存快照**：将静态主机信息在启动时缓存，磁盘/Swap/Top 进程改为后台每 6 秒刷新快照，请求路径不再同步扫描 `/proc`。
+  - **远程转发统计异步并发刷新**：`refreshAllForwardStats()` 仅在存在启用的远程转发规则时触发，且改用 15 秒冷却 + 并发 2.5s 超时后台刷新，彻底消除 `GET /api/v1/forwards` 阻塞首页 2–25s 的瓶颈。
+  - **短缓存与连接复用**：复用 Docker Unix Socket 连接池（5s 可用性缓存）；为 `FirewallStatus`（10s）、Web `EngineStatus`（30s）与远程任务聚合（2.5s，超时收紧至 1.5s）增加短 TTL 缓存及写操作即时失效。
+  - **HTTP Gzip 压缩 + Web HTTPS HTTP/2**：新增 `gzipMiddleware`（`sync.Pool` + `BestSpeed`，自动绕过 WS/SSE/下载导出）大幅压缩 JS/CSS/JSON 传输体积；Web HTTPS 监听开启 `h2` ALPN（Agent Hub 保持 HTTP/1.1 WebSocket）。
+  - **前端消除请求瀑布 + 防重入轮询**：`DashboardView` 改为按节点立即回显缓存 + 全接口并发渐进渲染（小白模式跳过 `/api/v1/forwards`），`api.ts` 增加同路径 GET 并发去重，`Shell.tsx` 轮询加防重入锁并调整为 `2s / 8s`。
+- **小白首页重构（四卡片实时监控 + 骨架屏防闪空）**：
+  - 移除「你想做什么？」3 张引导卡，替换为 **CPU、内存、硬盘、网络** 4 张实时监控卡片（核心数/负载、剩余空间、实时上下行速率与本月流量进度）；
+  - 加载期间展示服务桌面骨架屏，不再闪出「你的服务器桌面还是空的」或误报防火墙/备份提醒。
+
 ## v1.0.5 (2026-12-22)
 
 - **AI 模型源设置页全面重构（告别反人类双栏长表单）**：

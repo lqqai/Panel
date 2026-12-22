@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"panel/internal/server/tasks"
@@ -45,6 +46,12 @@ type Site struct {
 type Manager struct {
 	st      *store.Store
 	confDir string
+
+	engMu   sync.RWMutex
+	engAt   time.Time
+	engOk   bool
+	engName string
+	engVer  string
 }
 
 func NewManager(st *store.Store) *Manager {
@@ -57,6 +64,12 @@ func (m *Manager) resolveConfDir() string {
 	_, cd := m.resolvePaths()
 	m.confDir = cd
 	return cd
+}
+
+func (m *Manager) invalidateEngineCache() {
+	m.engMu.Lock()
+	m.engAt = time.Time{}
+	m.engMu.Unlock()
 }
 
 func (m *Manager) EngineStatus() (installed bool, engine string, version string) {
@@ -72,17 +85,30 @@ func (m *Manager) EngineStatus() (installed bool, engine string, version string)
 		}
 		return true, parts[0], ver
 	}
+	m.engMu.RLock()
+	if !m.engAt.IsZero() && time.Since(m.engAt) < 30*time.Second {
+		ok, nm, vr := m.engOk, m.engName, m.engVer
+		m.engMu.RUnlock()
+		return ok, nm, vr
+	}
+	m.engMu.RUnlock()
+
+	var ok bool
+	var nm, vr string
 	if p, err := exec.LookPath("openresty"); err == nil && p != "" {
 		out, _ := exec.Command("openresty", "-v").CombinedOutput()
-		v := strings.TrimSpace(strings.TrimPrefix(string(out), "nginx version: "))
-		return true, "openresty", v
-	}
-	if p, err := exec.LookPath("nginx"); err == nil && p != "" {
+		ok, nm, vr = true, "openresty", strings.TrimSpace(strings.TrimPrefix(string(out), "nginx version: "))
+	} else if p, err := exec.LookPath("nginx"); err == nil && p != "" {
 		out, _ := exec.Command("nginx", "-v").CombinedOutput()
-		v := strings.TrimSpace(strings.TrimPrefix(string(out), "nginx version: "))
-		return true, "nginx", v
+		ok, nm, vr = true, "nginx", strings.TrimSpace(strings.TrimPrefix(string(out), "nginx version: "))
 	}
-	return false, "", ""
+	m.engMu.Lock()
+	m.engAt = time.Now()
+	m.engOk = ok
+	m.engName = nm
+	m.engVer = vr
+	m.engMu.Unlock()
+	return ok, nm, vr
 }
 
 func (m *Manager) InstallEngine(engine, version string) (string, error) {
@@ -96,6 +122,7 @@ func (m *Manager) InstallEngineStream(engine, version string, logf func(string))
 }
 
 func (m *Manager) InstallEngineStreamContext(ctx context.Context, engine, version string, logf func(string)) error {
+	defer m.invalidateEngineCache()
 	if logf == nil {
 		logf = func(string) {}
 	}
@@ -185,6 +212,7 @@ func (m *Manager) UninstallEngineStream(logf func(string)) error {
 }
 
 func (m *Manager) UninstallEngineStreamContext(ctx context.Context, logf func(string)) error {
+	defer m.invalidateEngineCache()
 	if logf == nil {
 		logf = func(string) {}
 	}

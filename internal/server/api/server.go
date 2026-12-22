@@ -105,6 +105,13 @@ type Server struct {
 	geoCache    map[string]geoCacheEntry
 	geoInflight map[string]bool
 	geoLoaded   bool
+
+	fwdStatsMu       sync.Mutex
+	fwdStatsLast     time.Time
+	fwdStatsInflight bool
+
+	remoteTasksMu    sync.Mutex
+	remoteTasksCache map[string]remoteTaskCacheEntry
 }
 
 func (s *Server) exitFn() {

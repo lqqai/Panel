@@ -75,6 +75,34 @@ type Collector struct {
 	stopCh     chan struct{}
 	stopOnce   sync.Once
 	trafficFn  func(rxDelta, txDelta uint64)
+
+	// Cached static host metadata populated once at startup.
+	hostname string
+	osName   string
+	platform string
+	kernel   string
+	arch     string
+	cpuCores int
+	bootTime uint64
+
+	// Cached slow-changing snapshots refreshed periodically in background.
+	diskUsed   uint64
+	diskTotal  uint64
+	diskPct    float64
+	swapActive bool
+	swapLabel  string
+	uptimeSec  uint64
+	uptimeText string
+	topProcs   []TopProcess
+	tickCount  int
+}
+
+func formatUptime(sec uint64) string {
+	d := time.Duration(sec) * time.Second
+	days := int(d.Hours()) / 24
+	hrs := int(d.Hours()) % 24
+	mins := int(d.Minutes()) % 60
+	return fmt.Sprintf("%dd %02dh %02dm", days, hrs, mins)
 }
 
 func NewCollector(prov provider.OSProvider, st *store.Store) *Collector {
@@ -84,8 +112,23 @@ func NewCollector(prov provider.OSProvider, st *store.Store) *Collector {
 		ring:     make([]Sample, 0, 120),
 		prevTime: time.Now(),
 		stopCh:   make(chan struct{}),
+		topProcs: []TopProcess{},
+	}
+	if hi, err := host.Info(); err == nil && hi != nil {
+		c.hostname = hi.Hostname
+		c.osName = hi.OS
+		c.platform = fmt.Sprintf("%s %s", hi.Platform, hi.PlatformVersion)
+		c.kernel = hi.KernelVersion
+		c.arch = hi.KernelArch
+		c.bootTime = hi.BootTime
+		c.uptimeSec = hi.Uptime
+		c.uptimeText = formatUptime(hi.Uptime)
+	}
+	if cores, err := cpu.Counts(true); err == nil {
+		c.cpuCores = cores
 	}
 	c.sampleOnce()
+	c.sampleSlow()
 	return c
 }
 
@@ -106,9 +149,55 @@ func (c *Collector) Start() {
 				return
 			case <-ticker.C:
 				c.sampleOnce()
+				c.mu.Lock()
+				c.tickCount++
+				runSlow := c.tickCount%3 == 0
+				c.mu.Unlock()
+				if runSlow {
+					c.sampleSlow()
+				}
 			}
 		}
 	}()
+}
+
+func (c *Collector) sampleSlow() {
+	du, _ := disk.Usage(c.prov.RootDiskPath())
+	swapOn, _, swapLabel := c.prov.SwapStatus()
+	procs := topProcs(6)
+	if procs == nil {
+		procs = []TopProcess{}
+	}
+	var upSec uint64
+	var upText string
+	c.mu.RLock()
+	bt := c.bootTime
+	c.mu.RUnlock()
+	if bt > 0 {
+		nowSec := uint64(time.Now().Unix())
+		if nowSec > bt {
+			upSec = nowSec - bt
+			upText = formatUptime(upSec)
+		}
+	} else if hi, err := host.Info(); err == nil && hi != nil {
+		upSec = hi.Uptime
+		upText = formatUptime(hi.Uptime)
+	}
+
+	c.mu.Lock()
+	if du != nil {
+		c.diskUsed = du.Used
+		c.diskTotal = du.Total
+		c.diskPct = round1(du.UsedPercent)
+	}
+	c.swapActive = swapOn
+	c.swapLabel = swapLabel
+	c.topProcs = procs
+	if upSec > 0 {
+		c.uptimeSec = upSec
+		c.uptimeText = upText
+	}
+	c.mu.Unlock()
 }
 
 // Stop stops the background metric sampling goroutine cleanly.
@@ -261,40 +350,42 @@ func (c *Collector) Latest() Sample {
 }
 
 func (c *Collector) Overview() Overview {
-	hi, _ := host.Info()
-	cores, _ := cpu.Counts(true)
-	du, _ := disk.Usage(c.prov.RootDiskPath())
-	swapOn, _, swapLabel := c.prov.SwapStatus()
-
-	ov := Overview{
-		CPUCores:   cores,
-		SwapActive: swapOn,
-		SwapLabel:  swapLabel,
-		Latest:     c.Latest(),
-	}
-	if hi != nil {
-		ov.Hostname = hi.Hostname
-		ov.OS = hi.OS
-		ov.Platform = fmt.Sprintf("%s %s", hi.Platform, hi.PlatformVersion)
-		ov.Kernel = hi.KernelVersion
-		ov.Arch = hi.KernelArch
-		ov.UptimeSec = hi.Uptime
-		d := time.Duration(hi.Uptime) * time.Second
-		days := int(d.Hours()) / 24
-		hrs := int(d.Hours()) % 24
-		mins := int(d.Minutes()) % 60
-		ov.UptimeText = fmt.Sprintf("%dd %02dh %02dm", days, hrs, mins)
-	}
-	if du != nil {
-		ov.DiskUsed = du.Used
-		ov.DiskTotal = du.Total
-		ov.DiskPct = round1(du.UsedPercent)
-	}
 	c.mu.RLock()
-	ov.Series = append([]Sample(nil), c.ring...)
+	upSec := c.uptimeSec
+	upText := c.uptimeText
+	if c.bootTime > 0 {
+		nowSec := uint64(time.Now().Unix())
+		if nowSec > c.bootTime {
+			upSec = nowSec - c.bootTime
+			upText = formatUptime(upSec)
+		}
+	}
+	var latest Sample
+	if len(c.ring) > 0 {
+		latest = c.ring[len(c.ring)-1]
+	}
+	series := append([]Sample(nil), c.ring...)
+	procs := make([]TopProcess, len(c.topProcs))
+	copy(procs, c.topProcs)
+	ov := Overview{
+		Hostname:     c.hostname,
+		OS:           c.osName,
+		Platform:     c.platform,
+		Kernel:       c.kernel,
+		Arch:         c.arch,
+		UptimeSec:    upSec,
+		UptimeText:   upText,
+		CPUCores:     c.cpuCores,
+		DiskUsed:     c.diskUsed,
+		DiskTotal:    c.diskTotal,
+		DiskPct:      c.diskPct,
+		SwapActive:   c.swapActive,
+		SwapLabel:    c.swapLabel,
+		Latest:       latest,
+		Series:       series,
+		TopProcesses: procs,
+	}
 	c.mu.RUnlock()
-
-	ov.TopProcesses = topProcs(6)
 	return ov
 }
 

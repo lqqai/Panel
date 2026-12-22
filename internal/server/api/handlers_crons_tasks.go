@@ -456,6 +456,17 @@ func clampAuditPageSize(n int) int {
 	return n
 }
 
+type remoteTaskCacheEntry struct {
+	at    time.Time
+	items []tasks.Task
+}
+
+func (s *Server) invalidateRemoteTasksCache() {
+	s.remoteTasksMu.Lock()
+	s.remoteTasksCache = nil
+	s.remoteTasksMu.Unlock()
+}
+
 func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	nodeFilter := strings.TrimSpace(q.Get("node_id"))
@@ -512,15 +523,29 @@ func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 		}
 		remotePath := "/api/v1/tasks?" + rqs.Encode()
 
+		useCache := status == "" && taskType == "" && search == ""
 		var mu sync.Mutex
 		var wg sync.WaitGroup
 		for _, nid := range remoteTargets {
+			if useCache {
+				s.remoteTasksMu.Lock()
+				ent, ok := s.remoteTasksCache[nid]
+				s.remoteTasksMu.Unlock()
+				if ok && time.Since(ent.at) < 2500*time.Millisecond {
+					mu.Lock()
+					for _, t := range ent.items {
+						addTask(t)
+					}
+					mu.Unlock()
+					continue
+				}
+			}
 			wg.Add(1)
 			go func(id string) {
 				defer wg.Done()
-				ctx, cancel := context.WithTimeout(r.Context(), 2500*time.Millisecond)
+				ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
 				defer cancel()
-				resp, err := s.hub.ForwardWithOptions(ctx, id, http.MethodGet, remotePath, map[string]string{"X-Panel-Role": "admin"}, nil, 2500*time.Millisecond)
+				resp, err := s.hub.ForwardWithOptions(ctx, id, http.MethodGet, remotePath, map[string]string{"X-Panel-Role": "admin"}, nil, 1500*time.Millisecond)
 				if err != nil || resp.Status >= 400 {
 					return
 				}
@@ -530,9 +555,21 @@ func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 				if json.Unmarshal(resp.Body, &env) != nil {
 					return
 				}
-				mu.Lock()
-				for _, t := range env.Data {
+				copied := make([]tasks.Task, len(env.Data))
+				for i, t := range env.Data {
 					t.NodeID = id
+					copied[i] = t
+				}
+				if useCache {
+					s.remoteTasksMu.Lock()
+					if s.remoteTasksCache == nil {
+						s.remoteTasksCache = make(map[string]remoteTaskCacheEntry)
+					}
+					s.remoteTasksCache[id] = remoteTaskCacheEntry{at: time.Now(), items: copied}
+					s.remoteTasksMu.Unlock()
+				}
+				mu.Lock()
+				for _, t := range copied {
 					addTask(t)
 				}
 				mu.Unlock()
@@ -551,6 +588,7 @@ func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleClearTasks(w http.ResponseWriter, r *http.Request) {
+	s.invalidateRemoteTasksCache()
 	_ = s.taskMgr.ClearFinished()
 	if !s.isAgentMode {
 		online := s.hub.OnlineNodeIDs()
@@ -570,6 +608,7 @@ func (s *Server) handleClearTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCancelTask(w http.ResponseWriter, r *http.Request) {
+	s.invalidateRemoteTasksCache()
 	id := r.PathValue("id")
 	if s.isAgentMode {
 		if err := s.taskMgr.Cancel(id); err != nil {

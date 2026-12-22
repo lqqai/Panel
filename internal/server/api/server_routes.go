@@ -530,5 +530,5 @@ func (s *Server) Router(withUI bool) http.Handler {
 		})
 	}
 
-	return s.securityHeaders(s.demoModeGuard(mux))
+	return s.securityHeaders(s.demoModeGuard(gzipMiddleware(mux)))
 }

@@ -200,16 +200,26 @@ export function Shell({
   const currentNodeRef = useRef<string>(currentNode)
   currentNodeRef.current = currentNode
   const lastNodesKeyRef = useRef('')
+  const pollBusyRef = useRef(false)
+  const lastNodesPollRef = useRef(0)
   const hasRunning = tasks.some((t) => t.status === 'running')
 
   const nodesKey = (list: NodeSummary[]) => list.map((n) => `${n.id}|${n.name}|${n.status}|${n.public_ip}`).join(';')
 
-  const loadNodesAndTasks = async () => {
+  const loadNodesAndTasks = async (forceNodes = false) => {
+    if (pollBusyRef.current) return
+    pollBusyRef.current = true
     try {
+      const shouldFetchNodes = forceNodes || !hasRunning || Date.now() - lastNodesPollRef.current >= 10000
       const [nList, tList] = await Promise.all([
-        api<NodeSummary[]>('/api/v1/nodes', { nodeId: 'local', silentError: true }),
+        shouldFetchNodes
+          ? api<NodeSummary[]>('/api/v1/nodes', { nodeId: 'local', silentError: true })
+          : Promise.resolve(null),
         api<TaskItem[]>('/api/v1/tasks', { nodeId: 'local', silentError: true }),
       ])
+      if (shouldFetchNodes) {
+        lastNodesPollRef.current = Date.now()
+      }
       if (Array.isArray(nList) && nList.length > 0) {
         const allowedNodes = nList.filter((n) => canNode(n.id))
         const finalNodes = allowedNodes.length > 0 ? allowedNodes : nList
@@ -246,11 +256,13 @@ export function Shell({
       setTasks(list)
     } catch {
       // silent background refresh
+    } finally {
+      pollBusyRef.current = false
     }
   }
 
   useEffect(() => {
-    loadNodesAndTasks()
+    loadNodesAndTasks(true)
     const syncNode = () => setCurrentNode(getActiveNodeId())
     const syncNodeList = (ev: Event) => {
       const detail = (ev as CustomEvent).detail
@@ -277,7 +289,7 @@ export function Shell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useVisibilityInterval(loadNodesAndTasks, hasRunning ? 800 : 4000)
+  useVisibilityInterval(() => loadNodesAndTasks(false), hasRunning ? 2000 : 8000)
 
   useEffect(() => {
     const onStarted = () => {
@@ -285,7 +297,7 @@ export function Shell({
         setAiOpen(false)
       }
       setTasksOpen(true)
-      loadNodesAndTasks()
+      loadNodesAndTasks(true)
     }
     window.addEventListener('panel:task-started', onStarted)
     return () => window.removeEventListener('panel:task-started', onStarted)
@@ -580,7 +592,7 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.5'
+  const verText = sysVer?.version || 'v1.0.6'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
 
   return (

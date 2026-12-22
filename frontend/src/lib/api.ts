@@ -18,6 +18,7 @@ function readStoredNodeId(): string {
 
 let activeNodeId = readStoredNodeId()
 const responseCache = new Map<string, unknown>()
+const inflightGets = new Map<string, Promise<unknown>>()
 
 export function getActiveNodeId(): string {
   return activeNodeId
@@ -38,6 +39,7 @@ export function getCached<T = unknown>(path: string, nodeId?: string): T | undef
 
 export function clearApiCache() {
   responseCache.clear()
+  inflightGets.clear()
 }
 
 export class ApiError extends Error {
@@ -91,95 +93,117 @@ export function sanitizeErrorMessage(raw: string, status?: number, statusText?: 
 }
 
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
-  const headers = new Headers(opts.headers || {})
-  if (!(opts.body instanceof FormData) && opts.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
-  }
-  headers.set('X-Node-ID', opts.nodeId ?? activeNodeId)
-  headers.set('X-Requested-With', 'Panel')
-  if (opts.confirm) {
-    headers.set('X-Confirm-Action', 'true')
-  }
-  const isAuthEndpoint = path.startsWith('/api/v1/auth/login') || path.startsWith('/api/v1/auth/2fa')
-
-  try {
-    const res = await fetch(path, {
-      cache: 'no-store',
-      ...opts,
-      headers,
-      credentials: 'same-origin',
-    })
-
-    if (res.status === 401 && !isAuthEndpoint) {
-      window.dispatchEvent(new CustomEvent('panel:unauthorized'))
-      throw new ApiError('登录状态已过期，请重新登录', 40101, 401)
+  const method = (opts.method || 'GET').toUpperCase()
+  const dedupeKey =
+    method === 'GET' && !opts.raw && !opts.signal
+      ? `${opts.nodeId ?? activeNodeId}:${path}:${opts.silentError ? 's' : 'e'}`
+      : ''
+  if (dedupeKey) {
+    const existing = inflightGets.get(dedupeKey)
+    if (existing) {
+      return existing as Promise<T>
     }
+  }
 
-    if (opts.raw) {
-      if (!res.ok) {
-        throw new ApiError(sanitizeErrorMessage(await res.text(), res.status, res.statusText), res.status, res.status)
-      }
-      return res as unknown as T
+  const run = (async (): Promise<T> => {
+    const headers = new Headers(opts.headers || {})
+    if (!(opts.body instanceof FormData) && opts.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
     }
+    headers.set('X-Node-ID', opts.nodeId ?? activeNodeId)
+    headers.set('X-Requested-With', 'Panel')
+    if (opts.confirm) {
+      headers.set('X-Confirm-Action', 'true')
+    }
+    const isAuthEndpoint = path.startsWith('/api/v1/auth/login') || path.startsWith('/api/v1/auth/2fa')
 
-    const contentType = (res.headers.get('content-type') || '').toLowerCase()
-    const text = await res.text()
-    let parsed: ApiEnvelope<T> | null = null
     try {
-      parsed = JSON.parse(text) as ApiEnvelope<T>
-    } catch {
-      if (!res.ok) {
-        throw new ApiError(sanitizeErrorMessage(text, res.status, res.statusText), res.status, res.status)
+      const res = await fetch(path, {
+        cache: 'no-store',
+        ...opts,
+        headers,
+        credentials: 'same-origin',
+      })
+
+      if (res.status === 401 && !isAuthEndpoint) {
+        window.dispatchEvent(new CustomEvent('panel:unauthorized'))
+        throw new ApiError('登录状态已过期，请重新登录', 40101, 401)
       }
-      if (path.startsWith('/api/') && (contentType.includes('text/html') || /^<(!doctype|html|svg)\b/i.test(text.trim()))) {
-        if (!isAuthEndpoint) {
-          window.dispatchEvent(new CustomEvent('panel:unauthorized'))
+
+      if (opts.raw) {
+        if (!res.ok) {
+          throw new ApiError(sanitizeErrorMessage(await res.text(), res.status, res.statusText), res.status, res.status)
         }
-        throw new ApiError(sanitizeErrorMessage(text, res.status, res.statusText), res.status, res.status)
+        return res as unknown as T
       }
-      return text as unknown as T
-    }
 
-    if (!res.ok || (parsed && parsed.code !== 0)) {
-      const activeLang = (() => {
-        try {
-          return localStorage.getItem('panel-lang') === 'en' ? 'en' : 'zh'
-        } catch {
-          return 'zh'
+      const contentType = (res.headers.get('content-type') || '').toLowerCase()
+      const text = await res.text()
+      let parsed: ApiEnvelope<T> | null = null
+      try {
+        parsed = JSON.parse(text) as ApiEnvelope<T>
+      } catch {
+        if (!res.ok) {
+          throw new ApiError(sanitizeErrorMessage(text, res.status, res.statusText), res.status, res.status)
         }
-      })()
-      const errCode = parsed?.code ?? res.status
-      const rawMsg = parsed?.message || res.statusText
-      const displayMsg = activeLang === 'en' ? translateErrorCode('en', errCode, rawMsg) : rawMsg
-      throw new ApiError(
-        sanitizeErrorMessage(displayMsg, res.status, res.statusText),
-        errCode,
-        res.status,
-      )
-    }
+        if (path.startsWith('/api/') && (contentType.includes('text/html') || /^<(!doctype|html|svg)\b/i.test(text.trim()))) {
+          if (!isAuthEndpoint) {
+            window.dispatchEvent(new CustomEvent('panel:unauthorized'))
+          }
+          throw new ApiError(sanitizeErrorMessage(text, res.status, res.statusText), res.status, res.status)
+        }
+        return text as unknown as T
+      }
 
-    const d = parsed.data as unknown as { id?: unknown } | null
-    if (d && typeof d === 'object' && typeof d.id === 'string' && d.id.startsWith('tsk_')) {
-      window.dispatchEvent(new CustomEvent('panel:task-started', { detail: parsed.data }))
-    }
+      if (!res.ok || (parsed && parsed.code !== 0)) {
+        const activeLang = (() => {
+          try {
+            return localStorage.getItem('panel-lang') === 'en' ? 'en' : 'zh'
+          } catch {
+            return 'zh'
+          }
+        })()
+        const errCode = parsed?.code ?? res.status
+        const rawMsg = parsed?.message || res.statusText
+        const displayMsg = activeLang === 'en' ? translateErrorCode('en', errCode, rawMsg) : rawMsg
+        throw new ApiError(
+          sanitizeErrorMessage(displayMsg, res.status, res.statusText),
+          errCode,
+          res.status,
+        )
+      }
 
-    const method = (opts.method || 'GET').toUpperCase()
-    if (method === 'GET' && !opts.raw) {
-      responseCache.set(`${opts.nodeId ?? activeNodeId}:${path}`, parsed.data)
-    }
+      const d = parsed.data as unknown as { id?: unknown } | null
+      if (d && typeof d === 'object' && typeof d.id === 'string' && d.id.startsWith('tsk_')) {
+        window.dispatchEvent(new CustomEvent('panel:task-started', { detail: parsed.data }))
+      }
 
-    return parsed.data
-  } catch (err) {
-    const suppressUnauth = err instanceof ApiError && err.status === 401 && !isAuthEndpoint
-    if (!opts.silentError && !suppressUnauth) {
-      const rawMsg = err instanceof Error ? err.message : String(err)
-      const msg = sanitizeErrorMessage(rawMsg)
-      if (!path.startsWith('/api/v1/auth/me') || !msg.includes('authentication required')) {
-        window.dispatchEvent(new CustomEvent('panel:api-error', { detail: msg }))
+      if (method === 'GET' && !opts.raw) {
+        responseCache.set(`${opts.nodeId ?? activeNodeId}:${path}`, parsed.data)
+      }
+
+      return parsed.data
+    } catch (err) {
+      const suppressUnauth = err instanceof ApiError && err.status === 401 && !isAuthEndpoint
+      if (!opts.silentError && !suppressUnauth) {
+        const rawMsg = err instanceof Error ? err.message : String(err)
+        const msg = sanitizeErrorMessage(rawMsg)
+        if (!path.startsWith('/api/v1/auth/me') || !msg.includes('authentication required')) {
+          window.dispatchEvent(new CustomEvent('panel:api-error', { detail: msg }))
+        }
+      }
+      throw err
+    } finally {
+      if (dedupeKey) {
+        inflightGets.delete(dedupeKey)
       }
     }
-    throw err
+  })()
+
+  if (dedupeKey) {
+    inflightGets.set(dedupeKey, run)
   }
+  return run
 }
 
 export function wsURL(path: string, nodeId?: string): string {

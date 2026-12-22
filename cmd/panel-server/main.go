@@ -138,7 +138,7 @@ func main() {
 		tlsReady.Store(true)
 		tlsSelfSigned = initSelf
 		tlsFingerprint = initFP
-		tlsCfg = &tls.Config{GetCertificate: hrc.GetCertificate, MinVersion: tls.VersionTLS12}
+		tlsCfg = &tls.Config{GetCertificate: hrc.GetCertificate, MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}}
 		agentTLSCfg = &tls.Config{GetCertificate: hrc.GetAgentCertificate, MinVersion: tls.VersionTLS12}
 		srv.SetSelfSignedFingerprint(selfFP)
 		srv.SetTLSInfo(true, tlsSelfSigned, tlsFingerprint)
@@ -209,6 +209,9 @@ func main() {
 		webLn = vault.NewTLSOrRedirectListener(webLn, tlsCfg)
 	}
 	webSrv := &http.Server{Addr: webAddr, Handler: srv.Router(true), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	if useHTTPS && tlsCfg != nil {
+		webSrv.TLSConfig = tlsCfg
+	}
 
 	errCh := make(chan error, 2)
 	go func() {

@@ -12,6 +12,9 @@ import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
 import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
 import { DockerComposeTab } from '../components/containers/DockerComposeTab'
 import { SimpleAppsCenter } from '../components/containers/SimpleAppsCenter'
+import { CodeEditor } from '../components/CodeEditor'
+import { ContainerWatchModal, ContainerWatchPolicyItem } from '../components/containers/ContainerWatchModal'
+import { parsePrimaryHostPort } from '../lib/simpleHelpers'
 import {
   DEFAULT_CONTAINER_COMPOSE_YAML,
   composeYAMLToSpec,
@@ -183,6 +186,11 @@ export function ContainersView({
   const [updateMap, setUpdateMap] = useState<Record<string, ContainerUpdateItem>>({})
   const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [upgradingId, setUpgradingId] = useState('')
+  const [watchOpen, setWatchOpen] = useState(false)
+  const [watchPolicies, setWatchPolicies] = useState<Record<string, ContainerWatchPolicyItem>>({})
+  const [watchIntervalHrs, setWatchIntervalHrs] = useState(24)
+  const [linkedSites, setLinkedSites] = useState<{ id: string; name: string; domains: string[]; proxy_target?: string; https_enabled: boolean }[]>([])
+  const [portSyncPrompt, setPortSyncPrompt] = useState<{ siteId: string; domain: string; oldTarget: string; newTarget: string } | null>(null)
   const refreshingStatusRef = useRef(false)
   const burstTimersRef = useRef<number[]>([])
   const [stackDelName, setStackDelName] = useState<string | null>(null)
@@ -230,8 +238,19 @@ export function ContainersView({
       }
       api<AppTemplate[]>('/api/v1/apps/templates', { silentError: true }).then((d) => setTemplates(d || [])).catch(() => {})
       api<ComposeStack[]>('/api/v1/docker/stacks', { silentError: true }).then((d) => setStacks(d || [])).catch(() => {})
+      api<{ items?: { id: string; name: string; domains: string[]; proxy_target?: string; https_enabled: boolean }[] }>('/api/v1/websites', { silentError: true })
+        .then((res) => setLinkedSites(Array.isArray(res?.items) ? res.items : []))
+        .catch(() => {})
       if (!isViewer) {
         api<RegistryItem[]>('/api/v1/docker/registries', { silentError: true }).then((d) => setRegistries(d || [])).catch(() => {})
+        api<{ items?: ContainerWatchPolicyItem[]; interval_hours?: number }>('/api/v1/docker/watch-policies', { silentError: true })
+          .then((res) => {
+            const mp: Record<string, ContainerWatchPolicyItem> = {}
+            for (const it of res?.items || []) mp[it.container_name] = it
+            setWatchPolicies(mp)
+            if (res?.interval_hours) setWatchIntervalHrs(res.interval_hours)
+          })
+          .catch(() => {})
       }
     } catch (e) {
       setLoaded(true)
@@ -572,12 +591,26 @@ export function ContainersView({
       setSubmittingContainer(true)
       try {
         if (modalMode === 'edit' && editTarget) {
+          const oldHostPort = parsePrimaryHostPort(editTarget.ports || '')
+          const newHostPort = (payload.ports || []).find((p) => p.host_port > 0)?.host_port || null
           await api(`/api/v1/docker/containers/${encodeURIComponent(editTarget.id)}`, {
             method: 'PUT',
             confirm: true,
             body: JSON.stringify(payload),
           })
           toast(t('容器已更新并重启', 'Container updated and restarted'))
+          if (oldHostPort && newHostPort && oldHostPort !== newHostPort) {
+            const hit = linkedSites.find((s) => (s.proxy_target || '').includes(`:${oldHostPort}`))
+            if (hit && hit.proxy_target) {
+              const nextTarget = hit.proxy_target.replace(`:${oldHostPort}`, `:${newHostPort}`)
+              setPortSyncPrompt({
+                siteId: hit.id,
+                domain: hit.domains?.[0] || hit.name,
+                oldTarget: hit.proxy_target,
+                newTarget: nextTarget,
+              })
+            }
+          }
         } else {
           await api('/api/v1/docker/containers', {
             method: 'POST',
@@ -864,6 +897,9 @@ export function ContainersView({
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </Button>
+                <Button size="sm" variant="outline" onPress={() => setWatchOpen(true)}>
+                  {t('自动更新', 'Auto-Update')}
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
@@ -965,13 +1001,49 @@ export function ContainersView({
                 {containers.map((c) => {
                   const st = statsMap[c.name] || statsMap[c.id] || statsMap[c.id.slice(0, 12)]
                   const upd = updateMap[c.id]
+                  const wp = watchPolicies[c.name]
+                  const hostPort = parsePrimaryHostPort(c.ports || '')
+                  const boundSites = hostPort
+                    ? linkedSites.filter((s) => (s.proxy_target || '').includes(`:${hostPort}`))
+                    : []
                   return (
                   <tr key={c.id}>
                     <td className="mono font-medium">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <StatusDot ok={c.state === 'running'} />
                         <span>{c.name}</span>
+                        {wp?.mode === 'auto' && (
+                          <span className="px-1.5 py-0.5 rounded text-[9.5px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                            {t('自动更新', 'Auto')}
+                          </span>
+                        )}
+                        {wp?.mode === 'notify' && (
+                          <span className="px-1.5 py-0.5 rounded text-[9.5px] bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                            {t('监测更新', 'Watch')}
+                          </span>
+                        )}
                       </div>
+                      {boundSites.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {boundSites.slice(0, 2).map((bs) => {
+                            const dom = bs.domains?.[0] || bs.name
+                            const href = bs.domains?.[0] ? `${bs.https_enabled ? 'https' : 'http'}://${bs.domains[0]}` : ''
+                            return href ? (
+                              <a
+                                key={bs.id}
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text)] underline"
+                              >
+                                → {dom}
+                              </a>
+                            ) : (
+                              <span key={bs.id} className="text-[10.5px] text-[var(--text-subtle)]">→ {dom}</span>
+                            )
+                          })}
+                        </div>
+                      )}
                     </td>
                     <td className="mono text-[var(--text-muted)]">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1048,7 +1120,7 @@ export function ContainersView({
                                     onConfirm: async () => {
                                       setUpgradingId(c.id)
                                       try {
-                                        await api(`/api/v1/docker/containers/${encodeURIComponent(c.id)}/upgrade`, {
+                                        const res = await api<{ rolled_back?: boolean; reason?: string }>(`/api/v1/docker/containers/${encodeURIComponent(c.id)}/upgrade`, {
                                           method: 'POST',
                                           confirm: true,
                                         })
@@ -1057,7 +1129,11 @@ export function ContainersView({
                                           delete next[c.id]
                                           return next
                                         })
-                                        toast(t('容器 {name} 已更新至最新镜像', 'Container {name} upgraded to latest image', { name: c.name }))
+                                        if (res?.rolled_back) {
+                                          toast(t('容器 {name} 启动异常已自动回滚：{r}', '{name} auto-rolled back: {r}', { name: c.name, r: res.reason || '' }), true)
+                                        } else {
+                                          toast(t('容器 {name} 已更新至最新镜像（已留存回滚版本）', 'Container {name} upgraded (rollback saved)', { name: c.name }))
+                                        }
                                         load()
                                         scheduleBurstRefresh()
                                       } catch {
@@ -1071,6 +1147,31 @@ export function ContainersView({
                               >
                                 {upgradingId === c.id && <Spinner size="sm" color="current" />}
                                 {t('更新', 'Upgrade')}
+                              </Button>
+                            )}
+                            {wp?.rollback_image && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onPress={() => {
+                                  confirm({
+                                    title: t('回滚容器镜像', 'Rollback Container'),
+                                    message: t('确认将容器 {name} 回滚至上次保留的镜像 {img}？', 'Rollback {name} to {img}?', { name: c.name, img: wp.rollback_image }),
+                                    danger: true,
+                                    onConfirm: async () => {
+                                      await api(`/api/v1/docker/containers/${encodeURIComponent(c.id)}/rollback`, {
+                                        method: 'POST',
+                                        confirm: true,
+                                        body: JSON.stringify({ rollback_image: wp.rollback_image }),
+                                      })
+                                      toast(t('已回滚容器 {name}', 'Rolled back {name}', { name: c.name }))
+                                      load()
+                                      scheduleBurstRefresh()
+                                    },
+                                  })
+                                }}
+                              >
+                                {t('回滚', 'Rollback')}
                               </Button>
                             )}
                             {c.state === 'running' ? (
@@ -1311,18 +1412,18 @@ export function ContainersView({
                     )}
                   </div>
                 )}
-                <TextArea
-                  aria-label="container docker-compose.yml"
-                  spellCheck={false}
-                  className="mono w-full min-h-[380px] max-h-[52vh] text-[12px] leading-relaxed resize-y"
+                <CodeEditor
+                  ariaLabel="container docker-compose.yml"
+                  language="yaml"
                   value={cYamlText}
-                  onChange={(e) => {
-                    const next = e.target.value
+                  onChange={(next) => {
                     setCYamlText(next)
                     if (cYamlError) setCYamlError('')
                     const check = composeYAMLToSpec(next, buildFormSpec())
                     setCYamlExtraServices(check.extraServicesCount || 0)
                   }}
+                  minHeightClass="min-h-[360px]"
+                  maxHeightClass="max-h-[52vh]"
                 />
                 {cYamlError && (
                   <div className="px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-[12px] text-red-600 dark:text-red-400">
@@ -1837,6 +1938,44 @@ export function ContainersView({
           onAskAI={onAskAI}
         />
       )}
+
+      {watchOpen && (
+        <ContainerWatchModal
+          containers={containers}
+          policies={watchPolicies}
+          intervalHours={watchIntervalHrs}
+          onClose={() => setWatchOpen(false)}
+          onSaved={load}
+          toast={toast}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!portSyncPrompt}
+        title={t('检测到绑定网站端口已变更', 'Update Bound Website Upstream')}
+        message={t(
+          '容器端口已变更，网站 {dom} 当前仍指向 {old}。是否一键同步更新为 {next}？',
+          'Site {dom} still points to {old}. Update upstream to {next}?',
+          {
+            dom: portSyncPrompt?.domain || '',
+            old: portSyncPrompt?.oldTarget || '',
+            next: portSyncPrompt?.newTarget || '',
+          },
+        )}
+        confirmText={t('同步更新网站', 'Update Website')}
+        onCancel={() => setPortSyncPrompt(null)}
+        onConfirm={async () => {
+          if (!portSyncPrompt) return
+          const target = portSyncPrompt
+          setPortSyncPrompt(null)
+          await api(`/api/v1/websites/${target.siteId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ proxy_target: target.newTarget }),
+          })
+          toast(t('已同步更新网站 {dom} 反代地址', 'Updated {dom} upstream', { dom: target.domain }))
+          load()
+        }}
+      />
 
       {confirmDialog}
     </PageShell>

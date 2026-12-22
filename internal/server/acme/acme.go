@@ -389,7 +389,7 @@ func (s *Service) RenewByID(certID string, logf func(string)) error {
 }
 
 // IsDueForRenewal determines whether an ACME certificate should be renewed now.
-// Standard 90-day certs renew within 30 days of expiry; short-lived certs (<= 10d) renew at half-lifetime (min 24h).
+// Standard certs renew within 7 days of expiry; short-lived certs (<= 10d) renew at half-lifetime (min 24h).
 func IsDueForRenewal(notBefore, notAfter, now int64) bool {
 	if notAfter <= 0 {
 		return false
@@ -397,7 +397,7 @@ func IsDueForRenewal(notBefore, notAfter, now int64) bool {
 	if notAfter <= now {
 		return true
 	}
-	thresh := int64(30 * 86400)
+	thresh := int64(7 * 86400)
 	if notBefore > 0 && notAfter > notBefore {
 		life := notAfter - notBefore
 		if life <= 10*86400 {

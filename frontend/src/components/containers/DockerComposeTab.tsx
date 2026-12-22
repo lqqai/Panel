@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Button, Chip, Input, TextArea } from '@heroui/react'
+import { Button, Chip, Input } from '@heroui/react'
 import { FolderSearch, Import, RefreshCw } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
+import { CodeEditor } from '../CodeEditor'
 import { ComposeStack } from './containerHelpers'
 import { HeroCheckbox, StatusDot, ViewportCard } from '../UiPrimitives'
 
@@ -269,13 +270,15 @@ export function DockerComposeTab({
             </>
           }
         >
-          <TextArea
-            aria-label="docker-compose.yml"
-            spellCheck={false}
-            disabled={isViewer}
-            className="flex-1 w-full h-full mono text-[12px] leading-relaxed p-4 border-0 rounded-none resize-none bg-transparent shadow-none outline-none"
+          <CodeEditor
+            ariaLabel="docker-compose.yml"
+            language="yaml"
+            readOnly={isViewer}
             value={composeYaml}
-            onChange={(e) => setComposeYaml(e.target.value)}
+            onChange={setComposeYaml}
+            minHeightClass="min-h-[300px]"
+            maxHeightClass="max-h-[65vh]"
+            className="border-0 rounded-none h-full"
           />
         </ViewportCard>
 
@@ -296,14 +299,17 @@ export function DockerComposeTab({
             ) : undefined
           }
         >
-          <TextArea
-            aria-label=".env"
-            spellCheck={false}
-            disabled={isViewer}
-            className="flex-1 w-full h-full mono text-[12px] leading-relaxed p-4 border-0 rounded-none resize-none bg-transparent shadow-none outline-none"
+          <CodeEditor
+            ariaLabel=".env"
+            language="env"
+            readOnly={isViewer}
             placeholder="KEY=VALUE"
             value={envText}
-            onChange={(e) => setEnvText(e.target.value)}
+            onChange={setEnvText}
+            minHeightClass="min-h-[300px]"
+            maxHeightClass="max-h-[65vh]"
+            validate={false}
+            className="border-0 rounded-none h-full"
           />
         </ViewportCard>
       </div>

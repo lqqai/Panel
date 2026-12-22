@@ -216,7 +216,6 @@ export default function App() {
                   skin={skin}
                   role={userRole}
                   onNavigate={navigate}
-                  onAskAI={userRole === 'viewer' ? undefined : setAiPrompt}
                 />
               )}
               {activeNav === 'nodes' && <NodesView toast={toast} role={userRole} onOpenTerminal={() => navigate('ssh')} />}

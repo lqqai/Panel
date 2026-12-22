@@ -1,9 +1,7 @@
 import { Button, Card, Chip, Skeleton } from '@heroui/react'
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
   Cpu,
   ExternalLink,
   Globe,
@@ -14,7 +12,6 @@ import {
   Network,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Unlock,
 } from 'lucide-react'
 import { fmtBps, fmtBytes } from '../../lib/api'
@@ -59,7 +56,6 @@ export interface SimpleTrafficSum {
 }
 
 export function SimpleDashboard({
-  uptimeText,
   cpuPct,
   cpuCores = 0,
   load1 = 0,
@@ -80,10 +76,7 @@ export function SimpleDashboard({
   metaLoaded = true,
   isViewer,
   onNavigate,
-  onAskAI,
-  onSwitchGeek,
 }: {
-  uptimeText: string
   cpuPct: number
   cpuCores?: number
   load1?: number
@@ -110,27 +103,13 @@ export function SimpleDashboard({
   metaLoaded?: boolean
   isViewer: boolean
   onNavigate: (nav: NavKey) => void
-  onAskAI?: (prompt: string) => void
-  onSwitchGeek: () => void
 }) {
   const { t } = useI18n()
 
   const diskFree = Math.max(0, diskTotal - diskUsed)
   const memFree = Math.max(0, memTotal - memUsed)
 
-  const diskWarn = diskPct >= 88
   const cpuWarn = cpuPct >= 85
-  const memWarn = memPct >= 88
-  const anyWarn = diskWarn || cpuWarn || memWarn
-
-  const statusLabel = diskWarn
-    ? t('硬盘快满了', 'Disk low')
-    : cpuWarn
-      ? t('CPU 较忙', 'Busy')
-      : memWarn
-        ? t('内存偏紧', 'Memory tight')
-        : t('运行很稳', 'Healthy')
-
   const cpuFeel = cpuPct < 50 ? t('轻松', 'Easy') : cpuPct < 80 ? t('正常', 'OK') : t('偏忙', 'High')
   const runningApps = containers.filter((c) => c.state === 'running')
   const sitesMissingHTTPS = sites.filter((s) => s.enabled && !s.https_enabled).length
@@ -166,50 +145,6 @@ export function SimpleDashboard({
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto space-y-5 pr-0.5 pb-4">
-      {/* Compact Status Pulse Bar */}
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
-          <span
-            className={`inline-flex items-center gap-1.5 font-semibold ${
-              anyWarn ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
-            }`}
-          >
-            {anyWarn ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-            {statusLabel}
-          </span>
-          {uptimeText && (
-            <>
-              <span className="text-[var(--border-strong)]">|</span>
-              <span className="text-[12.5px] text-[var(--text-subtle)]">
-                {t('已稳定运行 {t}', 'Up {t}', { t: uptimeText })}
-              </span>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {!isViewer && onAskAI && (
-            <Button
-              size="sm"
-              variant="primary"
-              onPress={() =>
-                onAskAI(
-                  t(
-                    '请用通俗易懂的语言帮我体检一下当前服务器状态（CPU、内存、磁盘、运行中的应用和网站），告诉我有没有需要处理的问题。',
-                    'Check this server health in plain language and tell me if anything needs attention.',
-                  ),
-                )
-              }
-            >
-              <Sparkles className="w-3.5 h-3.5 mr-1" />
-              {t('AI 体检', 'AI Check')}
-            </Button>
-          )}
-          <Button size="sm" variant="outline" onPress={onSwitchGeek}>
-            {t('极客视图 →', 'Geek View →')}
-          </Button>
-        </div>
-      </div>
-
       {/* 4 Live Monitoring Cards: CPU / Memory / Disk / Network */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* CPU */}

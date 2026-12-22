@@ -88,13 +88,13 @@ pipeline {
                         usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_PASSWORD')
                 ]) {
                     runBuildShell '''
+set +x
 build_context="$(mktemp -d)"
 export DOCKER_CONFIG="$(mktemp -d)"
 trap 'rm -rf -- "$DOCKER_CONFIG" "$build_context"' EXIT
 git archive --format=tar "$BUILD_COMMIT" | tar -xf - -C "$build_context"
 printf '%s' "$REGISTRY_PASSWORD" | docker login "$REGISTRY_HOST" \
   --username "$REGISTRY_USER" --password-stdin
-unset REGISTRY_PASSWORD
 docker build --progress plain \
   --build-arg "VERSION=$BUILD_VERSION" \
   --build-arg "COMMIT=$BUILD_SHORT_SHA" \
@@ -107,6 +107,54 @@ docker build --progress plain \
 docker push "$BUILD_IMAGE"
 docker push "$BUILD_SHA_IMAGE"
 docker image rm "$BUILD_SHA_IMAGE" >/dev/null 2>&1 || true
+
+# Prune old Docker Hub tags, keeping only latest and the current commit SHA tag.
+if [ "$REGISTRY_HOST" = "docker.io" ] || [ "$REGISTRY_HOST" = "index.docker.io" ]; then
+  if command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+    DH_JWT="$(python3 -c 'import json,os,urllib.request
+req=urllib.request.Request(
+  "https://hub.docker.com/v2/users/login/",
+  data=json.dumps({"username":os.environ["REGISTRY_USER"],"password":os.environ["REGISTRY_PASSWORD"]}).encode(),
+  headers={"Content-Type":"application/json"},
+  method="POST"
+)
+with urllib.request.urlopen(req, timeout=15) as r:
+  print(json.loads(r.read().decode()).get("token",""))' 2>/dev/null || true)"
+    unset REGISTRY_PASSWORD
+    if [ -n "$DH_JWT" ]; then
+      IMAGE_REPO="$IMAGE_NAME" KEEP_SHA="$BUILD_SHORT_SHA" DH_JWT="$DH_JWT" python3 -c 'import json,os,urllib.request,urllib.error
+repo=os.environ["IMAGE_REPO"]
+keep={"latest", os.environ["KEEP_SHA"]}
+hdr={"Authorization":"JWT "+os.environ["DH_JWT"]}
+url=f"https://hub.docker.com/v2/repositories/{repo}/tags/?page_size=100"
+deleted=0
+failed=0
+while url:
+  req=urllib.request.Request(url, headers=hdr)
+  with urllib.request.urlopen(req, timeout=20) as r:
+    data=json.loads(r.read().decode())
+  for it in data.get("results", []):
+    name=it.get("name","")
+    if not name or name in keep:
+      continue
+    dreq=urllib.request.Request(f"https://hub.docker.com/v2/repositories/{repo}/tags/{name}/", headers=hdr, method="DELETE")
+    try:
+      with urllib.request.urlopen(dreq, timeout=15):
+        deleted+=1
+    except urllib.error.HTTPError as e:
+      failed+=1
+  url=data.get("next")
+print(f"[Docker Hub] pruned {deleted} old tag(s), failed {failed}")' || echo "[Docker Hub] tag cleanup skipped (token may lack delete permission)"
+      unset DH_JWT
+    else
+      echo "[Docker Hub] unable to obtain JWT for tag cleanup"
+    fi
+  else
+    unset REGISTRY_PASSWORD
+  fi
+else
+  unset REGISTRY_PASSWORD
+fi
 '''
                 }
             }

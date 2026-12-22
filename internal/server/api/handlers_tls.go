@@ -150,11 +150,22 @@ func (s *Server) onCertReplaced(certID, reason string) {
 			s.reloadTLS()
 		}
 	}
-	// Push updated cert PEM/key to all online remote nodes that might host websites using this cert
+	// Push updated cert PEM/key to bound/configured sync target online remote nodes
 	if certID != "" {
-		var cPEM, kEnc string
-		if s.st.DB.QueryRow(`SELECT cert_pem, key_pem_enc FROM certificates WHERE id=?`, certID).Scan(&cPEM, &kEnc) == nil {
+		var cPEM, kEnc, syncJSON string
+		if s.st.DB.QueryRow(`SELECT cert_pem, key_pem_enc, COALESCE(sync_nodes_json,'[]') FROM certificates WHERE id=?`, certID).Scan(&cPEM, &kEnc, &syncJSON) == nil {
 			if kPEM, derr := s.st.Vault.Decrypt(kEnc); derr == nil && cPEM != "" && kPEM != "" {
+				var syncTargets []string
+				_ = json.Unmarshal([]byte(syncJSON), &syncTargets)
+				allowAll := len(syncTargets) == 0 // preserve existing behavior for certs without explicit filter
+				allowMap := make(map[string]bool, len(syncTargets))
+				for _, t := range syncTargets {
+					if t == "*" {
+						allowAll = true
+						break
+					}
+					allowMap[t] = true
+				}
 				if nodes, nerr := s.hub.ListNodes(); nerr == nil {
 					payload, _ := json.Marshal(map[string]string{
 						"cert_id":  certID,
@@ -162,7 +173,7 @@ func (s *Server) onCertReplaced(certID, reason string) {
 						"key_pem":  kPEM,
 					})
 					for _, n := range nodes {
-						if !n.IsLocal && n.Status == "online" {
+						if !n.IsLocal && n.Status == "online" && (allowAll || allowMap[n.ID]) {
 							_, _ = s.hub.ForwardWithOptions(context.Background(), n.ID, http.MethodPost, "/api/v1/agent/cert-sync",
 								map[string]string{"Content-Type": "application/json"}, payload, 15*time.Second)
 						}
@@ -249,6 +260,25 @@ func (s *Server) syncNodeCerts(nodeID string) {
 			seen[cid] = true
 			certIDs = append(certIDs, cid)
 		}
+	}
+	// Also include certs explicitly configured to sync to this node or "*"
+	if crows, cerr := s.st.DB.Query(`SELECT id, COALESCE(sync_nodes_json,'[]') FROM certificates`); cerr == nil {
+		for crows.Next() {
+			var cid, sj string
+			if crows.Scan(&cid, &sj) == nil && cid != "" && !seen[cid] {
+				var targets []string
+				if json.Unmarshal([]byte(sj), &targets) == nil {
+					for _, t := range targets {
+						if t == "*" || t == nodeID {
+							seen[cid] = true
+							certIDs = append(certIDs, cid)
+							break
+						}
+					}
+				}
+			}
+		}
+		_ = crows.Close()
 	}
 	if len(certIDs) == 0 {
 		return

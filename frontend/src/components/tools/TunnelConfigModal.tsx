@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Button, Input, Label, TextArea } from '@heroui/react'
+import { Button, Input, Label } from '@heroui/react'
 import { Copy, QrCode, ShieldCheck, X } from 'lucide-react'
 import { api, copyText } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
+import { CodeEditor } from '../CodeEditor'
 import { QrCodeSvg } from '../QrCodeSvg'
 import { HeroCheckbox, Modal } from '../UiPrimitives'
 import {
@@ -412,12 +413,13 @@ export function TunnelConfigModal({
 
         <div>
           <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('配置文件内容', 'Configuration Content')}</Label>
-          <TextArea
-            aria-label="Tunnel Config"
-            spellCheck={false}
-            className="mono w-full min-h-[220px] text-[12px]"
+          <CodeEditor
+            ariaLabel="Tunnel Config"
+            language={tunnel.config_path.toLowerCase().endsWith('.json') ? 'json' : tunnel.config_path.toLowerCase().endsWith('.env') ? 'env' : tunnel.config_path.toLowerCase().match(/\.ya?ml$/) ? 'yaml' : 'plain'}
             value={tunCfg}
-            onChange={(e) => setTunCfg(e.target.value)}
+            onChange={setTunCfg}
+            minHeightClass="min-h-[220px]"
+            maxHeightClass="max-h-[45vh]"
           />
         </div>
 

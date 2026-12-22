@@ -15,13 +15,16 @@ func TestIsDueForRenewal(t *testing.T) {
 		t.Fatalf("already expired cert must be due")
 	}
 
-	// 90-day cert
-	nb90 := now - 45*86400
-	if IsDueForRenewal(nb90, now+45*86400, now) {
-		t.Fatalf("90d cert with 45d left should not be due")
+	// 90-day cert (renews within 7 days)
+	nb90 := now - 82*86400
+	if IsDueForRenewal(nb90, now+8*86400, now) {
+		t.Fatalf("90d cert with 8d left should not be due yet")
 	}
-	if !IsDueForRenewal(now-70*86400, now+20*86400, now) {
-		t.Fatalf("90d cert with 20d left should be due")
+	if !IsDueForRenewal(now-83*86400, now+7*86400, now) {
+		t.Fatalf("90d cert with 7d left should be due")
+	}
+	if !IsDueForRenewal(now-84*86400, now+6*86400, now) {
+		t.Fatalf("90d cert with 6d left should be due")
 	}
 
 	// 6-day short-lived cert (renews within 3 days)

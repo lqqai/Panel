@@ -61,7 +61,7 @@ func isNodeProxyBypass(path string) bool {
 	if path == "/api/v1/security/baseline" {
 		return true
 	}
-	if strings.HasPrefix(path, "/api/v1/websites/") && strings.HasSuffix(path, "/ssl") {
+	if strings.HasPrefix(path, "/api/v1/websites/") && (strings.HasSuffix(path, "/ssl") || strings.HasSuffix(path, "/quick-https")) {
 		return true
 	}
 	prefixes := []string{

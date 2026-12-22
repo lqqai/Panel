@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"panel/internal/vault"
 )
@@ -610,6 +611,133 @@ func (m *Manager) RecreateContainer(id string, spec ContainerCreateSpec) (string
 
 	_ = m.RemoveContainer(old.ID, true, false)
 	return newID, nil
+}
+
+// ContainerUpgradeResult summarizes a safe container upgrade and optional auto-rollback.
+type ContainerUpgradeResult struct {
+	NewID         string `json:"id"`
+	Image         string `json:"image"`
+	RollbackImage string `json:"rollback_image,omitempty"`
+	RolledBack    bool   `json:"rolled_back,omitempty"`
+	Reason        string `json:"reason,omitempty"`
+}
+
+func (m *Manager) inspectContainerImageID(ref string) string {
+	out, err := exec.Command("docker", "inspect", "--format", "{{.Image}}", ref).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func (m *Manager) inspectContainerStateHealth(ref string) (status string, running bool, health string) {
+	out, err := exec.Command("docker", "inspect", "--format", "{{.State.Status}}|{{.State.Running}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}", ref).Output()
+	if err != nil {
+		return "", false, ""
+	}
+	parts := strings.SplitN(strings.TrimSpace(string(out)), "|", 3)
+	if len(parts) < 2 {
+		return "", false, ""
+	}
+	status = strings.ToLower(parts[0])
+	running = parts[1] == "true"
+	if len(parts) == 3 {
+		health = strings.ToLower(parts[2])
+	}
+	return status, running, health
+}
+
+// UpgradeContainerWithRollback snapshots the current image ID, pulls & recreates the container,
+// monitors its startup state for up to 5s, and automatically rolls back if it crashes or fails health check.
+func (m *Manager) UpgradeContainerWithRollback(id string) (ContainerUpgradeResult, error) {
+	info, err := m.InspectContainer(id)
+	if err != nil {
+		return ContainerUpgradeResult{}, err
+	}
+	res := ContainerUpgradeResult{
+		Image:         info.Spec.Image,
+		RollbackImage: m.inspectContainerImageID(info.ID),
+	}
+	origSpec := info.Spec
+	origImage := origSpec.Image
+	upgradeSpec := info.Spec
+	upgradeSpec.ForcePull = true
+
+	// Save a rollback tag pointing to the old image ID so Docker won't lose it if untagged.
+	rollbackTag := ""
+	if res.RollbackImage != "" {
+		safeName := regexp.MustCompile(`[^a-zA-Z0-9_.-]+`).ReplaceAllString(info.Name, "-")
+		rollbackTag = "panel-rollback/" + strings.ToLower(strings.Trim(safeName, "-")) + ":" + vault.RandomHex(4)
+		if exec.Command("docker", "tag", res.RollbackImage, rollbackTag).Run() == nil {
+			res.RollbackImage = rollbackTag
+		}
+	}
+
+	newID, err := m.RecreateContainer(id, upgradeSpec)
+	if err != nil {
+		return res, err
+	}
+	res.NewID = newID
+
+	if !info.Running {
+		return res, nil
+	}
+
+	// Verify startup health briefly (up to 5 seconds).
+	failReason := ""
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(1 * time.Second)
+		st, running, health := m.inspectContainerStateHealth(newID)
+		if st == "exited" || st == "dead" || st == "restarting" || !running {
+			failReason = fmt.Sprintf("container state became %q after upgrade", st)
+			break
+		}
+		if health == "unhealthy" {
+			failReason = "container reported unhealthy after upgrade"
+			break
+		}
+		if health == "healthy" {
+			failReason = ""
+			break
+		}
+	}
+
+	if failReason != "" && res.RollbackImage != "" {
+		rbSpec := origSpec
+		rbSpec.Image = res.RollbackImage
+		rbSpec.ForcePull = false
+		if rbID, rerr := m.RecreateContainer(newID, rbSpec); rerr == nil {
+			res.NewID = rbID
+			res.Image = origImage
+			res.RolledBack = true
+			res.Reason = failReason
+			return res, nil
+		} else {
+			return res, fmt.Errorf("%s; auto-rollback also failed: %w", failReason, rerr)
+		}
+	}
+	if failReason != "" {
+		res.Reason = failReason
+		return res, fmt.Errorf("%s (no rollback image available)", failReason)
+	}
+	return res, nil
+}
+
+// RollbackContainer recreates the given container using a previously saved rollback image ID/tag.
+func (m *Manager) RollbackContainer(id, rollbackImage string) (string, error) {
+	rbImg := strings.TrimSpace(rollbackImage)
+	if rbImg == "" {
+		return "", errors.New("rollback image is empty")
+	}
+	info, err := m.InspectContainer(id)
+	if err != nil {
+		return "", err
+	}
+	spec := info.Spec
+	spec.Image = rbImg
+	spec.ForcePull = false
+	return m.RecreateContainer(id, spec)
 }
 
 // ParseDockerRun parses a raw `docker run ...` command string into ContainerCreateSpec.

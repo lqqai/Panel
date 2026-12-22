@@ -114,6 +114,23 @@ func (e *Engine) now() time.Time {
 	return time.Now()
 }
 
+func (e *Engine) isSilenced(nodeID string) bool {
+	if e.st == nil || e.st.DB == nil {
+		return false
+	}
+	var cnt int
+	nowUnix := e.now().Unix()
+	_ = e.st.DB.QueryRow(`SELECT COUNT(1) FROM alert_silences WHERE expires_at > ? AND (node_id='*' OR node_id=?)`, nowUnix, nodeID).Scan(&cnt)
+	return cnt > 0
+}
+
+func (e *Engine) notify(nodeID, event, title, body string) {
+	if e.notifySvc == nil || e.isSilenced(nodeID) {
+		return
+	}
+	e.notifySvc.Broadcast(event, title, body)
+}
+
 func (e *Engine) shouldFire(ruleKey string) bool {
 	return e.shouldFireWithCooldown(ruleKey, 15*time.Minute)
 }
@@ -161,7 +178,7 @@ func (e *Engine) evalThreshold(ruleKey, nodeID, auditObj, title, body, recTitle,
 			e.mu.Lock()
 			e.firing[ruleKey] = true
 			e.mu.Unlock()
-			e.notifySvc.Broadcast("alert", title, body)
+			e.notify(nodeID, "alert", title, body)
 			e.st.RecordAlertEvent(nodeID, "threshold", "warn", title, body)
 			e.st.WriteAudit("system", "alert-engine", "security", nodeID, "alerts", ruleKey, auditObj, "127.0.0.1", "alert-engine", 200, 0, "")
 		}
@@ -183,7 +200,7 @@ func (e *Engine) evalThreshold(ruleKey, nodeID, auditObj, title, body, recTitle,
 	e.mu.Unlock()
 
 	if wasFiring && notifyRec && recTitle != "" {
-		e.notifySvc.Broadcast("alert", recTitle, recBody)
+		e.notify(nodeID, "alert", recTitle, recBody)
 		e.st.RecordAlertEvent(nodeID, "threshold", "recovery", recTitle, recBody)
 		e.st.WriteAudit("system", "alert-engine", "security", nodeID, "alerts", ruleKey+"_recovered", auditObj, "127.0.0.1", "alert-engine", 200, 0, "")
 	}
@@ -244,12 +261,12 @@ func (e *Engine) evaluate() {
 			if nm.TrafficUsedPct >= 95 && e.shouldFireWithCooldown("node_traffic_95_"+nm.NodeID, 24*time.Hour) {
 				title := fmt.Sprintf("[Panel Alert] 节点 %s 月流量已超 95%% (%.1f%%)", label, nm.TrafficUsedPct)
 				body := fmt.Sprintf("受控节点 %s 本周期流量使用率 %.1f%%（%d / %d bytes），请留意超额。", label, nm.TrafficUsedPct, nm.TrafficUsedBytes, nm.TrafficLimitBytes)
-				e.notifySvc.Broadcast("alert", title, body)
+				e.notify(nm.NodeID, "alert", title, body)
 				e.st.RecordAlertEvent(nm.NodeID, "traffic", "critical", title, body)
 			} else if nm.TrafficUsedPct >= 80 && e.shouldFireWithCooldown("node_traffic_80_"+nm.NodeID, 24*time.Hour) {
 				title := fmt.Sprintf("[Panel Alert] 节点 %s 月流量已超 80%% (%.1f%%)", label, nm.TrafficUsedPct)
 				body := fmt.Sprintf("受控节点 %s 本周期流量使用率 %.1f%%（%d / %d bytes）。", label, nm.TrafficUsedPct, nm.TrafficUsedBytes, nm.TrafficLimitBytes)
-				e.notifySvc.Broadcast("alert", title, body)
+				e.notify(nm.NodeID, "alert", title, body)
 				e.st.RecordAlertEvent(nm.NodeID, "traffic", "warn", title, body)
 			}
 			e.evalThreshold(
@@ -306,7 +323,7 @@ func (e *Engine) evaluate() {
 			e.mu.Unlock()
 			title := fmt.Sprintf("[Panel Alert] 节点离线: %s", nm)
 			body := fmt.Sprintf("受控节点 %s (%s) 连接中断", nm, id)
-			e.notifySvc.Broadcast("alert", title, body)
+			e.notify(id, "alert", title, body)
 			e.st.RecordAlertEvent(id, "node", "critical", title, body)
 		} else if prev == "offline" && st == "online" && wasFiring {
 			e.mu.Lock()
@@ -317,7 +334,7 @@ func (e *Engine) evaluate() {
 			body := fmt.Sprintf("受控节点 %s (%s) 已恢复在线", nm, id)
 			e.st.RecordAlertEvent(id, "node", "recovery", title, body)
 			if notifyRec {
-				e.notifySvc.Broadcast("alert", title, body)
+				e.notify(id, "alert", title, body)
 			}
 		}
 	}
@@ -364,7 +381,7 @@ func (e *Engine) evaluate() {
 								title = fmt.Sprintf("[Panel Alert] 节点 %s 容器异常退出: %s", nLabel, c.Name)
 								body = fmt.Sprintf("节点 %s 上的容器 %s (%s) 状态变为 %s (%s)", nLabel, c.Name, c.ID, c.State, c.Status)
 							}
-							e.notifySvc.Broadcast("alert", title, body)
+							e.notify(nid, "alert", title, body)
 							e.st.RecordAlertEvent(nid, "container", "critical", title, body)
 							e.st.WriteAudit("system", "alert-engine", "security", nid, "alerts", "container_exit", c.Name, "127.0.0.1", "alert-engine", 200, 0, "")
 						}
@@ -382,7 +399,7 @@ func (e *Engine) evaluate() {
 					}
 					e.st.RecordAlertEvent(nid, "container", "recovery", title, body)
 					if notifyRec {
-						e.notifySvc.Broadcast("alert", title, body)
+						e.notify(nid, "alert", title, body)
 					}
 				}
 			}
@@ -482,7 +499,7 @@ func (e *Engine) evaluateCustomRules(consec int, notifyRec bool, nsFn func() []N
 					e.mu.Unlock()
 					title := fmt.Sprintf("[Panel Alert] 规则告警 (%s %s)", label, strings.ToUpper(r.metric))
 					body := fmt.Sprintf("节点 %s %s 达到 %.2f (自定义阈值 %.2f)", label, strings.ToUpper(r.metric), val, r.threshold)
-					e.notifySvc.Broadcast("alert", title, body)
+					e.notify(nm.NodeID, "alert", title, body)
 					e.st.RecordAlertEvent(nm.NodeID, "rule", "warn", title, body)
 					_, _ = e.st.DB.Exec(`UPDATE alert_rules SET last_triggered_at=? WHERE id=?`, now.Unix(), r.id)
 				}
@@ -504,7 +521,7 @@ func (e *Engine) evaluateCustomRules(consec int, notifyRec bool, nsFn func() []N
 				if wasFiring && notifyRec {
 					title := fmt.Sprintf("[Panel 恢复] 规则恢复 (%s %s)", label, strings.ToUpper(r.metric))
 					body := fmt.Sprintf("节点 %s %s 已恢复至 %.2f", label, strings.ToUpper(r.metric), val)
-					e.notifySvc.Broadcast("alert", title, body)
+					e.notify(nm.NodeID, "alert", title, body)
 					e.st.RecordAlertEvent(nm.NodeID, "rule", "recovery", title, body)
 				}
 			}
@@ -552,7 +569,7 @@ func (e *Engine) evaluateCerts(certDaysLimit, panelCertDaysLimit int) {
 				}
 				title := fmt.Sprintf("[Panel Alert] 面板 HTTPS 证书即将过期 (%s)", target)
 				body := fmt.Sprintf("面板证书 (%s) 仅剩 %d 天到期（阈值 %d 天），请检查自动续期。", target, remDays, thresh)
-				e.notifySvc.Broadcast("cert", title, body)
+				e.notify("local", "cert", title, body)
 				e.st.RecordAlertEvent("local", "cert", "warn", title, body)
 			}
 		}
@@ -582,7 +599,7 @@ func (e *Engine) evaluateCerts(certDaysLimit, panelCertDaysLimit int) {
 			days := int(math.Floor(float64(cr.na-nowUnix) / 86400.0))
 			title := fmt.Sprintf("[Panel Alert] 证书即将过期: %s", cr.dom)
 			body := fmt.Sprintf("域名 %s 证书剩余 %d 天到期（阈值 %d 天）", cr.dom, days, thresh)
-			e.notifySvc.Broadcast("cert", title, body)
+			e.notify("local", "cert", title, body)
 			e.st.RecordAlertEvent("local", "cert", "warn", title, body)
 		}
 	}
@@ -645,9 +662,7 @@ func (e *Engine) evaluateNodeAssets() {
 		}
 		expDate := time.Unix(r.expireAt, 0).Format("2006-01-02")
 		body := fmt.Sprintf("节点 %s（%s）到期时间 %s，续费金额 %.2f %s。", r.name, prov, expDate, r.price, r.currency)
-		if e.notifySvc != nil {
-			e.notifySvc.Broadcast("alert", title, body)
-		}
+		e.notify(r.id, "alert", title, body)
 		e.st.RecordAlertEvent(r.id, "asset", lvl, title, body)
 	}
 }

@@ -517,6 +517,7 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.appStoreSvc.StartPeriodicRefresh()
 	s.startFleetLatencyScheduler()
 	s.startAIInspectScheduler()
+	s.startContainerWatchScheduler()
 	s.initTGBot()
 	s.acmeSvc.StartAutoRenew(func(certID string) {
 		s.onCertReplaced(certID, "auto_renew")

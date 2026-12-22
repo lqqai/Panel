@@ -5,7 +5,6 @@ import { renderWithI18n } from '../../test/renderHelper'
 
 describe('SimpleDashboard component', () => {
   const baseProps = {
-    uptimeText: '3d 04h 31m',
     cpuPct: 24.5,
     cpuCores: 4,
     load1: 0.42,
@@ -36,15 +35,16 @@ describe('SimpleDashboard component', () => {
     },
     isViewer: false,
     onNavigate: () => {},
-    onSwitchGeek: () => {},
   }
 
-  it('renders 4 monitoring cards (CPU/内存/硬盘/网络) and removes 你想做什么？', async () => {
+  it('renders 4 monitoring cards (CPU/内存/硬盘/网络) without top status bar or 你想做什么？', async () => {
     localStorage.setItem('panel_lang', 'zh')
     const rendered = await renderWithI18n(
       <SimpleDashboard {...baseProps} servicesLoading={false} metaLoaded />,
     )
     const text = rendered.container.textContent || ''
+    expect(text).not.toContain('运行很稳')
+    expect(text).not.toContain('极客视图')
     expect(text).not.toContain('你想做什么？')
     expect(text).toContain('CPU')
     expect(text).toContain('4 核')

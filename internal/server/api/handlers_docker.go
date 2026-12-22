@@ -178,15 +178,21 @@ func (s *Server) handleUpgradeContainer(w http.ResponseWriter, r *http.Request) 
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
 	}
-	info.Spec.ForcePull = true
-	newID, err := s.dm.RecreateContainer(id, info.Spec)
+	res, err := s.dm.UpgradeContainerWithRollback(id)
 	if err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
 	}
+	if res.RollbackImage != "" && !res.RolledBack {
+		s.saveContainerRollbackImage("local", info.Name, res.RollbackImage)
+	}
 	uid, uname := s.actor(r)
-	s.st.WriteAudit(uid, uname, "operation", "local", "docker", "container_upgrade", info.Spec.Name+":"+info.Spec.Image, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
-	auth.WriteJSON(w, 200, 0, map[string]string{"id": newID, "image": info.Spec.Image}, "ok")
+	act := "container_upgrade"
+	if res.RolledBack {
+		act = "container_upgrade_rollback"
+	}
+	s.st.WriteAudit(uid, uname, "operation", "local", "docker", act, info.Spec.Name+":"+info.Spec.Image, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	auth.WriteJSON(w, 200, 0, res, "ok")
 }
 
 func (s *Server) handleContainerAction(w http.ResponseWriter, r *http.Request) {

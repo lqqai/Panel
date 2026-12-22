@@ -3,6 +3,7 @@ import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
 import { api, copyText, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
+import { AlertsPresetSilencePanel } from '../components/monitors/AlertsPresetSilencePanel'
 import {
   HeroCheckbox,
   HeroSelect,
@@ -173,6 +174,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
     enabled: boolean
     show_targets: boolean
     show_nodes?: boolean
+    show_latency?: boolean
     created_at: number
     updated_at: number
   }
@@ -185,6 +187,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
   const [spEnabled, setSpEnabled] = useState(true)
   const [spShowTargets, setSpShowTargets] = useState(false)
   const [spShowNodes, setSpShowNodes] = useState(true)
+  const [spShowLatency, setSpShowLatency] = useState(true)
   const [spNodeIds, setSpNodeIds] = useState<Record<string, boolean>>({})
   const [spMonitorIds, setSpMonitorIds] = useState<Record<string, boolean>>({})
 
@@ -440,6 +443,12 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
 
       {tab === 'rules' && (
         <div className="flex-1 min-h-0 flex flex-col gap-3">
+          <AlertsPresetSilencePanel
+            nodes={nodes}
+            isViewer={isViewer}
+            onPresetApplied={load}
+            toast={toast}
+          />
           {!isViewer && (
             <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -780,6 +789,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                                   const mp: Record<string, boolean> = {}
                                   ;(sp.monitor_ids || []).forEach((id) => { mp[id] = true })
                                   setSpMonitorIds(mp)
+                                  setSpShowLatency(sp.show_latency !== false)
                                   setSpModal(true)
                                 }}
                               >
@@ -836,6 +846,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
             <div className="flex flex-wrap gap-4">
               <HeroSwitch checked={spEnabled} onChange={setSpEnabled} label={t('启用公开访问', 'Enabled')} />
               <HeroSwitch checked={spShowNodes} onChange={setSpShowNodes} label={t('展示多节点探针状态墙', 'Show Node Probes')} />
+              <HeroSwitch checked={spShowLatency} onChange={setSpShowLatency} label={t('展示延迟折线图', 'Show Latency Curves')} />
               <HeroSwitch checked={spShowTargets} onChange={setSpShowTargets} label={t('公开展示目标地址', 'Show Targets')} />
             </div>
             {spShowNodes && nodes.length > 0 && (
@@ -890,6 +901,7 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
                     enabled: spEnabled,
                     show_targets: spShowTargets,
                     show_nodes: spShowNodes,
+                    show_latency: spShowLatency,
                   }),
                 })
                 toast(t('公开状态页已保存', 'Status page saved'))

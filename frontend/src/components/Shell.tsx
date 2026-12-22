@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Button, Chip, Input, Kbd, Spinner } from '@heroui/react'
 import {
   Activity,
+  AlertTriangle,
   Archive,
   Bell,
   Box,
@@ -47,6 +48,7 @@ import { AiDrawer } from './AiDrawer'
 import { NavCustomizeModal } from './NavCustomizeModal'
 import { PanelLogo } from './PanelLogo'
 import { TaskItem, TasksDrawer } from './TasksDrawer'
+import { CountryFlag } from './CountryFlag'
 import { HeroSelect, HeroTabs, Modal } from './UiPrimitives'
 
 export type { TaskItem }
@@ -109,6 +111,13 @@ export interface NodeSummary {
   public_ip: string
   status: string
   latency_ms: number
+  country_code?: string
+  cpu_pct?: number
+  mem_pct?: number
+  traffic_used_pct?: number
+  agent_version?: string
+  agent_commit?: string
+  days_to_expire?: number
 }
 
 export function Shell({
@@ -192,7 +201,11 @@ export function Shell({
   const [renameVal, setRenameVal] = useState('')
   const [renaming, setRenaming] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
-  const [sysVer, setSysVer] = useState<{ version?: string; latest_version?: string; has_update?: boolean } | null>(null)
+  const [sysVer, setSysVer] = useState<{ version?: string; commit?: string; latest_version?: string; has_update?: boolean } | null>(null)
+  const [nodeMenuOpen, setNodeMenuOpen] = useState(false)
+  const [upgradeBannerDismissed, setUpgradeBannerDismissed] = useState(false)
+  const [upgradingAgents, setUpgradingAgents] = useState(false)
+  const nodeMenuRef = useRef<HTMLDivElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const prevRunningRef = useRef<Map<string, TaskItem>>(new Map())
   const nodesRef = useRef<NodeSummary[]>(nodes)
@@ -213,7 +226,9 @@ export function Shell({
       const shouldFetchNodes = forceNodes || !hasRunning || Date.now() - lastNodesPollRef.current >= 10000
       const [nList, tList] = await Promise.all([
         shouldFetchNodes
-          ? api<NodeSummary[]>('/api/v1/nodes', { nodeId: 'local', silentError: true })
+          ? api<NodeSummary[]>('/api/v1/nodes/overview', { nodeId: 'local', silentError: true }).catch(() =>
+              api<NodeSummary[]>('/api/v1/nodes', { nodeId: 'local', silentError: true }),
+            )
           : Promise.resolve(null),
         api<TaskItem[]>('/api/v1/tasks', { nodeId: 'local', silentError: true }),
       ])
@@ -318,6 +333,9 @@ export function Shell({
     const onPointerDown = (e: MouseEvent) => {
       if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
         setAccountOpen(false)
+      }
+      if (nodeMenuRef.current && !nodeMenuRef.current.contains(e.target as Node)) {
+        setNodeMenuOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -594,6 +612,18 @@ export function Shell({
       ]
   const verText = sysVer?.version || 'v1.0.7'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
+  const masterNode = nodes.find((n) => n.is_local)
+  const offlineCount = nodes.filter((n) => !n.is_local && n.status !== 'online').length
+  const outdatedAgents = nodes.filter((n) => {
+    if (n.is_local || n.status !== 'online' || !masterNode?.agent_version) return false
+    const nv = (n.agent_version || '').trim()
+    const mv = (masterNode.agent_version || '').trim()
+    if (!nv || nv !== mv) return true
+    const nc = (n.agent_commit || '').trim().slice(0, 7)
+    const mc = (masterNode.agent_commit || '').trim().slice(0, 7)
+    return Boolean(mc && mc !== 'dev' && nc && nc !== 'dev' && nc !== mc)
+  })
+  const activeNodeObj = nodes.find((n) => n.id === currentNode) || nodes[0]
 
   return (
     <div className="h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
@@ -632,19 +662,61 @@ export function Shell({
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {(!isSimple || nodes.length > 1) && (
-          <div className="hidden md:flex items-center gap-1 shrink-0">
-            <div className="w-[245px]">
-              <HeroSelect
-                size="sm"
-                ariaLabel={t('切换管理节点', 'Switch target node')}
-                value={currentNode}
-                onChange={switchNode}
-                options={nodes.map((n) => ({
-                  value: n.id,
-                  label: `${n.status === 'online' ? '●' : '○'} ${n.name} (${n.public_ip || n.id})`,
-                }))}
-              />
-            </div>
+          <div ref={nodeMenuRef} className="hidden md:flex items-center gap-1 shrink-0 relative">
+            <button
+              type="button"
+              onClick={() => setNodeMenuOpen((v) => !v)}
+              aria-label={t('切换管理节点', 'Switch target node')}
+              className="h-8 px-2.5 rounded-xl border border-[var(--border)] bg-[var(--field-background)] hover:bg-[var(--surface-hover)] flex items-center gap-2 text-[12px] cursor-pointer transition-colors max-w-[260px]"
+            >
+              <span className={`w-2 h-2 rounded-full shrink-0 ${activeNodeObj?.status === 'online' || activeNodeObj?.is_local ? 'bg-emerald-500' : 'bg-red-500'}`} />
+              {activeNodeObj?.country_code && <CountryFlag code={activeNodeObj.country_code} />}
+              <span className="truncate font-medium">{activeNodeObj?.name || currentNode}</span>
+              {offlineCount > 0 && (
+                <Chip size="sm" variant="soft" color="warning" className="text-[10px] h-4 px-1 shrink-0">
+                  {offlineCount} {t('离线', 'off')}
+                </Chip>
+              )}
+              <ChevronsUpDown className="w-3.5 h-3.5 text-[var(--text-subtle)] shrink-0" />
+            </button>
+            {nodeMenuOpen && (
+              <div className="absolute right-0 top-10 z-50 w-80 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl p-1.5 space-y-1 max-h-96 overflow-y-auto">
+                {nodes.map((n) => {
+                  const online = n.is_local || n.status === 'online'
+                  const selected = n.id === currentNode
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        switchNode(n.id)
+                        setNodeMenuOpen(false)
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-xl cursor-pointer transition-colors ${
+                        selected ? 'bg-[var(--surface-2)] border border-[var(--border-strong)]' : 'hover:bg-[var(--surface-hover)] border border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${online ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                          {n.country_code && <CountryFlag code={n.country_code} />}
+                          <span className="font-semibold truncate">{n.name}</span>
+                        </div>
+                        {typeof n.days_to_expire === 'number' && n.days_to_expire <= 7 && (
+                          <Chip size="sm" variant="soft" color={n.days_to_expire < 0 ? 'danger' : 'warning'} className="text-[10px] h-4 px-1">
+                            {n.days_to_expire < 0 ? t('已过期', 'Exp') : `${n.days_to_expire}d`}
+                          </Chip>
+                        )}
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[11px] mono text-[var(--text-subtle)]">
+                        <span>{online ? `CPU ${(n.cpu_pct ?? 0).toFixed(0)}% · RAM ${(n.mem_pct ?? 0).toFixed(0)}%` : t('离线', 'offline')}</span>
+                        {(n.traffic_used_pct ?? 0) > 0 && <span>{t('流量', 'TRF')} {(n.traffic_used_pct ?? 0).toFixed(0)}%</span>}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             {!isViewer && (
               <Button
                 size="sm"
@@ -745,6 +817,47 @@ export function Shell({
           </Button>
         </div>
       </header>
+
+      {/* Outdated Remote Agent Sync Banner */}
+      {!isViewer && !upgradeBannerDismissed && outdatedAgents.length > 0 && (
+        <div className="shrink-0 px-4 py-1.5 bg-amber-500/10 border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <span className="inline-flex items-center gap-2 text-amber-700 dark:text-amber-300">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            {t(
+              '检测到 {n} 台在线远程节点版本落后于主控（{v}）',
+              '{n} online remote node(s) lag behind master ({v})',
+              { n: outdatedAgents.length, v: masterNode?.agent_version || verText },
+            )}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="primary"
+              isDisabled={upgradingAgents}
+              onPress={async () => {
+                setUpgradingAgents(true)
+                try {
+                  await api('/api/v1/nodes/upgrade-all', {
+                    method: 'POST',
+                    nodeId: 'local',
+                    confirm: true,
+                    body: JSON.stringify({ only_outdated: true }),
+                  })
+                  notifyToast(t('已发起落后节点同步升级任务', 'Started outdated node upgrade task'))
+                  setUpgradeBannerDismissed(true)
+                } finally {
+                  setUpgradingAgents(false)
+                }
+              }}
+            >
+              {upgradingAgents ? t('升级中...', 'Upgrading...') : t('一键同步升级', 'Sync Upgrade')}
+            </Button>
+            <Button size="sm" variant="ghost" isIconOnly aria-label={t('忽略提示', 'Dismiss')} onPress={() => setUpgradeBannerDismissed(true)}>
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Main Body */}
       <div className="flex-1 flex min-h-0 relative">

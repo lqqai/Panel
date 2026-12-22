@@ -34,8 +34,20 @@ type StatusPageItem struct {
 	Enabled     bool     `json:"enabled"`
 	ShowTargets bool     `json:"show_targets"`
 	ShowNodes   bool     `json:"show_nodes"`
+	ShowLatency bool     `json:"show_latency"`
 	CreatedAt   int64    `json:"created_at"`
 	UpdatedAt   int64    `json:"updated_at"`
+}
+
+// PublicLatencyTarget holds sanitized latency history for one probe target on a node.
+type PublicLatencyTarget struct {
+	Name       string    `json:"name"`
+	LatestMs   float64   `json:"latest_ms"`
+	AvgMs      float64   `json:"avg_ms"`
+	LossPct    float64   `json:"loss_pct"`
+	Points     []float64 `json:"points"`
+	SVGPath    string    `json:"-"`
+	ColorClass string    `json:"-"`
 }
 
 type PublicCheckTick struct {
@@ -76,10 +88,11 @@ type PublicNodeView struct {
 	TrafficUsedBytes  int64   `json:"traffic_used_bytes"`
 	TrafficLimitBytes int64   `json:"traffic_limit_bytes"`
 	TrafficUsedPct    float64 `json:"traffic_used_pct"`
-	UptimeText        string  `json:"uptime_text,omitempty"`
-	NetRxText         string  `json:"-"`
-	NetTxText         string  `json:"-"`
-	TrafficText       string  `json:"-"`
+	UptimeText        string                `json:"uptime_text,omitempty"`
+	LatencyTargets    []PublicLatencyTarget `json:"latency_targets,omitempty"`
+	NetRxText         string                `json:"-"`
+	NetTxText         string                `json:"-"`
+	TrafficText       string                `json:"-"`
 }
 
 type PublicStatusPayload struct {
@@ -89,8 +102,11 @@ type PublicStatusPayload struct {
 	OverallStatus string              `json:"overall_status"` // operational | degraded | outage
 	UpdatedAt     int64               `json:"updated_at"`
 	ShowNodes     bool                `json:"show_nodes"`
+	ShowLatency   bool                `json:"show_latency"`
 	OnlineNodes   int                 `json:"online_nodes"`
 	TotalNodes    int                 `json:"total_nodes"`
+	TotalRxText   string              `json:"total_rx_text,omitempty"`
+	TotalTxText   string              `json:"total_tx_text,omitempty"`
 	UpMonitors    int                 `json:"up_monitors"`
 	TotalMonitors int                 `json:"total_monitors"`
 	Nodes         []PublicNodeView    `json:"nodes"`
@@ -98,6 +114,97 @@ type PublicStatusPayload struct {
 	Dark          bool                `json:"-"`
 	ThemeQuery    string              `json:"-"`
 	GeneratedText string              `json:"-"`
+}
+
+func buildSVGSparklinePoints(pts []float64, w, h float64) string {
+	if len(pts) < 2 {
+		return ""
+	}
+	maxVal := 20.0
+	for _, v := range pts {
+		if v > maxVal {
+			maxVal = v
+		}
+	}
+	var sb strings.Builder
+	for i, v := range pts {
+		if v < 0 {
+			v = 0
+		}
+		x := (float64(i) / float64(len(pts)-1)) * w
+		y := h - (v/maxVal)*(h-4) - 2
+		if i > 0 {
+			sb.WriteByte(' ')
+		}
+		fmt.Fprintf(&sb, "%.1f,%.1f", x, y)
+	}
+	return sb.String()
+}
+
+func (s *Server) recentNodeLatencyTargets(nodeID string) []PublicLatencyTarget {
+	rows, err := s.st.DB.Query(`SELECT target_name, latency_ms, loss_pct FROM node_ping_points WHERE node_id=? ORDER BY id DESC LIMIT 120`, nodeID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	type rec struct {
+		lat, loss float64
+	}
+	order := make([]string, 0, 4)
+	grouped := make(map[string][]rec)
+	for rows.Next() {
+		var nm string
+		var lat, loss float64
+		if rows.Scan(&nm, &lat, &loss) == nil && nm != "" {
+			if _, exists := grouped[nm]; !exists {
+				order = append(order, nm)
+			}
+			if len(grouped[nm]) < 20 {
+				grouped[nm] = append(grouped[nm], rec{lat: lat, loss: loss})
+			}
+		}
+	}
+	out := make([]PublicLatencyTarget, 0, len(order))
+	for _, nm := range order {
+		raw := grouped[nm]
+		if len(raw) == 0 {
+			continue
+		}
+		pts := make([]float64, len(raw))
+		var sumLat, sumLoss float64
+		var okCnt int
+		for i := range raw {
+			r := raw[len(raw)-1-i]
+			pts[i] = math.Round(r.lat*10) / 10
+			if r.lat > 0 {
+				sumLat += r.lat
+				okCnt++
+			}
+			sumLoss += r.loss
+		}
+		avg := 0.0
+		if okCnt > 0 {
+			avg = math.Round((sumLat/float64(okCnt))*10) / 10
+		}
+		latest := pts[len(pts)-1]
+		lossAvg := math.Round((sumLoss/float64(len(raw)))*10) / 10
+		cc := "lat-ok"
+		if lossAvg >= 10 || latest >= 220 {
+			cc = "lat-bad"
+		} else if lossAvg >= 2 || latest >= 120 {
+			cc = "lat-warn"
+		}
+		out = append(out, PublicLatencyTarget{
+			Name:       nm,
+			LatestMs:   latest,
+			AvgMs:      avg,
+			LossPct:    lossAvg,
+			Points:     pts,
+			SVGPath:    buildSVGSparklinePoints(pts, 110, 22),
+			ColorClass: cc,
+		})
+	}
+	return out
 }
 
 func fmtPublicBps(bps int64) string {
@@ -137,7 +244,7 @@ func fmtPublicBytes(b int64) string {
 }
 
 func (s *Server) handleListStatusPages(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.st.DB.Query(`SELECT id, slug, title, description, monitor_ids_json, COALESCE(node_ids_json,'[]'), enabled, show_targets, COALESCE(show_nodes,1), created_at, updated_at FROM status_pages ORDER BY created_at DESC`)
+	rows, err := s.st.DB.Query(`SELECT id, slug, title, description, monitor_ids_json, COALESCE(node_ids_json,'[]'), enabled, show_targets, COALESCE(show_nodes,1), COALESCE(show_latency,1), created_at, updated_at FROM status_pages ORDER BY created_at DESC`)
 	if err != nil {
 		auth.WriteJSON(w, 500, 50001, nil, err.Error())
 		return
@@ -147,8 +254,8 @@ func (s *Server) handleListStatusPages(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var sp StatusPageItem
 		var idsJSON, nidsJSON string
-		var en, st, sn int
-		if rows.Scan(&sp.ID, &sp.Slug, &sp.Title, &sp.Description, &idsJSON, &nidsJSON, &en, &st, &sn, &sp.CreatedAt, &sp.UpdatedAt) != nil {
+		var en, st, sn, sl int
+		if rows.Scan(&sp.ID, &sp.Slug, &sp.Title, &sp.Description, &idsJSON, &nidsJSON, &en, &st, &sn, &sl, &sp.CreatedAt, &sp.UpdatedAt) != nil {
 			continue
 		}
 		_ = json.Unmarshal([]byte(idsJSON), &sp.MonitorIDs)
@@ -162,6 +269,7 @@ func (s *Server) handleListStatusPages(w http.ResponseWriter, r *http.Request) {
 		sp.Enabled = en != 0
 		sp.ShowTargets = st != 0
 		sp.ShowNodes = sn != 0
+		sp.ShowLatency = sl != 0
 		out = append(out, sp)
 	}
 	auth.WriteJSON(w, 200, 0, out, "ok")
@@ -178,6 +286,7 @@ func (s *Server) handleSaveStatusPage(w http.ResponseWriter, r *http.Request) {
 		Enabled     bool     `json:"enabled"`
 		ShowTargets bool     `json:"show_targets"`
 		ShowNodes   *bool    `json:"show_nodes"`
+		ShowLatency *bool    `json:"show_latency"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -204,9 +313,13 @@ func (s *Server) handleSaveStatusPage(w http.ResponseWriter, r *http.Request) {
 	if req.ShowNodes != nil {
 		showNodes = *req.ShowNodes
 	}
+	showLatency := true
+	if req.ShowLatency != nil {
+		showLatency = *req.ShowLatency
+	}
 	idsB, _ := json.Marshal(req.MonitorIDs)
 	nidsB, _ := json.Marshal(req.NodeIDs)
-	en, st, sn := 0, 0, 0
+	en, st, sn, sl := 0, 0, 0, 0
 	if req.Enabled {
 		en = 1
 	}
@@ -215,6 +328,9 @@ func (s *Server) handleSaveStatusPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if showNodes {
 		sn = 1
+	}
+	if showLatency {
+		sl = 1
 	}
 	now := time.Now().Unix()
 
@@ -228,14 +344,15 @@ func (s *Server) handleSaveStatusPage(w http.ResponseWriter, r *http.Request) {
 		Enabled:     req.Enabled,
 		ShowTargets: req.ShowTargets,
 		ShowNodes:   showNodes,
+		ShowLatency: showLatency,
 		UpdatedAt:   now,
 	}
 	if out.ID == "" {
 		out.ID = "sp_" + vault.RandomHex(6)
 		out.CreatedAt = now
 		_, err := s.st.DB.Exec(
-			`INSERT INTO status_pages(id, slug, title, description, monitor_ids_json, node_ids_json, enabled, show_targets, show_nodes, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			out.ID, out.Slug, out.Title, out.Description, string(idsB), string(nidsB), en, st, sn, now, now,
+			`INSERT INTO status_pages(id, slug, title, description, monitor_ids_json, node_ids_json, enabled, show_targets, show_nodes, show_latency, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			out.ID, out.Slug, out.Title, out.Description, string(idsB), string(nidsB), en, st, sn, sl, now, now,
 		)
 		if err != nil {
 			auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -246,8 +363,8 @@ func (s *Server) handleSaveStatusPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res, err := s.st.DB.Exec(
-		`UPDATE status_pages SET slug=?, title=?, description=?, monitor_ids_json=?, node_ids_json=?, enabled=?, show_targets=?, show_nodes=?, updated_at=? WHERE id=?`,
-		out.Slug, out.Title, out.Description, string(idsB), string(nidsB), en, st, sn, now, out.ID,
+		`UPDATE status_pages SET slug=?, title=?, description=?, monitor_ids_json=?, node_ids_json=?, enabled=?, show_targets=?, show_nodes=?, show_latency=?, updated_at=? WHERE id=?`,
+		out.Slug, out.Title, out.Description, string(idsB), string(nidsB), en, st, sn, sl, now, out.ID,
 	)
 	if err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -297,11 +414,11 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 	slug = strings.ToLower(strings.TrimSpace(slug))
 	var sp StatusPageItem
 	var idsJSON, nidsJSON string
-	var en, st, sn int
+	var en, st, sn, sl int
 	err := s.st.DB.QueryRow(
-		`SELECT id, slug, title, description, monitor_ids_json, COALESCE(node_ids_json,'[]'), enabled, show_targets, COALESCE(show_nodes,1), created_at, updated_at FROM status_pages WHERE slug=? AND enabled=1`,
+		`SELECT id, slug, title, description, monitor_ids_json, COALESCE(node_ids_json,'[]'), enabled, show_targets, COALESCE(show_nodes,1), COALESCE(show_latency,1), created_at, updated_at FROM status_pages WHERE slug=? AND enabled=1`,
 		slug,
-	).Scan(&sp.ID, &sp.Slug, &sp.Title, &sp.Description, &idsJSON, &nidsJSON, &en, &st, &sn, &sp.CreatedAt, &sp.UpdatedAt)
+	).Scan(&sp.ID, &sp.Slug, &sp.Title, &sp.Description, &idsJSON, &nidsJSON, &en, &st, &sn, &sl, &sp.CreatedAt, &sp.UpdatedAt)
 	if err != nil {
 		return PublicStatusPayload{}, false
 	}
@@ -309,6 +426,7 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 	_ = json.Unmarshal([]byte(nidsJSON), &sp.NodeIDs)
 	showTargets := st != 0
 	showNodes := sn != 0
+	showLatency := sl != 0
 
 	allMons, _ := s.monSvc.ListMonitors()
 	monMap := make(map[string]int, len(allMons))
@@ -355,6 +473,7 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 
 	publicNodes := make([]PublicNodeView, 0)
 	onlineNodes, offlineNodes := 0, 0
+	var totalRxBps, totalTxBps int64
 	if showNodes && s.hub != nil {
 		allNodes, _ := s.hub.ListNodes()
 		statsMap := make(map[string]nodehub.NodeMetricSnapshot)
@@ -432,8 +551,13 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 			}
 			if status == "online" {
 				onlineNodes++
+				totalRxBps += pv.NetRxBps
+				totalTxBps += pv.NetTxBps
 			} else {
 				offlineNodes++
+			}
+			if showLatency {
+				pv.LatencyTargets = s.recentNodeLatencyTargets(n.ID)
 			}
 			publicNodes = append(publicNodes, pv)
 		}
@@ -457,8 +581,11 @@ func (s *Server) buildPublicStatusPayload(slug string) (PublicStatusPayload, boo
 		OverallStatus: overall,
 		UpdatedAt:     maxChecked,
 		ShowNodes:     showNodes,
+		ShowLatency:   showLatency,
 		OnlineNodes:   onlineNodes,
 		TotalNodes:    len(publicNodes),
+		TotalRxText:   fmtPublicBps(totalRxBps),
+		TotalTxText:   fmtPublicBps(totalTxBps),
 		UpMonitors:    upCount,
 		TotalMonitors: len(selected),
 		Nodes:         publicNodes,
@@ -510,13 +637,14 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
   <title>{{.Title}} - Status</title>
   <style>
     :root {
-      --bg: #f5f6f8;
+      --bg: #f5f5f7;
       --card: #ffffff;
-      --card-2: #f8f9fb;
-      --border: #e2e6ee;
-      --text: #111827;
-      --muted: #6b7280;
-      --track: #e8ecf2;
+      --card-2: #f1f1f4;
+      --border: rgba(15, 23, 42, 0.08);
+      --text: #0b0b0c;
+      --muted: #52525b;
+      --subtle: #71717a;
+      --track: rgba(15, 23, 42, 0.08);
       --ok: #10b981;
       --ok-soft: rgba(16, 185, 129, 0.12);
       --warn: #f59e0b;
@@ -526,49 +654,54 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #13151a;
-        --card: #1a1d24;
-        --card-2: #20242d;
-        --border: #2c313d;
-        --text: #e2e6ee;
-        --muted: #8c96a8;
-        --track: #262b36;
+        --bg: #0c0c0d;
+        --card: #151517;
+        --card-2: #1f1f22;
+        --border: rgba(255, 255, 255, 0.07);
+        --text: #f4f4f5;
+        --muted: #a1a1aa;
+        --subtle: #71717a;
+        --track: rgba(255, 255, 255, 0.09);
       }
     }
     html[data-theme="dark"] {
-      --bg: #13151a;
-      --card: #1a1d24;
-      --card-2: #20242d;
-      --border: #2c313d;
-      --text: #e2e6ee;
-      --muted: #8c96a8;
-      --track: #262b36;
+      --bg: #0c0c0d;
+      --card: #151517;
+      --card-2: #1f1f22;
+      --border: rgba(255, 255, 255, 0.07);
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --subtle: #71717a;
+      --track: rgba(255, 255, 255, 0.09);
     }
     html[data-theme="light"] {
-      --bg: #f5f6f8;
+      --bg: #f5f5f7;
       --card: #ffffff;
-      --card-2: #f8f9fb;
-      --border: #e2e6ee;
-      --text: #111827;
-      --muted: #6b7280;
-      --track: #e8ecf2;
+      --card-2: #f1f1f4;
+      --border: rgba(15, 23, 42, 0.08);
+      --text: #0b0b0c;
+      --muted: #52525b;
+      --subtle: #71717a;
+      --track: rgba(15, 23, 42, 0.08);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-family: "Inter", "MiSans", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
       padding: 28px 16px 40px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 960px; margin: 0 auto; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .mono { font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
     .hero {
       border: 1px solid var(--border);
       background: var(--card);
-      border-radius: 16px;
-      padding: 20px 22px;
-      margin-bottom: 18px;
+      border-radius: 18px;
+      padding: 20px 24px;
+      margin-bottom: 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -576,9 +709,37 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
       flex-wrap: wrap;
     }
     .title-row { display: flex; align-items: center; gap: 10px; }
-    h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
-    .desc { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
-    .hero-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+    .desc { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .hero-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--subtle); margin-bottom: 4px; }
+    .kpi-val { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .lat-box {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .lat-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
+    .lat-name { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 72px; }
+    .lat-svg { width: 110px; height: 22px; flex-shrink: 0; }
+    .lat-ok polyline { stroke: var(--ok); }
+    .lat-warn polyline { stroke: var(--warn); }
+    .lat-bad polyline { stroke: var(--bad); }
+    .lat-ms { font-variant-numeric: tabular-nums; color: var(--text); text-align: right; min-width: 52px; }
     .kpis { display: flex; gap: 8px; flex-wrap: wrap; }
     .kpi {
       font-family: ui-monospace, SFMono-Regular, monospace;
@@ -737,6 +898,24 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
     </div>
 
     {{if and .ShowNodes (gt (len .Nodes) 0)}}
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <div class="kpi-label">Nodes Online</div>
+        <div class="kpi-val mono">{{.OnlineNodes}} / {{.TotalNodes}}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Cluster Bandwidth (RX)</div>
+        <div class="kpi-val mono">{{.TotalRxText}}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Cluster Bandwidth (TX)</div>
+        <div class="kpi-val mono">{{.TotalTxText}}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Service Monitors</div>
+        <div class="kpi-val mono">{{.UpMonitors}} / {{.TotalMonitors}}</div>
+      </div>
+    </div>
     <div class="sec-title">
       <span>Node Probes</span>
       <span class="mono">{{.OnlineNodes}} / {{.TotalNodes}} Online</span>
@@ -786,6 +965,21 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
             <span>{{.TrafficText}}{{if gt .TrafficLimitBytes 0}} ({{printf "%.1f" .TrafficUsedPct}}%){{end}}</span>
           </div>
           {{if gt .TrafficLimitBytes 0}}<div class="track"><div class="fill {{barClass .TrafficUsedPct}}" style="width:{{printf "%.1f" (clampPct .TrafficUsedPct)}}%"></div></div>{{end}}
+        </div>
+        {{end}}
+        {{if gt (len .LatencyTargets) 0}}
+        <div class="lat-box">
+          {{range .LatencyTargets}}
+          <div class="lat-row">
+            <span class="lat-name">{{.Name}}</span>
+            {{if .SVGPath}}
+            <svg class="lat-svg {{.ColorClass}}" viewBox="0 0 110 22" preserveAspectRatio="none">
+              <polyline fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="{{.SVGPath}}" />
+            </svg>
+            {{end}}
+            <span class="lat-ms mono">{{printf "%.0f" .LatestMs}}ms</span>
+          </div>
+          {{end}}
         </div>
         {{end}}
       </div>

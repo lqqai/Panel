@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Globe } from 'lucide-react'
-import { api, copyText, getActiveNodeId, getCached } from '../lib/api'
+import { api, copyText, fmtTime, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { navigateTo, useHashTab } from '../lib/nav'
 import { useUiMode } from '../lib/uiMode'
@@ -10,6 +10,11 @@ import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import { EditableSiteOptions, SiteEditModal } from '../components/websites/SiteEditModal'
 import { SiteDdnsModal, SiteDdnsTab } from '../components/websites/SiteDdnsSection'
 import { WebsiteModals } from '../components/websites/WebsiteModals'
+import {
+  CertSyncNodesModal,
+  DiscoverSitesModal,
+  QuickHTTPSModal,
+} from '../components/websites/WebsiteHealthSyncModals'
 import {
   EmptyBox,
   HeroCheckbox,
@@ -52,7 +57,22 @@ interface CertItem {
   challenge_type: string
   issuer: string
   not_after: number
+  auto_renew?: boolean
   renew_status: string
+  renew_error?: string
+  sync_nodes?: string[]
+}
+
+interface WebsiteHealthItem {
+  site_id: string
+  target: string
+  host_port?: number
+  reachable: boolean
+  latency_ms: number
+  error?: string
+  container_id?: string
+  container_name?: string
+  container_state?: string
 }
 
 interface DNSAcc {
@@ -306,7 +326,11 @@ export function WebsitesView({
   const [aEmail, setAEmail] = useState('')
   const [aAutoRenew, setAAutoRenew] = useState(true)
   const [editSite, setEditSite] = useState<Site | null>(null)
-  const [nodes, setNodes] = useState<{ id: string; name: string }[]>([])
+  const [nodes, setNodes] = useState<{ id: string; name: string; status: string; is_local?: boolean }[]>([])
+  const [healthMap, setHealthMap] = useState<Record<string, WebsiteHealthItem>>({})
+  const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [syncCertTarget, setSyncCertTarget] = useState<CertItem | null>(null)
+  const [quickHttpsSite, setQuickHttpsSite] = useState<Site | null>(null)
 
   // DNS modal
   const [dnsModal, setDnsModal] = useState(false)
@@ -327,9 +351,19 @@ export function WebsitesView({
       }
       setLoaded(true)
 
+      api<WebsiteHealthItem[]>('/api/v1/websites/health', { silentError: true })
+        .then((list) => {
+          const mp: Record<string, WebsiteHealthItem> = {}
+          for (const it of list || []) {
+            if (it.site_id) mp[it.site_id] = it
+          }
+          setHealthMap(mp)
+        })
+        .catch(() => {})
+
       if (!isViewer) {
         api<CertItem[]>('/api/v1/certs', { silentError: true }).then((d) => setCerts(d || [])).catch(() => {})
-        api<{ id: string; name: string }[]>('/api/v1/nodes', { nodeId: 'local', silentError: true }).then((d) => setNodes(d || [])).catch(() => {})
+        api<{ id: string; name: string; status: string; is_local?: boolean }[]>('/api/v1/nodes', { nodeId: 'local', silentError: true }).then((d) => setNodes(d || [])).catch(() => {})
         api<DNSAcc[]>('/api/v1/dns/accounts', { silentError: true }).then((d) => {
           setDnsAccounts(d || [])
           if (d && d.length > 0 && !selDnsId) setSelDnsId(d[0].id)
@@ -405,9 +439,27 @@ export function WebsitesView({
             toast(nextEnabled ? t('站点已启用', 'Site enabled') : t('站点已停用', 'Site disabled'))
             load()
           }}
-          onOpenSSL={(site) => {
+          onOpenSSL={async (site) => {
             const full = sites.find((x) => x.id === site.id)
-            if (full) setSslSite(full)
+            if (!full) return
+            if (!full.https_enabled && !isViewer && full.domains?.length > 0) {
+              try {
+                const res = await api<{ mode: string; primary_domain?: string }>(`/api/v1/websites/${full.id}/quick-https`, {
+                  method: 'POST',
+                  body: JSON.stringify({ domain: full.domains[0], issue_if_missing: false }),
+                })
+                if (res.mode === 'bound') {
+                  toast(t('已自动匹配泛域名/已有证书 {d} 并开启 HTTPS', 'Auto-bound certificate {d}', { d: res.primary_domain || full.domains[0] }))
+                  load()
+                  return
+                }
+                setQuickHttpsSite(full)
+                return
+              } catch {
+                // fall through to manual modal
+              }
+            }
+            setSslSite(full)
           }}
           onOpenLogs={(site) => {
             setLogSiteId(site.id)
@@ -520,16 +572,21 @@ export function WebsitesView({
           )}
 
           {tab === 'sites' && loaded && engineInstalled && !isViewer && (
-            <Button
-              size="sm"
-              variant="primary"
-              onPress={() => {
-                resetSiteDraft()
-                setSiteModal(true)
-              }}
-            >
-              {t('+ 新建站点', '+ Add Site')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onPress={() => setDiscoverOpen(true)}>
+                {t('扫描已有站点', 'Scan Sites')}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onPress={() => {
+                  resetSiteDraft()
+                  setSiteModal(true)
+                }}
+              >
+                {t('+ 新建站点', '+ Add Site')}
+              </Button>
+            </div>
           )}
           {tab === 'certs' && !isViewer && (
             <div className="flex flex-wrap items-center gap-2">
@@ -694,9 +751,67 @@ export function WebsitesView({
                     </td>
                     <td className="mono">{(s.domains || []).join(', ')}</td>
                     <td className="mono">{s.site_type === 'static' ? t('静态站点', 'Static') : t('反向代理', 'Reverse Proxy')}</td>
-                    <td className="mono text-[var(--text-muted)]">{s.site_type === 'static' ? s.root_dir : s.proxy_target}</td>
+                    <td className="mono text-[var(--text-muted)]">
+                      <div>{s.site_type === 'static' ? s.root_dir : s.proxy_target}</div>
+                      {s.site_type === 'reverse_proxy' && healthMap[s.id]?.container_name && (
+                        <div className="text-[10.5px] text-[var(--text-subtle)] mt-0.5">
+                          ↳ {t('容器', 'Container')}: {healthMap[s.id].container_name} ({healthMap[s.id].container_state})
+                        </div>
+                      )}
+                    </td>
                     <td className="mono">
-                      <StatusDot ok={s.enabled} /> {s.enabled ? t('已启用', 'Enabled') : t('已停用', 'Disabled')}
+                      {!s.enabled ? (
+                        <>
+                          <StatusDot ok={false} /> {t('已停用', 'Disabled')}
+                        </>
+                      ) : s.site_type === 'reverse_proxy' && healthMap[s.id] && !healthMap[s.id].reachable ? (
+                        <div className="space-y-1">
+                          <div className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                            <StatusDot warn />
+                            <span>{t('上游不可达', 'Upstream Down')}</span>
+                          </div>
+                          {!isViewer && (
+                            <div className="flex flex-wrap gap-1">
+                              {healthMap[s.id].container_id && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onPress={async () => {
+                                    await api(`/api/v1/docker/containers/${encodeURIComponent(healthMap[s.id].container_id!)}/restart`, { method: 'POST' })
+                                    toast(t('已重启关联容器 {n}', 'Restarted {n}', { n: healthMap[s.id].container_name || '' }))
+                                    setTimeout(() => void load(), 1200)
+                                  }}
+                                >
+                                  {t('重启容器', 'Restart')}
+                                </Button>
+                              )}
+                              {onAskAI && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onPress={() =>
+                                    onAskAI(
+                                      t(
+                                        `网站 ${s.domains?.[0] || s.name} 反代上游 ${s.proxy_target} 无法连接（${healthMap[s.id].error || '502'}），请帮我排查原因。`,
+                                        `Site ${s.domains?.[0] || s.name} upstream ${s.proxy_target} is unreachable (${healthMap[s.id].error || '502'}). Diagnose.`,
+                                      ),
+                                    )
+                                  }
+                                >
+                                  {t('AI 排查', 'AI Fix')}
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <StatusDot ok /> {t('已启用', 'Enabled')}
+                          {healthMap[s.id]?.reachable && (
+                            <span className="ml-1.5 text-[10px] text-[var(--text-subtle)]">{healthMap[s.id].latency_ms}ms</span>
+                          )}
+                        </>
+                      )}
                     </td>
                     <td className="text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
@@ -887,6 +1002,9 @@ export function WebsitesView({
                   <th>{t('来源', 'Source')}</th>
                   <th>{t('颁发机构', 'Issuer')}</th>
                   <th>{t('验证方式', 'Challenge')}</th>
+                  <th>{t('到期时间', 'Expires')}</th>
+                  <th>{t('自动续签', 'Auto Renew')}</th>
+                  <th>{t('多节点分发', 'Sync Nodes')}</th>
                   <th>{t('状态')}</th>
                   <th className="text-right">{t('操作')}</th>
                 </tr>
@@ -894,54 +1012,121 @@ export function WebsitesView({
               <tbody>
                 {certs.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="text-center text-[var(--text-subtle)] py-12">
+                    <td colSpan={9} className="text-center text-[var(--text-subtle)] py-12">
                       {t('暂无证书', 'No certificates')}
                     </td>
                   </tr>
                 )}
-                {certs.map((c) => (
-                  <tr key={c.id}>
-                    <td className="mono font-medium">{c.primary_domain}</td>
-                    <td className="mono">{c.source}</td>
-                    <td className="mono text-[var(--text-muted)]">{c.issuer}</td>
-                    <td className="mono">{c.challenge_type}</td>
-                    <td className="mono">{c.renew_status || 'active'}</td>
-                    <td className="text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        {c.source === 'acme' && (
+                {certs.map((c) => {
+                  const hasExpiry = c.not_after > 0
+                  const msLeft = hasExpiry ? c.not_after * 1000 - Date.now() : 0
+                  const isExpired = hasExpiry && msLeft <= 0
+                  const daysLeft = hasExpiry ? Math.ceil(msLeft / 86400000) : 0
+                  return (
+                    <tr key={c.id}>
+                      <td className="mono font-medium">{c.primary_domain}</td>
+                      <td className="mono">{c.source}</td>
+                      <td className="mono text-[var(--text-muted)]">{c.issuer}</td>
+                      <td className="mono">{c.challenge_type}</td>
+                      <td className="whitespace-nowrap">
+                        {hasExpiry ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="mono text-[12px] text-[var(--text-muted)]">{fmtTime(c.not_after)}</span>
+                            <Chip
+                              size="sm"
+                              variant="soft"
+                              color={isExpired ? 'danger' : daysLeft <= 7 ? 'warning' : 'success'}
+                              className="text-[11px] h-5 px-1.5"
+                            >
+                              {isExpired
+                                ? t('已过期', 'Expired')
+                                : t('剩 {d} 天', '{d}d left', { d: daysLeft })}
+                            </Chip>
+                          </div>
+                        ) : (
+                          <span className="text-[var(--text-subtle)]">-</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {c.source === 'acme' ? (
+                          <div className="inline-flex items-center gap-2">
+                            <HeroSwitch
+                              checked={Boolean(c.auto_renew)}
+                              onChange={async (v) => {
+                                await api(`/api/v1/certs/${c.id}/auto-renew`, {
+                                  method: 'PUT',
+                                  body: JSON.stringify({ auto_renew: v }),
+                                })
+                                setCerts((prev) =>
+                                  prev.map((item) => (item.id === c.id ? { ...item, auto_renew: v } : item)),
+                                )
+                                toast(
+                                  v
+                                    ? t('已开启到期前 7 天自动续签', 'Enabled 7-day auto-renew')
+                                    : t('已关闭自动续签', 'Disabled auto-renew'),
+                                )
+                              }}
+                            />
+                            <span className="text-[11.5px] text-[var(--text-subtle)]">
+                              {c.auto_renew ? t('到期前 7 天', '7d before') : t('已关闭', 'Off')}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[var(--text-subtle)]">-</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <Button size="sm" variant="outline" onPress={() => setSyncCertTarget(c)}>
+                          {(c.sync_nodes || []).includes('*')
+                            ? t('全部节点', 'All Nodes')
+                            : (c.sync_nodes || []).length > 0
+                              ? t('{n} 台节点', '{n} node(s)', { n: (c.sync_nodes || []).length })
+                              : t('配置分发', 'Sync')}
+                        </Button>
+                      </td>
+                      <td className="mono">
+                        <div>{c.renew_status || 'active'}</div>
+                        {c.renew_error && (
+                          <div className="text-[11px] text-red-500 max-w-[180px] truncate">{c.renew_error}</div>
+                        )}
+                      </td>
+                      <td className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          {c.source === 'acme' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onPress={async () => {
+                                await api(`/api/v1/certs/${c.id}/renew`, { method: 'POST' })
+                                toast(t('已提交 {dom} 续签任务', 'Renewal submitted for {dom}', { dom: c.primary_domain }))
+                              }}
+                            >
+                              {t('续签', 'Renew')}
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
-                            onPress={async () => {
-                              await api(`/api/v1/certs/${c.id}/renew`, { method: 'POST' })
-                              toast(t('已提交 {dom} 续签任务', 'Renewal submitted for {dom}', { dom: c.primary_domain }))
+                            onPress={() => {
+                              confirm({
+                                title: t('删除 SSL 证书', 'Delete SSL Certificate'),
+                                message: t('确认删除证书 ({domains})？已绑定站点可能需要重新配置证书。', 'Delete certificate ({domains})?', { domains: c.primary_domain }),
+                                danger: true,
+                                onConfirm: async () => {
+                                  await api(`/api/v1/certs/${c.id}`, { method: 'DELETE', confirm: true })
+                                  toast(t('已删除证书', 'Certificate deleted'))
+                                  load()
+                                },
+                              })
                             }}
                           >
-                            {t('续签', 'Renew')}
+                            {t('删除')}
                           </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            confirm({
-                              title: t('删除 SSL 证书', 'Delete SSL Certificate'),
-                              message: t('确认删除证书 ({domains})？已绑定站点可能需要重新配置证书。', 'Delete certificate ({domains})?', { domains: c.primary_domain }),
-                              danger: true,
-                              onConfirm: async () => {
-                                await api(`/api/v1/certs/${c.id}`, { method: 'DELETE', confirm: true })
-                                toast(t('已删除证书', 'Certificate deleted'))
-                                load()
-                              },
-                            })
-                          }}
-                        >
-                          {t('删除')}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -1510,6 +1695,31 @@ export function WebsitesView({
           site={editSite}
           onClose={() => setEditSite(null)}
           onSaved={load}
+          toast={toast}
+        />
+      )}
+      {discoverOpen && (
+        <DiscoverSitesModal
+          onClose={() => setDiscoverOpen(false)}
+          onAdopted={load}
+          toast={toast}
+        />
+      )}
+      {syncCertTarget && (
+        <CertSyncNodesModal
+          cert={syncCertTarget}
+          nodes={nodes}
+          onClose={() => setSyncCertTarget(null)}
+          onSaved={load}
+          toast={toast}
+        />
+      )}
+      {quickHttpsSite && (
+        <QuickHTTPSModal
+          site={quickHttpsSite}
+          dnsAccounts={dnsAccounts}
+          onClose={() => setQuickHttpsSite(null)}
+          onDone={load}
           toast={toast}
         />
       )}

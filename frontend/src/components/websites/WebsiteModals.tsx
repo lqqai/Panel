@@ -1,6 +1,7 @@
 import { Button, Input, Label, TextArea } from '@heroui/react'
 import { api, fmtTime } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
+import { CodeEditor } from '../CodeEditor'
 import {
   ConfirmDialog,
   HeroCheckbox,
@@ -157,9 +158,24 @@ export function WebsiteModals(p: WebsiteModalsProps) {
               </div>
             )}
             {p.confTab === 'main' ? (
-              <TextArea spellCheck={false} className="mono w-full h-[54vh] min-h-[360px] text-[12px] leading-relaxed resize-y" value={p.confText} onChange={(e) => p.setConfText(e.target.value)} />
+              <CodeEditor
+                ariaLabel="Nginx Main Config"
+                language="nginx"
+                value={p.confText}
+                onChange={p.setConfText}
+                minHeightClass="min-h-[360px]"
+                maxHeightClass="max-h-[54vh]"
+              />
             ) : (
-              <TextArea spellCheck={false} className="mono w-full h-[54vh] min-h-[360px] text-[12px] leading-relaxed resize-y" value={p.confExtraText} onChange={(e) => p.setConfExtraText(e.target.value)} placeholder="# 写入 location / custom 指令，并在主子配置中通过 include 引入" />
+              <CodeEditor
+                ariaLabel="Nginx Extra Config"
+                language="nginx"
+                value={p.confExtraText}
+                onChange={p.setConfExtraText}
+                placeholder="# 写入 location / custom 指令，并在主子配置中通过 include 引入"
+                minHeightClass="min-h-[360px]"
+                maxHeightClass="max-h-[54vh]"
+              />
             )}
             {p.snapsList && (
               <div className="panel-surface p-2.5 space-y-1.5 max-h-40 overflow-y-auto">
@@ -290,7 +306,7 @@ export function WebsiteModals(p: WebsiteModalsProps) {
               </div>
             )}
             <Input className="mono h-8 w-full" placeholder={t('联系邮箱 (可选)', 'Contact email (optional)')} value={p.aEmail} onChange={(e) => p.setAEmail(e.target.value)} />
-            <HeroCheckbox checked={p.aAutoRenew} onChange={p.setAAutoRenew} label={t('到期前 30 天自动续签并重载 Nginx/OpenResty', 'Auto-renew 30 days before expiry & reload')} />
+            <HeroCheckbox checked={p.aAutoRenew} onChange={p.setAAutoRenew} label={t('到期前 7 天自动续签并重载 Nginx/OpenResty', 'Auto-renew 7 days before expiry & reload')} />
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="outline" onPress={() => p.setAcmeModal(false)}>{t('取消')}</Button>
               <Button

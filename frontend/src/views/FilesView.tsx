@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Button, Card, Chip, Input, TextArea } from '@heroui/react'
+import { Button, Card, Chip, Input } from '@heroui/react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import {
@@ -31,10 +31,12 @@ import {
   HeroProgress,
   HeroSelect,
   HeroTabs,
+  Modal,
   PageShell,
   ViewportCard,
   useConfirmDialog,
 } from '../components/UiPrimitives'
+import { CodeEditor, detectCodeLang } from '../components/CodeEditor'
 import { NodeSummary } from '../components/Shell'
 import { FileModals } from '../components/files/FileModals'
 
@@ -263,6 +265,7 @@ export function FilesView({
   const [remoteModal, setRemoteModal] = useState(false)
   const [remoteUrl, setRemoteUrl] = useState('')
   const [snapsModal, setSnapsModal] = useState<SnapshotItem[] | null>(null)
+  const [mediaPreview, setMediaPreview] = useState<{ name: string; path: string; nodeId: string; kind: 'image' | 'video' | 'audio' } | null>(null)
   const [delTarget, setDelTarget] = useState<{ pane: 'left' | 'right'; paths: string[]; label: string } | null>(null)
 
   const [termOpen, setTermOpen] = useState(false)
@@ -525,6 +528,19 @@ export function FilesView({
     const nodeId = panes[paneKey].nodeId
     if (entry.is_dir) {
       loadPane(paneKey, entry.path)
+      return
+    }
+    const lowerName = entry.name.toLowerCase()
+    if (/\.(png|jpe?g|gif|webp|svg|ico|bmp)$/.test(lowerName)) {
+      setMediaPreview({ name: entry.name, path: entry.path, nodeId, kind: 'image' })
+      return
+    }
+    if (/\.(mp4|webm|mov)$/.test(lowerName)) {
+      setMediaPreview({ name: entry.name, path: entry.path, nodeId, kind: 'video' })
+      return
+    }
+    if (/\.(mp3|wav|ogg|m4a)$/.test(lowerName)) {
+      setMediaPreview({ name: entry.name, path: entry.path, nodeId, kind: 'audio' })
       return
     }
     const tabKey = `${nodeId}::${entry.path}`
@@ -1191,22 +1207,18 @@ export function FilesView({
               </Button>
             </div>
           </div>
-          <TextArea
-            spellCheck={false}
+          <CodeEditor
+            ariaLabel={activeTab.name}
+            language={detectCodeLang(activeTab.name)}
             readOnly={!!activeTab.readOnly}
-            className="flex-1 w-full h-full min-h-0 p-3.5 bg-[var(--bg)] text-[var(--text)] mono text-[12px] leading-relaxed border-0 rounded-none resize-none shadow-none outline-none"
             value={activeTab.content}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                e.preventDefault()
-                saveActiveTab()
-              }
-            }}
-            onChange={(e) => {
+            onChange={(v) => {
               if (activeTab.readOnly) return
-              const v = e.target.value
               setOpenTabs((tabs) => tabs.map((t) => (`${t.nodeId}::${t.path}` === activeTabKey ? { ...t, content: v, dirty: true } : t)))
             }}
+            minHeightClass="min-h-[260px]"
+            maxHeightClass="max-h-full"
+            className="flex-1 min-h-0 border-0 rounded-none"
           />
         </Card>
       )}
@@ -1402,6 +1414,51 @@ export function FilesView({
           loadPane(delTarget.pane, p.cwd)
         }}
       />
+      {mediaPreview && (
+        <Modal
+          title={`${t('预览', 'Preview')} · ${mediaPreview.name}`}
+          onClose={() => setMediaPreview(null)}
+          widthClass="max-w-3xl"
+        >
+          <div className="space-y-3">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/70 p-3 flex items-center justify-center min-h-[240px] max-h-[65vh] overflow-auto">
+              {mediaPreview.kind === 'image' && (
+                <img
+                  src={downloadURL(`/api/v1/files/download?path=${encodeURIComponent(mediaPreview.path)}`, mediaPreview.nodeId)}
+                  alt={mediaPreview.name}
+                  className="max-w-full max-h-[60vh] rounded-lg object-contain"
+                />
+              )}
+              {mediaPreview.kind === 'video' && (
+                <video
+                  controls
+                  src={downloadURL(`/api/v1/files/download?path=${encodeURIComponent(mediaPreview.path)}`, mediaPreview.nodeId)}
+                  className="max-w-full max-h-[60vh] rounded-lg"
+                />
+              )}
+              {mediaPreview.kind === 'audio' && (
+                <audio
+                  controls
+                  src={downloadURL(`/api/v1/files/download?path=${encodeURIComponent(mediaPreview.path)}`, mediaPreview.nodeId)}
+                  className="w-full"
+                />
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11.5px] mono text-[var(--text-subtle)]">
+              <span className="truncate">{mediaPreview.path}</span>
+              <a
+                href={downloadURL(`/api/v1/files/download?path=${encodeURIComponent(mediaPreview.path)}`, mediaPreview.nodeId)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {t('下载', 'Download')}
+              </a>
+            </div>
+          </div>
+        </Modal>
+      )}
       {confirmDialog}
     </PageShell>
   )

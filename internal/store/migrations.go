@@ -219,6 +219,47 @@ var schemaMigrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 7,
+		Name:    "product_enhancements_v7",
+		Up: func(tx *sql.Tx) error {
+			if err := ensureColumnTx(tx, "certificates", "sync_nodes_json", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
+				return fmt.Errorf("certificates.sync_nodes_json: %w", err)
+			}
+			if err := ensureColumnTx(tx, "status_pages", "show_latency", "INTEGER NOT NULL DEFAULT 1"); err != nil {
+				return fmt.Errorf("status_pages.show_latency: %w", err)
+			}
+			stmts := []string{
+				`CREATE TABLE IF NOT EXISTS container_watch_policies (
+					id              TEXT PRIMARY KEY,
+					node_id         TEXT NOT NULL DEFAULT 'local',
+					container_name  TEXT NOT NULL,
+					mode            TEXT NOT NULL DEFAULT 'notify',
+					last_checked_at INTEGER NOT NULL DEFAULT 0,
+					last_status     TEXT NOT NULL DEFAULT '',
+					last_message    TEXT NOT NULL DEFAULT '',
+					rollback_image  TEXT NOT NULL DEFAULT '',
+					updated_at      INTEGER NOT NULL DEFAULT 0,
+					UNIQUE(node_id, container_name)
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_cwatch_node ON container_watch_policies(node_id)`,
+				`CREATE TABLE IF NOT EXISTS alert_silences (
+					id         TEXT PRIMARY KEY,
+					node_id    TEXT NOT NULL DEFAULT '*',
+					reason     TEXT NOT NULL DEFAULT '',
+					expires_at INTEGER NOT NULL,
+					created_at INTEGER NOT NULL
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_alert_silences_exp ON alert_silences(expires_at)`,
+			}
+			for _, q := range stmts {
+				if _, err := tx.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // runMigrations executes all pending migrations strictly in version order, each wrapped in a SQL transaction.

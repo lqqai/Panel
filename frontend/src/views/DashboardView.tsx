@@ -59,6 +59,7 @@ function drawDualLineChart(
   getB: (s: Sample) => number,
   fixedMax?: number,
   skin?: 'white' | 'black',
+  hoverIdx?: number | null,
 ) {
   if (!canvas) return
   const ctx = canvas.getContext('2d')
@@ -74,13 +75,15 @@ function drawDualLineChart(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, w, h)
 
-  const fg = skin === 'black' ? '#dce2ec' : '#09090b'
-  const muted = skin === 'black' ? '#8c96a8' : '#71717a'
-  const grid = skin === 'black' ? '#2c313d' : '#e4e4e7'
+  const fg = skin === 'black' ? '#e4e4e7' : '#0b0b0c'
+  const fgSoft = skin === 'black' ? 'rgba(228,228,231,0.14)' : 'rgba(11,11,12,0.10)'
+  const fgSecondary = skin === 'black' ? '#71717a' : '#8b93a2'
+  const muted = skin === 'black' ? '#71717a' : '#7e828c'
+  const grid = skin === 'black' ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'
 
-  const padL = 42
+  const padL = 44
   const padR = 10
-  const padT = 10
+  const padT = 12
   const padB = 18
   const pw = w - padL - padR
   const ph = h - padT - padB
@@ -90,14 +93,15 @@ function drawDualLineChart(
   if (!fixedMax) {
     maxVal = 1024
     for (const s of pts) {
-      maxVal = Math.max(maxVal, getA(s) * 1.15, getB(s) * 1.15)
+      maxVal = Math.max(maxVal, getA(s) * 1.18, getB(s) * 1.18)
     }
   }
 
   ctx.strokeStyle = grid
   ctx.lineWidth = 1
+  ctx.setLineDash([3, 3])
   ctx.fillStyle = muted
-  ctx.font = '10px ui-monospace, monospace'
+  ctx.font = '10.5px ui-monospace, "JetBrains Mono", monospace'
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
 
@@ -110,30 +114,91 @@ function drawDualLineChart(
     ctx.stroke()
     const val = maxVal * (1 - ratio)
     const label = fixedMax ? `${Math.round(val)}%` : val >= 1024 * 1024 ? `${(val / 1048576).toFixed(1)}M` : `${Math.round(val / 1024)}K`
-    ctx.fillText(label, padL - 6, y)
+    ctx.fillText(label, padL - 8, y)
   }
+  ctx.setLineDash([])
 
   if (pts.length < 2) return
 
-  const plot = (getter: (s: Sample) => number, dashed: boolean) => {
-    ctx.save()
-    ctx.strokeStyle = fg
-    ctx.lineWidth = 1.6
-    ctx.setLineDash(dashed ? [4, 3] : [])
-    ctx.beginPath()
-    pts.forEach((s, idx) => {
+  const buildPoints = (getter: (s: Sample) => number) =>
+    pts.map((s, idx) => {
       const x = padL + (idx / Math.max(1, pts.length - 1)) * pw
       const v = Math.min(maxVal, Math.max(0, getter(s)))
       const y = padT + ph - (v / maxVal) * ph
-      if (idx === 0) ctx.moveTo(x, y)
-      else ctx.lineTo(x, y)
+      return { x, y }
     })
+
+  const traceSmooth = (coords: { x: number; y: number }[]) => {
+    ctx.beginPath()
+    ctx.moveTo(coords[0].x, coords[0].y)
+    for (let i = 0; i < coords.length - 1; i++) {
+      const p0 = coords[i]
+      const p1 = coords[i + 1]
+      const cx = (p0.x + p1.x) / 2
+      ctx.bezierCurveTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+    }
+  }
+
+  const coordsB = buildPoints(getB)
+  const coordsA = buildPoints(getA)
+
+  // Secondary line (dashed, calmer)
+  ctx.save()
+  ctx.strokeStyle = fgSecondary
+  ctx.lineWidth = 1.5
+  ctx.setLineDash([4, 3])
+  traceSmooth(coordsB)
+  ctx.stroke()
+  ctx.restore()
+
+  // Primary area subtle top-to-bottom gradient fill
+  ctx.save()
+  const grad = ctx.createLinearGradient(0, padT, 0, padT + ph)
+  grad.addColorStop(0, fgSoft)
+  grad.addColorStop(1, 'rgba(0,0,0,0)')
+  traceSmooth(coordsA)
+  ctx.lineTo(coordsA[coordsA.length - 1].x, padT + ph)
+  ctx.lineTo(coordsA[0].x, padT + ph)
+  ctx.closePath()
+  ctx.fillStyle = grad
+  ctx.fill()
+  ctx.restore()
+
+  // Primary smooth curve
+  ctx.save()
+  ctx.strokeStyle = fg
+  ctx.lineWidth = 2
+  traceSmooth(coordsA)
+  ctx.stroke()
+  ctx.restore()
+
+  // Interactive hover crosshair & active point dot
+  if (typeof hoverIdx === 'number' && hoverIdx >= 0 && hoverIdx < pts.length) {
+    const pA = coordsA[hoverIdx]
+    const pB = coordsB[hoverIdx]
+    ctx.save()
+    ctx.strokeStyle = skin === 'black' ? 'rgba(255,255,255,0.2)' : 'rgba(11,11,12,0.16)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(pA.x, padT)
+    ctx.lineTo(pA.x, padT + ph)
+    ctx.stroke()
+
+    ctx.fillStyle = skin === 'black' ? '#141416' : '#ffffff'
+    ctx.strokeStyle = fgSecondary
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(pB.x, pB.y, 3.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.strokeStyle = fg
+    ctx.beginPath()
+    ctx.arc(pA.x, pA.y, 4, 0, Math.PI * 2)
+    ctx.fill()
     ctx.stroke()
     ctx.restore()
   }
-
-  plot(getB, true)
-  plot(getA, false)
 }
 
 interface TrafficSum {
@@ -149,16 +214,14 @@ export function DashboardView({
   skin,
   role = 'admin',
   onNavigate,
-  onAskAI,
 }: {
   skin: 'white' | 'black'
   role?: 'admin' | 'viewer'
   onNavigate: (nav: NavKey) => void
-  onAskAI?: (prompt: string) => void
 }) {
   const { t } = useI18n()
   const { can } = usePerm()
-  const { isSimple, setMode } = useUiMode()
+  const { isSimple } = useUiMode()
   const isViewer = role === 'viewer'
   const activeNodeId = useActiveNodeId()
   const canContainers = can('containers', 'read')
@@ -211,6 +274,8 @@ export function DashboardView({
 
   const cpuCanvasRef = useRef<HTMLCanvasElement>(null)
   const netCanvasRef = useRef<HTMLCanvasElement>(null)
+  const [cpuHover, setCpuHover] = useState<number | null>(null)
+  const [netHover, setNetHover] = useState<number | null>(null)
 
   const loadAll = (targetNodeId: string) => {
     const seq = ++reqSeqRef.current
@@ -370,13 +435,25 @@ export function DashboardView({
 
   useEffect(() => {
     const drawAll = () => {
-      drawDualLineChart(cpuCanvasRef.current, series, (s) => s.cpu_pct, (s) => s.mem_pct, 100, skin)
-      drawDualLineChart(netCanvasRef.current, series, (s) => s.net_tx_bps, (s) => s.net_rx_bps, undefined, skin)
+      drawDualLineChart(cpuCanvasRef.current, series, (s) => s.cpu_pct, (s) => s.mem_pct, 100, skin, cpuHover)
+      drawDualLineChart(netCanvasRef.current, series, (s) => s.net_tx_bps, (s) => s.net_rx_bps, undefined, skin, netHover)
     }
     drawAll()
     window.addEventListener('resize', drawAll)
     return () => window.removeEventListener('resize', drawAll)
-  }, [series, skin])
+  }, [series, skin, cpuHover, netHover])
+
+  const chartPts = series.slice(-60)
+  const handleChartMove = (e: React.MouseEvent<HTMLCanvasElement>, setter: (idx: number | null) => void) => {
+    if (chartPts.length < 2) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - rect.left - 44
+    const pw = Math.max(1, rect.width - 54)
+    const ratio = Math.max(0, Math.min(1, x / pw))
+    setter(Math.round(ratio * (chartPts.length - 1)))
+  }
+  const cpuHoverSample = cpuHover != null && chartPts[cpuHover] ? chartPts[cpuHover] : null
+  const netHoverSample = netHover != null && chartPts[netHover] ? chartPts[netHover] : null
 
   const latest = ov?.latest
 
@@ -386,7 +463,6 @@ export function DashboardView({
     return (
       <PageShell className="overflow-y-auto">
         <SimpleDashboard
-          uptimeText={ov?.uptime_text || ''}
           cpuPct={latest?.cpu_pct ?? 0}
           cpuCores={ov?.cpu_cores ?? 0}
           load1={latest?.load1 ?? 0}
@@ -407,8 +483,6 @@ export function DashboardView({
           metaLoaded={metaLoaded}
           isViewer={isViewer}
           onNavigate={onNavigate}
-          onAskAI={onAskAI}
-          onSwitchGeek={() => setMode('geek')}
         />
       </PageShell>
     )
@@ -506,7 +580,20 @@ export function DashboardView({
               }))}
             />
           </div>
-          <canvas ref={cpuCanvasRef} className="w-full h-40 sm:h-44 block" />
+          <div className="relative">
+            <canvas
+              ref={cpuCanvasRef}
+              onMouseMove={(e) => handleChartMove(e, setCpuHover)}
+              onMouseLeave={() => setCpuHover(null)}
+              className="w-full h-40 sm:h-44 block cursor-crosshair"
+            />
+            {cpuHoverSample && (
+              <div className="pointer-events-none absolute top-1 right-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 backdrop-blur px-2.5 py-1.5 shadow-md text-[11px] mono flex items-center gap-3">
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />CPU {cpuHoverSample.cpu_pct.toFixed(1)}%</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />MEM {cpuHoverSample.mem_pct.toFixed(1)}%</span>
+              </div>
+            )}
+          </div>
         </Card>
 
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
@@ -519,7 +606,20 @@ export function DashboardView({
               RX {fmtBps(latest?.net_rx_bps)} · TX {fmtBps(latest?.net_tx_bps)}
             </div>
           </div>
-          <canvas ref={netCanvasRef} className="w-full h-40 sm:h-44 block" />
+          <div className="relative">
+            <canvas
+              ref={netCanvasRef}
+              onMouseMove={(e) => handleChartMove(e, setNetHover)}
+              onMouseLeave={() => setNetHover(null)}
+              className="w-full h-40 sm:h-44 block cursor-crosshair"
+            />
+            {netHoverSample && (
+              <div className="pointer-events-none absolute top-1 right-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 backdrop-blur px-2.5 py-1.5 shadow-md text-[11px] mono flex items-center gap-3">
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />TX {fmtBps(netHoverSample.net_tx_bps)}</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />RX {fmtBps(netHoverSample.net_rx_bps)}</span>
+              </div>
+            )}
+          </div>
         </Card>
       </div>
 

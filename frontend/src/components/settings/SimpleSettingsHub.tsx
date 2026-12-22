@@ -41,7 +41,7 @@ export function SimpleSettingsHub({
           </p>
         </div>
         <Button size="sm" variant="outline" onPress={onSwitchGeek}>
-          {t('极客设置（全部 6 项） →', 'Geek Settings →')}
+          {t('全部设置 →', 'All Settings →')}
         </Button>
       </div>
 

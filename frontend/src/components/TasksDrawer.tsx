@@ -3,7 +3,6 @@ import { Button, Card, Spinner } from '@heroui/react'
 import { ChevronDown, ChevronRight, Maximize2, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { api, fmtTime } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { navigateTo } from '../lib/nav'
 import { AutoScrollPre, Modal, StatusChip } from './UiPrimitives'
 
 export interface TaskItem {
@@ -69,16 +68,6 @@ export function TasksDrawer({
                 {runningTasksCount > 0 && <Spinner size="sm" color="current" />}
               </div>
               <div className="flex items-center gap-1.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => {
-                    onClose()
-                    navigateTo('crons', 'history')
-                  }}
-                >
-                  {t('全部历史', 'History')}
-                </Button>
                 {!isViewer && (
                   <Button
                     size="sm"

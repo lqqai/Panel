@@ -12,16 +12,17 @@ import {
 } from './uiMode'
 
 describe('uiMode and customizable nav prefs', () => {
-  const allKeys = ['dashboard', 'nodes', 'containers', 'websites', 'databases', 'runtimes', 'tools', 'files', 'backups', 'settings']
+  const allKeys = ['dashboard', 'nodes', 'containers', 'websites', 'databases', 'network', 'files', 'ssh', 'hostsys', 'monitors', 'settings']
 
   beforeEach(() => {
     localStorage.clear()
   })
 
-  it('defaults simple mode to beginner-friendly subset and geek mode to all', () => {
+  it('defaults simple mode to 7 beginner-friendly menus and geek mode to all 11', () => {
     const simple = defaultNavPrefs('simple', allKeys)
+    expect(SIMPLE_DEFAULT_NAVS.length).toBe(7)
     expect(simple.order.slice(0, SIMPLE_DEFAULT_NAVS.length)).toEqual(SIMPLE_DEFAULT_NAVS)
-    expect(simple.hidden).toEqual(['nodes', 'runtimes'])
+    expect(simple.hidden).toEqual(['nodes', 'ssh', 'hostsys', 'monitors'])
     for (const locked of LOCKED_NAVS) {
       expect(simple.hidden).not.toContain(locked)
     }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Chip, Input, Label, TextArea } from '@heroui/react'
 import { api, copyText, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { navigateTo, useHashTab } from '../lib/nav'
+import { navigateTo, useHashSubTab, useHashTab } from '../lib/nav'
 import { SshTermSession, SshTerminalWorkspace } from '../components/ssh/SshTerminalWorkspace'
 import {
   ConfirmDialog,
@@ -35,15 +35,6 @@ interface SSHHostItem {
   has_password: boolean
 }
 
-interface SSHDConfig {
-  port: number
-  permit_root: string
-  auth_mode: 'both' | 'password_only' | 'key_only'
-  password_auth: boolean
-  pubkey_auth: boolean
-  pubkey_ready: boolean
-}
-
 interface KnownHostItem {
   host_port: string
   key_type: string
@@ -63,30 +54,17 @@ export function SshView({
 }) {
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useHashTab<'term' | 'snippets' | 'keys' | 'known' | 'sshd'>('term', [
+  const [tab, setTab] = useHashTab<'term' | 'snippets' | 'keys'>('term', [
     'term',
     'snippets',
     'keys',
-    'known',
-    'sshd',
   ])
+  const [keysSubTab, setKeysSubTab] = useHashSubTab<'keys' | 'known'>('keys', ['keys', 'known'])
   const [keys, setKeys] = useState<SSHKeyItem[]>(() => getCached<SSHKeyItem[]>('/api/v1/ssh/keys') || [])
   const [hosts, setHosts] = useState<SSHHostItem[]>(() => getCached<SSHHostItem[]>('/api/v1/ssh/hosts') || [])
   const [knownHosts, setKnownHosts] = useState<KnownHostItem[]>([])
-  const [sshGuard, setSshGuard] = useState<{ config: { enabled: boolean; max_fails: number }; bans: unknown[] } | null>(null)
   const [knownQ, setKnownQ] = useState('')
   const [delKnownHost, setDelKnownHost] = useState<KnownHostItem | null>(null)
-  const [sshd, setSshd] = useState<SSHDConfig>(
-    () =>
-      getCached<SSHDConfig>('/api/v1/ssh/sshd-config') || {
-        port: 22,
-        permit_root: 'yes',
-        auth_mode: 'both',
-        password_auth: true,
-        pubkey_auth: true,
-        pubkey_ready: true,
-      },
-  )
 
   const [hostModal, setHostModal] = useState(false)
   const [editHostId, setEditHostId] = useState<string | null>(null)
@@ -214,25 +192,17 @@ export function SshView({
 
   const load = async () => {
     try {
-      const [kList, hList, cfg, khList, sgRes, snList] = await Promise.all([
+      const [kList, hList, khList, snList] = await Promise.all([
         api<SSHKeyItem[]>('/api/v1/ssh/keys'),
         api<SSHHostItem[]>('/api/v1/ssh/hosts'),
-        api<SSHDConfig>('/api/v1/ssh/sshd-config'),
         api<KnownHostItem[]>('/api/v1/ssh/known-hosts', { nodeId: 'local' }).catch(() => []),
-        api<{ config: { enabled: boolean; max_fails: number }; bans: unknown[] }>('/api/v1/security/ssh-guard', { silentError: true }).catch(() => null),
         api<SnippetItem[]>('/api/v1/snippets', { nodeId: 'local', silentError: true }).catch(() => []),
       ])
       setKeys(kList || [])
       setHosts(hList || [])
       setKnownHosts(khList || [])
       setSnippets(snList || [])
-      if (cfg) {
-        const mode: SSHDConfig['auth_mode'] =
-          cfg.auth_mode || (cfg.password_auth ? (cfg.pubkey_auth === false ? 'password_only' : 'both') : 'key_only')
-        setSshd({ ...cfg, auth_mode: mode, pubkey_auth: cfg.pubkey_auth ?? mode !== 'password_only' })
-      }
       if (kList && kList.length > 0 && !hKeyId) setHKeyId(kList[0].id)
-      if (sgRes) setSshGuard(sgRes)
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), true)
     }
@@ -263,9 +233,7 @@ export function SshView({
           items={[
             { key: 'term', label: t('WebSSH 终端', 'WebSSH Terminal') },
             { key: 'snippets', label: t('脚本库', 'Snippets') },
-            { key: 'keys', label: t('公私钥库', 'SSH Keys') },
-            { key: 'known', label: t('已信任主机', 'Known Hosts') },
-            { key: 'sshd', label: t('sshd 安全防锁死', 'sshd Lockout Guard') },
+            { key: 'keys', label: t('密钥与主机', 'Keys & Hosts') },
           ]}
         />
 
@@ -294,7 +262,7 @@ export function SshView({
               </Button>
             </>
           )}
-          {tab === 'known' && (
+          {tab === 'keys' && keysSubTab === 'known' && (
             <>
               <Input
                 className="mono h-8 w-44"
@@ -327,7 +295,7 @@ export function SshView({
               </Button>
             </>
           )}
-          {tab === 'keys' && (
+          {tab === 'keys' && keysSubTab === 'keys' && (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onPress={() => setImportModal(true)}>
                 {t('+ 导入已有私钥', '+ Import Private Key')}
@@ -485,6 +453,20 @@ export function SshView({
       )}
 
       {tab === 'keys' && (
+        <div className="shrink-0">
+          <HeroTabs
+            variant="secondary"
+            value={keysSubTab}
+            onChange={(k) => setKeysSubTab(k as typeof keysSubTab)}
+            items={[
+              { key: 'keys', label: `${t('公私钥库', 'SSH Keys')} (${keys.length})` },
+              { key: 'known', label: `${t('已信任主机', 'Known Hosts')} (${knownHosts.length})` },
+            ]}
+          />
+        </div>
+      )}
+
+      {tab === 'keys' && keysSubTab === 'keys' && (
         <ViewportCard>
           <div className="table-wrap">
             <table className="panel-table">
@@ -593,7 +575,7 @@ export function SshView({
         </ViewportCard>
       )}
 
-      {tab === 'known' && (
+      {tab === 'keys' && keysSubTab === 'known' && (
         <ViewportCard>
           <div className="table-wrap">
             <table className="panel-table">
@@ -651,100 +633,6 @@ export function SshView({
                 )}
               </tbody>
             </table>
-          </div>
-        </ViewportCard>
-      )}
-
-      {tab === 'sshd' && (
-        <ViewportCard
-          header={<span className="text-[12px] font-semibold">{t('本机 sshd_config 防锁死配置', 'sshd_config Lockout Protection')}</span>}
-          bodyClassName="p-4 sm:p-5"
-        >
-          <div className="max-w-xl space-y-4">
-            <div className="panel-surface p-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
-              <div className="flex items-center gap-2">
-                <StatusDot ok={!!sshGuard?.config?.enabled} />
-                <span>
-                  {t('宿主机 SSH 防爆破联动', 'Host SSH Brute-Force Guard')}:{' '}
-                  <strong>
-                    {sshGuard?.config?.enabled
-                      ? t('已开启 (当前封禁 {n} IP)', 'Enabled ({n} banned)', { n: sshGuard.bans?.length || 0 })
-                      : t('未开启', 'Disabled')}
-                  </strong>
-                </span>
-              </div>
-              <Button size="sm" variant="outline" onPress={() => navigateTo('audits', 'sshguard')}>
-                {t('前往配置 / 查看封禁 →', 'Configure / View Bans →')}
-              </Button>
-            </div>
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('SSH 监听端口', 'SSH Listen Port')}</Label>
-              <Input type="number" className="mono h-8 w-full" value={String(sshd.port)} onChange={(e) => setSshd({ ...sshd, port: Number(e.target.value) })} />
-            </div>
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('SSH 登录认证方式', 'SSH Authentication Mode')}</Label>
-              <HeroTabs
-                value={sshd.auth_mode}
-                onChange={(k) => {
-                  const mode = k as SSHDConfig['auth_mode']
-                  const nextRoot =
-                    mode === 'password_only' && (sshd.permit_root === 'prohibit-password' || sshd.permit_root === 'without-password')
-                      ? 'yes'
-                      : sshd.permit_root
-                  setSshd({
-                    ...sshd,
-                    auth_mode: mode,
-                    password_auth: mode !== 'key_only',
-                    pubkey_auth: mode !== 'password_only',
-                    permit_root: nextRoot,
-                  })
-                }}
-                items={[
-                  { key: 'both', label: t('密码 + 密钥登录', 'Password + Key') },
-                  { key: 'password_only', label: t('仅密码登录', 'Password Only') },
-                  { key: 'key_only', label: t('仅密钥登录', 'Key Only') },
-                ]}
-              />
-              <div className="text-[11px] text-[var(--text-muted)] mt-1.5">
-                {sshd.auth_mode === 'both' && t('同时允许密码与公钥认证（兼顾便利与密钥免密）。', 'Allows both password and public key authentication.')}
-                {sshd.auth_mode === 'password_only' && t('开启密码认证并关闭公钥认证（禁止 root 设为 prohibit-password）。', 'Enables password auth and disables public key auth.')}
-                {sshd.auth_mode === 'key_only' && t('关闭密码认证，仅允许公钥登录（保存前强校验 authorized_keys 非空防锁死）。', 'Disables password auth; only authorized public keys permitted.')}
-              </div>
-            </div>
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">PermitRootLogin</Label>
-              <HeroSelect
-                value={sshd.permit_root}
-                onChange={(v) => setSshd({ ...sshd, permit_root: v })}
-                options={[
-                  { value: 'yes', label: t('yes (允许 root 登录)', 'yes (Allow root)') },
-                  ...(sshd.auth_mode !== 'password_only'
-                    ? [{ value: 'prohibit-password', label: t('prohibit-password (root 仅允许公钥)', 'prohibit-password (Key only)') }]
-                    : []),
-                  { value: 'no', label: t('no (禁用 root)', 'no (Disable root)') },
-                ]}
-              />
-            </div>
-            <div className="mono text-[11px] text-[var(--text-muted)]">
-              {t('当前 authorized_keys 就绪状态:', 'authorized_keys readiness:')}{' '}
-              {sshd.pubkey_ready ? t('已存在公钥 ✓', 'Pubkey ready ✓') : t('未检测到公钥 [!] (切换仅密钥前请先在「公私钥库」授权公钥)', 'No pubkey detected [!]')}
-            </div>
-            <pre className="term-log-box p-2.5 text-[11px] leading-relaxed">{`# /etc/ssh/sshd_config.d/00-panel.conf
-Port ${sshd.port}
-PermitRootLogin ${sshd.permit_root}
-PasswordAuthentication ${sshd.password_auth ? 'yes' : 'no'}
-PubkeyAuthentication ${sshd.pubkey_auth ? 'yes' : 'no'}`}</pre>
-            <Button
-              size="sm"
-              variant="primary"
-              onPress={async () => {
-                await api('/api/v1/ssh/sshd-config', { method: 'PUT', body: JSON.stringify(sshd) })
-                toast(t('sshd 配置已保存并测试重载', 'sshd config saved and reloaded'))
-                load()
-              }}
-            >
-              {t('保存并应用 sshd 配置', 'Save & Apply sshd Config')}
-            </Button>
           </div>
         </ViewportCard>
       )}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Card, Input, Label } from '@heroui/react'
 import { api, fmtBytes, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { useHashTab } from '../lib/nav'
+import { useHashSubTab } from '../lib/nav'
 import {
   HeroCheckbox,
   HeroProgress,
@@ -92,11 +92,19 @@ interface FstabOverview {
 
 const PROTECTED_FSTAB_MPS = new Set(['/', '/boot', '/boot/efi'])
 
-export function DisksView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
+export function DisksView({
+  toast,
+  role = 'admin',
+  embedded = false,
+}: {
+  toast: (m: string, err?: boolean) => void
+  role?: 'admin' | 'viewer'
+  embedded?: boolean
+}) {
   const isViewer = role === 'viewer'
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useHashTab<'overview' | 'smart' | 'remotes' | 'fstab'>('overview', [
+  const [tab, setTab] = useHashSubTab<'overview' | 'smart' | 'remotes' | 'fstab'>('overview', [
     'overview',
     'smart',
     'remotes',
@@ -186,20 +194,24 @@ export function DisksView({ toast, role = 'admin' }: { toast: (m: string, err?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const Wrapper = embedded ? 'div' : PageShell
+  const wrapperProps = embedded ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
+
   return (
-    <PageShell>
+    <Wrapper {...wrapperProps}>
       <PageToolbar>
         <HeroTabs
+          variant={embedded ? 'secondary' : 'primary'}
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
             { key: 'overview', label: t('分区 & 清理', 'Partitions & Cleaner') },
-            { key: 'smart', label: t('S.M.A.R.T. 健康', 'S.M.A.R.T. Health') },
+            { key: 'smart', label: t('S.M.A.R.T.', 'S.M.A.R.T.') },
             ...(isViewer
               ? []
               : [
-                  { key: 'remotes', label: t('远程挂载 (NFS/SMB/Rclone)', 'Remote Mounts') },
-                  { key: 'fstab', label: t('fstab 自动挂载', 'fstab Auto-Mount') },
+                  { key: 'remotes', label: t('远程挂载', 'Remote Mounts') },
+                  { key: 'fstab', label: t('fstab 挂载', 'fstab') },
                 ]),
           ]}
         />
@@ -823,6 +835,6 @@ export function DisksView({ toast, role = 'admin' }: { toast: (m: string, err?: 
       )}
 
       {confirmDialog}
-    </PageShell>
+    </Wrapper>
   )
 }

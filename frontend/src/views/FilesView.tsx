@@ -33,6 +33,7 @@ import {
   HeroTabs,
   Modal,
   PageShell,
+  PageToolbar,
   ViewportCard,
   useConfirmDialog,
 } from '../components/UiPrimitives'
@@ -963,7 +964,7 @@ export function FilesView({
   return (
     <PageShell>
       {/* Top FTP Toolbar */}
-      <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-2.5 flex flex-row flex-wrap items-center justify-between gap-2 shadow-xs">
+      <PageToolbar>
         <div className="flex flex-wrap items-center gap-2">
           <HeroTabs
             value={dualPane ? 'dual' : 'single'}
@@ -1039,7 +1040,7 @@ export function FilesView({
             </Button>
           )}
         </div>
-      </Card>
+      </PageToolbar>
 
       {/* Main Workspace: Trash OR Full-Height FTP Panes */}
       {trashMode ? (

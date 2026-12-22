@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
+import { Button, Chip, Input, Label, TextArea } from '@heroui/react'
 import { api, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { useHashTab } from '../lib/nav'
+import { useHashSubTab } from '../lib/nav'
 import {
   ConfirmDialog,
   HeroCheckbox,
@@ -78,9 +78,15 @@ interface UsersOverviewResp {
 
 const PROTECTED_OS_USERS = new Set(['root', 'nobody', 'sync', 'shutdown', 'halt', 'www-data', 'daemon'])
 
-export function HostSystemView({ toast }: { toast: (m: string, err?: boolean) => void }) {
+export function HostSystemView({
+  toast,
+  embedded = false,
+}: {
+  toast: (m: string, err?: boolean) => void
+  embedded?: boolean
+}) {
   const { t } = useI18n()
-  const [tab, setTab] = useHashTab<'tuning' | 'identity' | 'netfiles' | 'packages' | 'users' | 'power'>('tuning', [
+  const [rawTab, setRawTab] = useHashSubTab<'tuning' | 'identity' | 'netfiles' | 'packages' | 'users' | 'power'>('tuning', [
     'tuning',
     'identity',
     'netfiles',
@@ -88,6 +94,9 @@ export function HostSystemView({ toast }: { toast: (m: string, err?: boolean) =>
     'users',
     'power',
   ])
+  const tab: 'tuning' | 'netfiles' | 'packages' | 'users' =
+    rawTab === 'netfiles' || rawTab === 'packages' || rawTab === 'users' ? rawTab : 'tuning'
+  const setTab = (next: 'tuning' | 'netfiles' | 'packages' | 'users') => setRawTab(next)
 
   const [tuning, setTuning] = useState<{ bbr: boolean; ip_forward: boolean; ulimit: boolean; timezone: string; swappiness: number }>(
     () => getCached<{ bbr: boolean; ip_forward: boolean; ulimit: boolean; timezone: string; swappiness: number }>('/api/v1/host/tuning') || {
@@ -223,21 +232,31 @@ export function HostSystemView({ toast }: { toast: (m: string, err?: boolean) =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab])
 
+  const Wrapper = embedded ? 'div' : PageShell
+  const wrapperProps = embedded ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
+
   return (
-    <PageShell>
+    <Wrapper {...wrapperProps}>
       <PageToolbar>
         <HeroTabs
+          variant={embedded ? 'secondary' : 'primary'}
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
-            { key: 'tuning', label: t('内核调优', 'Kernel Tuning') },
-            { key: 'identity', label: t('主机名 & 时间', 'Hostname & Time') },
-            { key: 'netfiles', label: t('系统 DNS & Hosts', 'DNS & Hosts') },
+            { key: 'tuning', label: t('内核与基础', 'Kernel & Host') },
+            { key: 'netfiles', label: t('DNS & Hosts', 'DNS & Hosts') },
             { key: 'packages', label: t('软件包', 'Packages') },
             { key: 'users', label: t('用户与组', 'Users & Groups') },
-            { key: 'power', label: t('电源控制', 'Power Control') },
           ]}
         />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onPress={() => setPowerConfirm('reboot')}>
+            {t('重启主机', 'Reboot')}
+          </Button>
+          <Button size="sm" variant="danger" onPress={() => setPowerConfirm('poweroff')}>
+            {t('关机', 'Poweroff')}
+          </Button>
+        </div>
       </PageToolbar>
 
       {tab === 'tuning' && (
@@ -283,61 +302,47 @@ export function HostSystemView({ toast }: { toast: (m: string, err?: boolean) =>
           </ViewportCard>
 
           <ViewportCard
-            className="min-h-[240px] lg:min-h-0"
-            bodyClassName="p-4 sm:p-5 space-y-2.5 text-[12px] mono"
-            header={<span className="font-semibold text-[12px]">{t('CLI 救援指令速查', 'CLI Rescue Commands')}</span>}
+            className="min-h-[280px] lg:min-h-0"
+            bodyClassName="p-4 sm:p-5 space-y-4"
+            header={<span className="font-semibold text-[12px]">{t('主机名、时区与 NTP 时间同步', 'Hostname, Timezone & NTP')}</span>}
           >
-            <div className="panel-surface p-2.5">panel info</div>
-            <div className="panel-surface p-2.5">panel reset-password [新密码]</div>
-            <div className="panel-surface p-2.5">panel reset-2fa</div>
-            <div className="panel-surface p-2.5">panel reset-whitelist</div>
-            <div className="panel-surface p-2.5">panel reset-blacklist [ip]</div>
-            <div className="panel-surface p-2.5">panel reset-https</div>
+            <div className="grid grid-cols-2 gap-3 text-[11px] mono panel-surface p-3">
+              <div>OS: {sysInfo.platform || sysInfo.os} ({sysInfo.arch})</div>
+              <div>Kernel: {sysInfo.kernel || '-'}</div>
+              <div className="col-span-2">{t('当前系统时间', 'System Time')}: {sysInfo.local_time}</div>
+            </div>
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('主机名 (Hostname)', 'Hostname')}</Label>
+              <Input className="mono w-full h-8" value={sysInfo.hostname} onChange={(e) => setSysInfo({ ...sysInfo, hostname: e.target.value })} />
+            </div>
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('系统时区 (Timezone)', 'Timezone')}</Label>
+              <div className="flex gap-2">
+                <Input className="mono flex-1 h-8" value={sysInfo.timezone} onChange={(e) => setSysInfo({ ...sysInfo, timezone: e.target.value })} />
+                <Button size="sm" variant="outline" onPress={() => setSysInfo({ ...sysInfo, timezone: 'Asia/Shanghai' })}>Asia/Shanghai</Button>
+                <Button size="sm" variant="outline" onPress={() => setSysInfo({ ...sysInfo, timezone: 'UTC' })}>UTC</Button>
+              </div>
+            </div>
+            <div className="flex items-center justify-between panel-surface p-3">
+              <span className="text-[12px] font-medium">{t('启用 NTP 网络时间自动同步', 'Enable NTP Time Sync')}</span>
+              <HeroSwitch checked={sysInfo.ntp_enabled} onChange={(checked) => setSysInfo({ ...sysInfo, ntp_enabled: checked })} />
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              onPress={async () => {
+                const updated = await api<HostSystemInfo>('/api/v1/host/system', {
+                  method: 'PUT',
+                  body: JSON.stringify({ hostname: sysInfo.hostname, timezone: sysInfo.timezone, ntp_enabled: sysInfo.ntp_enabled }),
+                })
+                setSysInfo(updated)
+                toast(t('主机系统设置已更新', 'Host system settings updated'))
+              }}
+            >
+              {t('保存主机配置', 'Save Host Settings')}
+            </Button>
           </ViewportCard>
         </div>
-      )}
-
-      {tab === 'identity' && (
-        <ViewportCard
-          bodyClassName="p-5 space-y-4 max-w-xl"
-          header={<span className="font-semibold text-[12px]">{t('主机名、时区与 NTP 时间同步', 'Hostname, Timezone & NTP')}</span>}
-        >
-          <div className="grid grid-cols-2 gap-3 text-[11px] mono panel-surface p-3">
-            <div>OS: {sysInfo.platform || sysInfo.os} ({sysInfo.arch})</div>
-            <div>Kernel: {sysInfo.kernel || '-'}</div>
-            <div className="col-span-2">{t('当前系统时间', 'System Time')}: {sysInfo.local_time}</div>
-          </div>
-          <div>
-            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('主机名 (Hostname)', 'Hostname')}</Label>
-            <Input className="mono w-full h-8" value={sysInfo.hostname} onChange={(e) => setSysInfo({ ...sysInfo, hostname: e.target.value })} />
-          </div>
-          <div>
-            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('系统时区 (Timezone)', 'Timezone')}</Label>
-            <div className="flex gap-2">
-              <Input className="mono flex-1 h-8" value={sysInfo.timezone} onChange={(e) => setSysInfo({ ...sysInfo, timezone: e.target.value })} />
-              <Button size="sm" variant="outline" onPress={() => setSysInfo({ ...sysInfo, timezone: 'Asia/Shanghai' })}>Asia/Shanghai</Button>
-              <Button size="sm" variant="outline" onPress={() => setSysInfo({ ...sysInfo, timezone: 'UTC' })}>UTC</Button>
-            </div>
-          </div>
-          <div className="flex items-center justify-between panel-surface p-3">
-            <span className="text-[12px] font-medium">{t('启用 NTP 网络时间自动同步', 'Enable NTP Time Sync')}</span>
-            <HeroSwitch checked={sysInfo.ntp_enabled} onChange={(checked) => setSysInfo({ ...sysInfo, ntp_enabled: checked })} />
-          </div>
-          <Button
-            size="sm"
-            variant="primary"
-            onPress={async () => {
-              const updated = await api<HostSystemInfo>('/api/v1/host/system', {
-                method: 'PUT',
-                body: JSON.stringify({ hostname: sysInfo.hostname, timezone: sysInfo.timezone, ntp_enabled: sysInfo.ntp_enabled }),
-              })
-              setSysInfo(updated)
-              toast(t('主机系统设置已更新', 'Host system settings updated'))
-            }}
-          >
-            {t('保存主机配置', 'Save Host Settings')}
-          </Button>
-        </ViewportCard>
       )}
 
       {tab === 'netfiles' && (
@@ -707,22 +712,6 @@ export function HostSystemView({ toast }: { toast: (m: string, err?: boolean) =>
         </div>
       )}
 
-      {tab === 'power' && (
-        <ViewportCard bodyClassName="p-5 space-y-4 max-w-xl" header={<span className="font-semibold text-[12px]">{t('主机电源操作', 'Host Power Actions')}</span>}>
-          <Card className="bg-[var(--surface-2)] border border-[var(--border)] rounded-xl p-4 text-[12px] text-[var(--text-muted)]">
-            {t('请谨慎执行关机或重启操作。远程受控节点失联期间将无法通过面板唤醒，只能通过服务商控制台恢复供电。', 'Be careful with host power actions. Powered-off remote hosts cannot be woken by Panel.')}
-          </Card>
-          <div className="flex flex-wrap gap-3">
-            <Button size="sm" variant="primary" onPress={() => setPowerConfirm('reboot')}>
-              {t('安全重启主机 (reboot)', 'Reboot Host')}
-            </Button>
-            <Button size="sm" variant="danger" onPress={() => setPowerConfirm('poweroff')}>
-              {t('关闭主机电源 (poweroff)', 'Poweroff Host')}
-            </Button>
-          </div>
-        </ViewportCard>
-      )}
-
       <ConfirmDialog
         open={!!pkgConfirm}
         danger
@@ -865,6 +854,6 @@ export function HostSystemView({ toast }: { toast: (m: string, err?: boolean) =>
           toast(res?.message || t('指令已发送', 'Command sent'))
         }}
       />
-    </PageShell>
+    </Wrapper>
   )
 }

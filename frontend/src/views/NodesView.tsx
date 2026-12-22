@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
-import { ExternalLink, GripVertical, Server, Terminal } from 'lucide-react'
+import { ExternalLink, GripVertical, Terminal } from 'lucide-react'
 import { api, copyText, fmtBps, fmtBytes, fmtTime, getActiveNodeId, getCached, setActiveNodeId } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
@@ -132,7 +132,8 @@ export function NodesView({
 }) {
   const { t } = useI18n()
   const isViewer = role === 'viewer'
-  const [tab, setTab] = useHashTab<'wall' | 'fleet' | 'batch' | 'enroll'>('wall', ['wall', 'fleet', 'batch', 'enroll'])
+  const [tab, setTab] = useHashTab<'wall' | 'resources' | 'analytics' | 'batch'>('wall', ['wall', 'resources', 'analytics', 'batch'])
+  const [batchMode, setBatchMode] = useState<'cmd' | 'compose'>('cmd')
   const cached = getCached<NodeOverview[]>('/api/v1/nodes/overview', 'local')
   const [nodes, setNodes] = useState<NodeOverview[]>(() => cached || [])
   const [loaded, setLoaded] = useState(() => Boolean(cached))
@@ -231,7 +232,7 @@ export function NodesView({
   }
 
   useEffect(() => {
-    if (isViewer && (tab === 'batch' || tab === 'enroll')) {
+    if (isViewer && tab === 'batch') {
       setTab('wall')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -343,6 +344,8 @@ export function NodesView({
   }
 
   const chosenIds = nodes.filter((n) => selectedIds[n.id]).map((n) => n.id)
+  const masterNode = nodes.find((x) => x.is_local)
+  const outdatedOnlineCount = nodes.filter((x) => !x.is_local && x.status === 'online' && isNodeOutdated(x, masterNode)).length
 
   return (
     <PageShell>
@@ -351,21 +354,17 @@ export function NodesView({
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
-            { key: 'wall', label: t('节点状态墙', 'Status Wall') },
-            { key: 'fleet', label: t('跨节点汇总', 'Fleet Overview') },
-            ...(isViewer
-              ? []
-              : [
-                  { key: 'batch', label: t('批量指令 & 分发', 'Batch Exec & Push') },
-                  { key: 'enroll', label: t('接入与升级', 'Enroll & Upgrade') },
-                ]),
+            { key: 'wall', label: t('状态墙', 'Status Wall') },
+            { key: 'resources', label: t('跨节点资源', 'Resources') },
+            { key: 'analytics', label: t('延迟与账单', 'Latency & Billing') },
+            ...(!isViewer ? [{ key: 'batch', label: t('批量运维', 'Batch Ops') }] : []),
           ]}
         />
         <div className="flex flex-wrap items-center gap-2">
           {tab === 'wall' && !isViewer && (
             <HeroSelect
               size="sm"
-              className="w-32"
+              className="w-28"
               ariaLabel={t('IP 归属地解析源', 'GeoIP Provider')}
               value={geoProvider}
               onChange={async (v) => {
@@ -392,7 +391,7 @@ export function NodesView({
           {tab === 'wall' && allGroups.length > 0 && (
             <HeroSelect
               size="sm"
-              className="w-36"
+              className="w-32"
               ariaLabel={t('分组筛选', 'Filter by group')}
               value={groupFilter}
               onChange={setGroupFilter}
@@ -405,7 +404,7 @@ export function NodesView({
           {tab === 'wall' && allTags.length > 0 && (
             <HeroSelect
               size="sm"
-              className="w-36"
+              className="w-32"
               ariaLabel={t('标签筛选', 'Filter by tag')}
               value={tagFilter}
               onChange={setTagFilter}
@@ -415,11 +414,24 @@ export function NodesView({
               ]}
             />
           )}
-          {!isViewer && (
+          {tab === 'wall' && !isViewer && (
             <>
-              <Button size="sm" variant="primary" onPress={() => { setInstallCmd(''); setAddModal(true) }}>
-                {t('+ 接入远程节点', '+ Enroll Node')}
-              </Button>
+              {outdatedOnlineCount > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onPress={async () => {
+                    await api('/api/v1/nodes/upgrade-all', {
+                      method: 'POST',
+                      nodeId: 'local',
+                      body: JSON.stringify({ only_outdated: true }),
+                    })
+                    toast(t('已下发 {n} 台落后节点升级任务', 'Upgrade started for {n} outdated node(s)', { n: outdatedOnlineCount }))
+                  }}
+                >
+                  {t('升级落后 ({n})', 'Upgrade ({n})', { n: outdatedOnlineCount })}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -433,7 +445,10 @@ export function NodesView({
                   setSshModal(true)
                 }}
               >
-                {t('SSH 一键部署', 'SSH Auto Deploy')}
+                {t('SSH 部署', 'SSH Deploy')}
+              </Button>
+              <Button size="sm" variant="primary" onPress={() => { setInstallCmd(''); setAddModal(true) }}>
+                {t('+ 接入节点', '+ Enroll Node')}
               </Button>
             </>
           )}
@@ -443,39 +458,41 @@ export function NodesView({
       {tab === 'wall' && (!loaded ? <LoadingCard rows={5} /> : (
         <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto">
           <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-[var(--text-muted)]">{t('节点总数 / 在线', 'Total / Online')}</div>
-              <div className="text-[20px] font-semibold mono mt-1">{onlineCount} / {nodes.length}</div>
-              <div className="text-[10px] text-[var(--text-subtle)] mono mt-0.5">CPU {avgCpu.toFixed(0)}% · RAM {avgMem.toFixed(0)}%</div>
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+              <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('节点总数 / 在线', 'Total / Online')}</div>
+              <div className="text-[22px] font-semibold mono leading-none">{onlineCount} / {nodes.length}</div>
+              <div className="text-[11px] text-[var(--text-subtle)] mono">CPU {avgCpu.toFixed(0)}% · RAM {avgMem.toFixed(0)}%</div>
             </Card>
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-[var(--text-muted)]">{t('折算月费', 'Est. Monthly Cost')}</div>
-              <div className="text-[20px] font-semibold mono mt-1">¥{(assetsSummary?.total_monthly_cny ?? 0).toFixed(2)}</div>
-              <div className="text-[10px] text-[var(--text-subtle)] mono mt-0.5 truncate">
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+              <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('折算月费', 'Est. Monthly Cost')}</div>
+              <div className="text-[22px] font-semibold mono leading-none">¥{(assetsSummary?.total_monthly_cny ?? 0).toFixed(2)}</div>
+              <div className="text-[11px] text-[var(--text-subtle)] mono truncate">
                 {t('年费', 'Annual')} ¥{(assetsSummary?.total_annual_cny ?? 0).toFixed(0)}
                 {assetsSummary && Object.keys(assetsSummary.monthly_by_currency || {}).length > 0 && (
                   <> · {Object.entries(assetsSummary.monthly_by_currency).map(([c, v]) => `${v}${c}`).join(' ')}</>
                 )}
               </div>
             </Card>
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
               <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('总流量使用', 'Total Traffic')}</div>
-              <div className="text-[22px] font-semibold mono mt-1.5">
+              <div className="text-[22px] font-semibold mono leading-none truncate">
                 {fmtBytes(assetsSummary?.total_traffic_used || 0)}
-                <span className="text-[13px] font-normal text-[var(--text-muted)]">
+                <span className="text-[12px] font-normal text-[var(--text-muted)]">
                   {' / '}{(assetsSummary?.total_traffic_limit || 0) > 0 ? fmtBytes(assetsSummary?.total_traffic_limit) : '∞'}
                 </span>
               </div>
-              {(assetsSummary?.total_traffic_limit || 0) > 0 && (
+              {(assetsSummary?.total_traffic_limit || 0) > 0 ? (
                 <HeroProgress value={Math.min(100, assetsSummary?.total_traffic_pct || 0)} ariaLabel="Total Traffic" />
+              ) : (
+                <div className="text-[11px] text-[var(--text-subtle)] mono">{t('未设总量上限', 'Unlimited quota')}</div>
               )}
             </Card>
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
               <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('即将到期 / 已过期', 'Expiring / Expired')}</div>
-              <div className={`text-[24px] font-semibold mono mt-1.5 ${(assetsSummary?.expired_count || 0) > 0 ? 'text-red-500' : (assetsSummary?.expiring_count || 0) > 0 ? 'text-amber-500' : ''}`}>
+              <div className={`text-[22px] font-semibold mono leading-none ${(assetsSummary?.expired_count || 0) > 0 ? 'text-red-500' : (assetsSummary?.expiring_count || 0) > 0 ? 'text-amber-500' : ''}`}>
                 {assetsSummary?.expiring_count ?? 0} / {assetsSummary?.expired_count ?? 0}
               </div>
-              <div className="text-[11px] text-[var(--text-subtle)] mono mt-1">{t('分组', 'Groups')} {allGroups.length} · {t('标签', 'Tags')} {allTags.length}</div>
+              <div className="text-[11px] text-[var(--text-subtle)] mono">{t('分组', 'Groups')} {allGroups.length} · {t('标签', 'Tags')} {allTags.length}</div>
             </Card>
           </div>
 
@@ -699,13 +716,34 @@ export function NodesView({
         </div>
       ))}
 
-      {tab === 'fleet' && (
+      {tab === 'resources' && (
+        <FleetView nodes={nodes} toast={toast} isViewer={isViewer} mode="resources" />
+      )}
+
+      {tab === 'analytics' && (
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <FleetView nodes={nodes} toast={toast} isViewer={isViewer} />
+          <FleetView nodes={nodes} toast={toast} isViewer={isViewer} mode="analytics" />
         </div>
       )}
 
       {tab === 'batch' && !isViewer && (
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          <div className="shrink-0">
+            <HeroTabs
+              variant="secondary"
+              value={batchMode}
+              onChange={(k) => setBatchMode(k as typeof batchMode)}
+              items={[
+                { key: 'cmd', label: t('批量指令 & 文件分发', 'Commands & Files') },
+                { key: 'compose', label: t('批量下发 Compose', 'Batch Compose') },
+              ]}
+            />
+          </div>
+          {batchMode === 'compose' ? (
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <FleetView nodes={nodes} toast={toast} isViewer={isViewer} mode="deploy" />
+            </div>
+          ) : (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-3">
           <ViewportCard
             className="min-h-[240px] lg:min-h-0"
@@ -881,121 +919,9 @@ export function NodesView({
             </div>
           </ViewportCard>
         </div>
+          )}
+        </div>
       )}
-
-      {tab === 'enroll' && !isViewer && (() => {
-        const masterNode = nodes.find((x) => x.is_local)
-        const outdatedOnline = nodes.filter((x) => !x.is_local && x.status === 'online' && isNodeOutdated(x, masterNode))
-        return (
-          <ViewportCard
-            header={
-              <>
-                <span className="font-semibold text-[12px] flex items-center gap-2">
-                  <Server className="w-4 h-4" />
-                  {t('Agent 节点清单与一键升级', 'Cluster Agents & One-Click Upgrade')}
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    isDisabled={outdatedOnline.length === 0}
-                    onPress={async () => {
-                      await api('/api/v1/nodes/upgrade-all', {
-                        method: 'POST',
-                        nodeId: 'local',
-                        body: JSON.stringify({ only_outdated: true }),
-                      })
-                      toast(t('已下发 {n} 台落后节点升级任务', 'Upgrade started for {n} outdated node(s)', { n: outdatedOnline.length }))
-                    }}
-                  >
-                    {t('仅升级落后节点 ({n})', 'Upgrade Outdated ({n})', { n: outdatedOnline.length })}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onPress={async () => {
-                      await api('/api/v1/nodes/upgrade-all', { method: 'POST', nodeId: 'local' })
-                      toast(t('已下发在线节点批量升级任务', 'Batch agent upgrade started'))
-                    }}
-                  >
-                    {t('批量升级全部在线 Agent', 'Upgrade All Online Agents')}
-                  </Button>
-                </div>
-              </>
-            }
-          >
-            <div className="table-wrap">
-              <table className="panel-table">
-                <thead>
-                  <tr>
-                    <th>{t('节点名', 'Name')}</th>
-                    <th>{t('公网 IP', 'Public IP')}</th>
-                    <th>{t('系统 / 架构', 'OS / Arch')}</th>
-                    <th>{t('Agent 版本', 'Agent')}</th>
-                    <th>{t('区域策略', 'Region')}</th>
-                    <th>{t('状态')}</th>
-                    <th className="text-right">{t('操作')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {nodes.map((n) => {
-                    const outdated = isNodeOutdated(n, masterNode)
-                    return (
-                      <tr key={n.id}>
-                        <td className="font-medium">{n.name}</td>
-                        <td className="mono">{n.public_ip || '-'}</td>
-                        <td className="mono text-[var(--text-muted)]">{n.os}/{n.arch}</td>
-                        <td className="mono">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span>{formatNodeVer(n)}</span>
-                            {outdated && (
-                              <Chip size="sm" variant="soft" color="warning" className="text-[10px]">
-                                {t('落后', 'Outdated')}
-                              </Chip>
-                            )}
-                          </span>
-                        </td>
-                        <td className="mono">{n.region_mode}</td>
-                        <td className="mono">
-                          <StatusDot ok={n.status === 'online'} /> {n.status}
-                        </td>
-                        <td className="text-right whitespace-nowrap">
-                          <div className="inline-flex gap-1.5">
-                            {outdated && !n.is_local && n.status === 'online' && (
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                onPress={async () => {
-                                  await api('/api/v1/nodes/upgrade-all', {
-                                    method: 'POST',
-                                    nodeId: 'local',
-                                    body: JSON.stringify({ node_ids: [n.id] }),
-                                  })
-                                  toast(t('已下发节点 {name} 升级任务', 'Upgrade started for {name}', { name: n.name }))
-                                }}
-                              >
-                                {t('升级', 'Upgrade')}
-                              </Button>
-                            )}
-                            <Button size="sm" variant="outline" onPress={() => openEdit(n)}>
-                              {t('编辑', 'Edit')}
-                            </Button>
-                            {!n.is_local && (
-                              <Button size="sm" variant="outline" onPress={() => setDelNode(n)}>
-                                {t('解绑', 'Unbind')}
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </ViewportCard>
-        )
-      })()}
 
       {editNode && (
         <Modal title={t('编辑节点 · {name}', 'Edit Node · {name}', { name: editNode.name })} onClose={() => setEditNode(null)} widthClass="max-w-md">

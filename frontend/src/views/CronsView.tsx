@@ -3,19 +3,15 @@ import { Button, Chip, Input, Label, TextArea } from '@heroui/react'
 import { api, fmtTime, getActiveNodeId, getCached } from '../lib/api'
 import { useActiveNodeId } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
-import { useHashTab } from '../lib/nav'
 import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import {
-  AutoScrollPre,
   ConfirmDialog,
   HeroCheckbox,
   HeroSelect,
-  HeroTabs,
   LoadingCard,
   Modal,
   PageShell,
   PageToolbar,
-  StatusChip,
   StatusDot,
   ViewportCard,
   useConfirmDialog,
@@ -47,24 +43,20 @@ interface CronRun {
   output_log: string
 }
 
-interface TaskHistoryItem {
-  id: string
-  node_id: string
-  task_type: string
-  title: string
-  status: string
-  log_text: string
-  started_at: number
-  finished_at: number
-}
-
-export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
+export function CronsView({
+  toast,
+  role = 'admin',
+  embedded = false,
+}: {
+  toast: (m: string, err?: boolean) => void
+  role?: 'admin' | 'viewer'
+  embedded?: boolean
+}) {
   const isViewer = role === 'viewer'
   const activeNodeId = useActiveNodeId()
   const isLocalNode = activeNodeId === 'local'
   const { t } = useI18n()
-  const { confirm, confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useHashTab<'crons' | 'history'>('crons', ['crons', 'history'])
+  const { confirmDialog } = useConfirmDialog()
   const cachedJobs = getCached<CronJob[]>('/api/v1/crons')
   const [loaded, setLoaded] = useState(() => Boolean(cachedJobs))
   const [jobs, setJobs] = useState<CronJob[]>(() => cachedJobs || [])
@@ -104,30 +96,6 @@ export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
       .catch(() => {})
   }
 
-  const [histTasks, setHistTasks] = useState<TaskHistoryItem[]>([])
-  const [histNodes, setHistNodes] = useState<{ id: string; name: string }[]>([])
-  const [hNode, setHNode] = useState('all')
-  const [hStatus, setHStatus] = useState('all')
-  const [hType, setHType] = useState('all')
-  const [hQ, setHQ] = useState('')
-  const [histLoaded, setHistLoaded] = useState(false)
-  const [histLogTask, setHistLogTask] = useState<TaskHistoryItem | null>(null)
-
-  const loadHistory = async () => {
-    const qs = new URLSearchParams({ limit: '200' })
-    if (hNode !== 'all') qs.set('node_id', hNode)
-    if (hStatus !== 'all') qs.set('status', hStatus)
-    if (hType !== 'all') qs.set('task_type', hType)
-    if (hQ.trim()) qs.set('q', hQ.trim())
-    const [tList, nList] = await Promise.all([
-      api<TaskHistoryItem[]>(`/api/v1/tasks?${qs.toString()}`, { nodeId: 'local' }),
-      api<{ id: string; name: string }[]>('/api/v1/nodes', { nodeId: 'local', silentError: true }).catch(() => []),
-    ])
-    setHistTasks(tList || [])
-    if (Array.isArray(nList)) setHistNodes(nList)
-    setHistLoaded(true)
-  }
-
   const load = async () => {
     try {
       const list = await api<CronJob[]>('/api/v1/crons')
@@ -142,40 +110,23 @@ export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
   useEffect(() => {
     load()
     const onNode = () => load()
-    const onTaskDone = () => {
-      if (tab === 'history') loadHistory()
-    }
     window.addEventListener('panel:node-changed', onNode)
-    window.addEventListener('panel:task-finished', onTaskDone)
     return () => {
       window.removeEventListener('panel:node-changed', onNode)
-      window.removeEventListener('panel:task-finished', onTaskDone)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab])
+  }, [])
 
-  useEffect(() => {
-    if (tab === 'history') {
-      loadHistory()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, hNode, hStatus, hType])
-
-  const taskTypes = Array.from(new Set(histTasks.map((x) => x.task_type).filter(Boolean))).sort()
-  const nodeNameMap = new Map(histNodes.map((n) => [n.id, n.name]))
+  const Wrapper = embedded ? 'div' : PageShell
+  const wrapperProps = embedded ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
 
   return (
-    <PageShell>
+    <Wrapper {...wrapperProps}>
       <PageToolbar>
-        <HeroTabs
-          value={tab}
-          onChange={(k) => setTab(k as typeof tab)}
-          items={[
-            { key: 'crons', label: t('计划任务', 'Cron Jobs') },
-            { key: 'history', label: t('任务历史', 'Task History') },
-          ]}
-        />
-        {tab === 'crons' && !isViewer && (
+        <div className="text-[13px] font-semibold">
+          {t('计划任务 (Cron)', 'Cron Jobs')} <span className="mono text-[12px] font-normal text-[var(--text-subtle)]">{jobs.length}</span>
+        </div>
+        {!isViewer && (
           <Button
             size="sm"
             variant="primary"
@@ -200,36 +151,9 @@ export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
             {t('+ 新建计划任务', '+ New Cron Job')}
           </Button>
         )}
-        {tab === 'history' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onPress={loadHistory}>
-              {t('刷新')}
-            </Button>
-            {!isViewer && (
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() => {
-                  confirm({
-                    title: t('清空已完成任务历史', 'Clear Task History'),
-                    message: t('确认清空所有已结束的异步任务历史记录？', 'Clear all finished async task history?'),
-                    danger: true,
-                    onConfirm: async () => {
-                      await api('/api/v1/tasks', { method: 'DELETE', nodeId: 'local' })
-                      toast(t('已清空已完成任务历史', 'Finished task history cleared'))
-                      loadHistory()
-                    },
-                  })
-                }}
-              >
-                {t('清空已完成', 'Clear Finished')}
-              </Button>
-            )}
-          </div>
-        )}
       </PageToolbar>
 
-      {tab === 'crons' && (!loaded ? (
+      {!loaded ? (
         <LoadingCard rows={5} />
       ) : (
       <ViewportCard>
@@ -355,122 +279,6 @@ export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
           </table>
         </div>
       </ViewportCard>
-      ))}
-
-      {tab === 'history' && (
-        <div className="flex-1 min-h-0 flex flex-col gap-3">
-          <div className="shrink-0 flex flex-wrap items-center gap-2">
-            <div className="w-40">
-              <HeroSelect
-                size="sm"
-                value={hNode}
-                onChange={setHNode}
-                options={[
-                  { value: 'all', label: t('全部节点', 'All Nodes') },
-                  ...histNodes.map((n) => ({ value: n.id, label: n.name })),
-                ]}
-              />
-            </div>
-            <div className="w-32">
-              <HeroSelect
-                size="sm"
-                value={hStatus}
-                onChange={setHStatus}
-                options={[
-                  { value: 'all', label: t('全部状态', 'All Status') },
-                  { value: 'running', label: 'running' },
-                  { value: 'done', label: 'done' },
-                  { value: 'failed', label: 'failed' },
-                ]}
-              />
-            </div>
-            <div className="w-36">
-              <HeroSelect
-                size="sm"
-                value={hType}
-                onChange={setHType}
-                options={[
-                  { value: 'all', label: t('全部类型', 'All Types') },
-                  ...taskTypes.map((tp) => ({ value: tp, label: tp })),
-                ]}
-              />
-            </div>
-            <Input
-              className="mono h-8 w-52"
-              placeholder={t('搜索任务标题/日志...', 'Search title or logs...')}
-              value={hQ}
-              onChange={(e) => setHQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && loadHistory()}
-            />
-            <Button size="sm" variant="outline" onPress={loadHistory}>
-              {t('筛选', 'Filter')}
-            </Button>
-          </div>
-
-          {!histLoaded ? (
-            <LoadingCard rows={6} />
-          ) : (
-            <ViewportCard>
-              <div className="table-wrap">
-                <table className="panel-table">
-                  <thead>
-                    <tr>
-                      <th>{t('状态')}</th>
-                      <th>{t('任务名称', 'Task')}</th>
-                      <th>{t('类型')}</th>
-                      <th>{t('节点', 'Node')}</th>
-                      <th>{t('开始时间', 'Started')}</th>
-                      <th>{t('耗时', 'Duration')}</th>
-                      <th className="text-right">{t('操作')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {histTasks.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="text-center text-[var(--text-subtle)] py-12">
-                          {t('暂无匹配的任务历史记录', 'No matching task history')}
-                        </td>
-                      </tr>
-                    )}
-                    {histTasks.map((tk) => (
-                      <tr key={tk.id}>
-                        <td>
-                          <StatusChip status={tk.status} />
-                        </td>
-                        <td className="font-medium">{tk.title}</td>
-                        <td className="mono text-[11px]">{tk.task_type}</td>
-                        <td className="mono text-[11px] text-[var(--text-muted)]">{nodeNameMap.get(tk.node_id) || tk.node_id}</td>
-                        <td className="mono text-[11px] text-[var(--text-muted)]">{fmtTime(tk.started_at)}</td>
-                        <td className="mono text-[11px]">
-                          {tk.finished_at > 0 && tk.finished_at >= tk.started_at ? `${tk.finished_at - tk.started_at}s` : tk.status === 'running' ? '...' : '-'}
-                        </td>
-                        <td className="text-right whitespace-nowrap">
-                          <Button size="sm" variant="outline" onPress={() => setHistLogTask(tk)}>
-                            {t('查看日志', 'View Logs')}
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </ViewportCard>
-          )}
-        </div>
-      )}
-
-      {histLogTask && (
-        <Modal title={`${histLogTask.title} (${histLogTask.status})`} onClose={() => setHistLogTask(null)} widthClass="max-w-4xl">
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mono text-[var(--text-muted)]">
-              <span>
-                {histLogTask.id} · {nodeNameMap.get(histLogTask.node_id) || histLogTask.node_id} · {fmtTime(histLogTask.started_at)}
-              </span>
-              <StatusChip status={histLogTask.status} />
-            </div>
-            <AutoScrollPre text={histLogTask.log_text || '(no logs)'} className="h-[58vh] text-[12px]" />
-          </div>
-        </Modal>
       )}
 
       {modalOpen && (
@@ -713,6 +521,6 @@ export function CronsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
         }}
       />
       {confirmDialog}
-    </PageShell>
+    </Wrapper>
   )
 }

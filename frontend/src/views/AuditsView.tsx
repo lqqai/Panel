@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { api, fmtTime, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { navigateTo, useHashTab } from '../lib/nav'
+import { navigateTo, useHashSubTab } from '../lib/nav'
 import { TablePagination } from '../components/TablePagination'
+import { SshdGuardPanel } from '../components/ssh/SshdGuardPanel'
 import { HeroSelect, HeroSwitch, HeroTabs, LoadingCard, Modal, PageShell, PageToolbar, StatusDot, ViewportCard, useConfirmDialog } from '../components/UiPrimitives'
 
 interface CVEFinding {
@@ -107,10 +108,12 @@ export function AuditsView({
   toast,
   role = 'admin',
   onAskAI,
+  embedded = false,
 }: {
   toast: (m: string, err?: boolean) => void
   role?: 'admin' | 'viewer'
   onAskAI?: (prompt: string) => void
+  embedded?: boolean
 }) {
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
@@ -119,13 +122,37 @@ export function AuditsView({
   const cachedAudit = getCached<AuditPage | AuditLog[]>('/api/v1/audits?category=all&page=1&page_size=50')
   const initialLogs = Array.isArray(cachedAudit) ? cachedAudit : cachedAudit?.items || []
   const initialTotal = Array.isArray(cachedAudit) ? cachedAudit.length : cachedAudit?.total || 0
-  const [tab, setTab] = useHashTab<'cve' | 'baseline' | 'sshguard' | 'blacklist' | 'logs'>('cve', [
+  const [rawSub, setRawSub] = useHashSubTab<'cve' | 'baseline' | 'sshguard' | 'blacklist' | 'sshd' | 'defense' | 'logs'>('cve', [
     'cve',
     'baseline',
     'sshguard',
     'blacklist',
+    'sshd',
+    'defense',
     'logs',
   ])
+  const section: 'vulns' | 'defense' | 'logs' =
+    rawSub === 'logs'
+      ? 'logs'
+      : rawSub === 'sshguard' || rawSub === 'blacklist' || rawSub === 'sshd' || rawSub === 'defense'
+        ? 'defense'
+        : 'vulns'
+  const vulnSub: 'cve' | 'baseline' = rawSub === 'baseline' ? 'baseline' : 'cve'
+  const defenseSub: 'sshguard' | 'blacklist' | 'sshd' =
+    rawSub === 'blacklist' ? 'blacklist' : rawSub === 'sshd' || rawSub === 'defense' ? 'sshd' : 'sshguard'
+  const setSection = (s: 'vulns' | 'defense' | 'logs') => {
+    setRawSub(s === 'logs' ? 'logs' : s === 'defense' ? 'sshguard' : 'cve')
+  }
+  const setVulnSub = (v: 'cve' | 'baseline') => setRawSub(v)
+  const setDefenseSub = (d: 'sshguard' | 'blacklist' | 'sshd') => setRawSub(d)
+  const tab: 'cve' | 'baseline' | 'sshguard' | 'blacklist' | 'logs' =
+    section === 'logs'
+      ? 'logs'
+      : section === 'defense'
+        ? defenseSub === 'blacklist'
+          ? 'blacklist'
+          : 'sshguard'
+        : vulnSub
   const [baseline, setBaseline] = useState<BaselineReport | null>(null)
   const [baselineLoading, setBaselineLoading] = useState(false)
   const [severityFilter, setSeverityFilter] = useState<'actionable' | 'upgradable' | 'all'>('actionable')
@@ -205,11 +232,11 @@ export function AuditsView({
   }
 
   useEffect(() => {
-    if (isViewer && (tab === 'sshguard' || tab === 'blacklist')) {
-      setTab('cve')
+    if (isViewer && section === 'defense') {
+      setSection('vulns')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isViewer, tab])
+  }, [isViewer, section])
 
   useEffect(() => {
     load()
@@ -264,24 +291,47 @@ export function AuditsView({
         ? allFindings
         : actionableFindings
 
+  const Wrapper = embedded ? 'div' : PageShell
+  const wrapperProps = embedded ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
+
   return (
-    <PageShell>
+    <Wrapper {...wrapperProps}>
       <PageToolbar>
-        <HeroTabs
-          value={tab}
-          onChange={(k) => setTab(k as typeof tab)}
-          items={[
-            { key: 'cve', label: t('CVE 漏洞扫描', 'CVE Scan') },
-            { key: 'baseline', label: t('安全基线', 'Baseline') },
-            ...(isViewer
-              ? []
-              : [
-                  { key: 'sshguard', label: t('SSH 防爆破', 'SSH Guard') },
-                  { key: 'blacklist', label: t('Web 登录黑名单', 'Web Blacklist') },
-                ]),
-            { key: 'logs', label: t('操作审计日志', 'Audit Logs') },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <HeroTabs
+            variant={embedded ? 'secondary' : 'primary'}
+            value={section}
+            onChange={(k) => setSection(k as typeof section)}
+            items={[
+              { key: 'vulns', label: t('漏洞与基线', 'Vulns & Baseline') },
+              ...(!isViewer ? [{ key: 'defense', label: t('入侵防护', 'Defense') }] : []),
+              { key: 'logs', label: t('审计日志', 'Audit Logs') },
+            ]}
+          />
+          {section === 'vulns' && (
+            <HeroTabs
+              variant="secondary"
+              value={vulnSub}
+              onChange={(k) => setVulnSub(k as typeof vulnSub)}
+              items={[
+                { key: 'cve', label: 'CVE' },
+                { key: 'baseline', label: t('基线体检', 'Baseline') },
+              ]}
+            />
+          )}
+          {section === 'defense' && !isViewer && (
+            <HeroTabs
+              variant="secondary"
+              value={defenseSub}
+              onChange={(k) => setDefenseSub(k as typeof defenseSub)}
+              items={[
+                { key: 'sshguard', label: t('SSH 防爆破', 'SSH Guard') },
+                { key: 'blacklist', label: t('登录黑名单', 'Blacklist') },
+                { key: 'sshd', label: t('sshd 安全', 'sshd Config') },
+              ]}
+            />
+          )}
+        </div>
 
         {tab === 'cve' && !isViewer && (
           <div className="flex flex-wrap items-center gap-2">
@@ -316,7 +366,11 @@ export function AuditsView({
             {baselineLoading ? t('体检中...', 'Checking...') : t('重新体检', 'Re-check')}
           </Button>
         )}
-        {tab === 'sshguard' && !isViewer && (
+        {section === 'defense' && defenseSub === 'sshd' && !isViewer && (
+        <SshdGuardPanel toast={toast} />
+      )}
+
+      {section === 'defense' && defenseSub === 'sshguard' && !isViewer && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
@@ -679,7 +733,11 @@ export function AuditsView({
         </div>
       )}
 
-      {tab === 'sshguard' && !isViewer && (
+      {section === 'defense' && defenseSub === 'sshd' && !isViewer && (
+        <SshdGuardPanel toast={toast} />
+      )}
+
+      {section === 'defense' && defenseSub === 'sshguard' && !isViewer && (
         <div className="flex-1 min-h-0 flex flex-col gap-3">
           <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -848,7 +906,7 @@ export function AuditsView({
         </div>
       )}
 
-      {tab === 'blacklist' && !isViewer && (
+      {section === 'defense' && defenseSub === 'blacklist' && !isViewer && (
         <ViewportCard
           header={
             <>
@@ -1095,6 +1153,6 @@ export function AuditsView({
         </Modal>
       )}
       {confirmDialog}
-    </PageShell>
+    </Wrapper>
   )
 }

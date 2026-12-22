@@ -79,7 +79,15 @@ function VertexIcon() {
   )
 }
 
-export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
+export function ToolsView({
+  toast,
+  role = 'admin',
+  embedded = false,
+}: {
+  toast: (m: string, err?: boolean) => void
+  role?: 'admin' | 'viewer'
+  embedded?: boolean
+}) {
   const isViewer = role === 'viewer'
   const { isSimple, setMode } = useUiMode()
   const { t } = useI18n()
@@ -1339,8 +1347,11 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
     )
   }
 
+  const Wrapper = embedded ? 'div' : PageShell
+  const wrapperProps = embedded ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
+
   return (
-    <PageShell>
+    <Wrapper {...wrapperProps}>
       {activePack === 'pt-pack' ? (
         <>
           <PageToolbar>
@@ -1520,6 +1531,7 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
           <PageToolbar>
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               <HeroTabs
+                variant={embedded ? 'secondary' : 'primary'}
                 value={filterTab}
                 onChange={(k) => setFilterTab(k as typeof filterTab)}
                 items={[
@@ -1807,6 +1819,6 @@ export function ToolsView({ toast, role = 'admin' }: { toast: (m: string, err?: 
         />
       )}
       {confirmDialog}
-    </PageShell>
+    </Wrapper>
   )
 }

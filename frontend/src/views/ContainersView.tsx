@@ -7,7 +7,7 @@ import { api, copyText, getCached, wsURL } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
-import { useHashTab } from '../lib/nav'
+import { useHashSubTab, useHashTab } from '../lib/nav'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
 import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
 import { DockerComposeTab } from '../components/containers/DockerComposeTab'
@@ -79,14 +79,13 @@ export function ContainersView({
   type ContainersResp = { installed: boolean; items: ContainerItem[] }
   const cachedC = getCached<ContainersResp>('/api/v1/docker/containers')
 
-  const [tab, setTab] = useHashTab<'containers' | 'apps' | 'compose' | 'images' | 'volumes' | 'networks'>('containers', [
+  const [tab, setTab] = useHashTab<'containers' | 'apps' | 'compose' | 'resources'>('containers', [
     'containers',
     'apps',
     'compose',
-    'images',
-    'volumes',
-    'networks',
+    'resources',
   ])
+  const [resTab, setResTab] = useHashSubTab<'images' | 'volumes' | 'networks'>('images', ['images', 'volumes', 'networks'])
   const [loaded, setLoaded] = useState(() => Boolean(cachedC))
   const [installed, setInstalled] = useState(() => cachedC?.installed ?? true)
   const [installingDocker, setInstallingDocker] = useState(false)
@@ -845,12 +844,10 @@ export function ContainersView({
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
-            { key: 'containers', label: t('容器列表', 'Containers') },
-            { key: 'apps', label: t('应用列表', 'App Catalog') },
-            { key: 'compose', label: 'Compose YAML' },
-            { key: 'images', label: t('镜像', 'Images') },
-            { key: 'volumes', label: t('数据卷', 'Volumes') },
-            { key: 'networks', label: t('网络', 'Networks') },
+            { key: 'containers', label: t('容器', 'Containers') },
+            { key: 'apps', label: t('应用商店', 'App Store') },
+            { key: 'compose', label: 'Compose' },
+            { key: 'resources', label: t('镜像与资源', 'Resources') },
           ]}
         />
 
@@ -1292,39 +1289,53 @@ export function ContainersView({
         />
       )}
 
-      {tab === 'images' && (
-        <DockerImagesTab
-          images={images}
-          isViewer={isViewer}
-          imgImportRef={imgImportRef}
-          onOpenPull={() => setPullModal(true)}
-          onShowLogs={(title, text) => setLogsModal({ title, text })}
-          onReload={load}
-          toast={toast}
-          confirm={confirm}
-        />
-      )}
-
-      {tab === 'volumes' && (
-        <DockerVolumesTab
-          volumes={volumes}
-          isViewer={isViewer}
-          onOpenCreate={() => setVolModal(true)}
-          onReload={load}
-          toast={toast}
-          confirm={confirm}
-        />
-      )}
-
-      {tab === 'networks' && (
-        <DockerNetworksTab
-          networks={networks}
-          isViewer={isViewer}
-          onOpenCreate={() => setNetModal(true)}
-          onReload={load}
-          toast={toast}
-          confirm={confirm}
-        />
+      {tab === 'resources' && (
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          <div className="shrink-0">
+            <HeroTabs
+              variant="secondary"
+              value={resTab}
+              onChange={(k) => setResTab(k as typeof resTab)}
+              items={[
+                { key: 'images', label: `${t('镜像', 'Images')} (${images.length})` },
+                { key: 'volumes', label: `${t('数据卷', 'Volumes')} (${volumes.length})` },
+                { key: 'networks', label: `${t('网络', 'Networks')} (${networks.length})` },
+              ]}
+            />
+          </div>
+          {resTab === 'images' && (
+            <DockerImagesTab
+              images={images}
+              isViewer={isViewer}
+              imgImportRef={imgImportRef}
+              onOpenPull={() => setPullModal(true)}
+              onShowLogs={(title, text) => setLogsModal({ title, text })}
+              onReload={load}
+              toast={toast}
+              confirm={confirm}
+            />
+          )}
+          {resTab === 'volumes' && (
+            <DockerVolumesTab
+              volumes={volumes}
+              isViewer={isViewer}
+              onOpenCreate={() => setVolModal(true)}
+              onReload={load}
+              toast={toast}
+              confirm={confirm}
+            />
+          )}
+          {resTab === 'networks' && (
+            <DockerNetworksTab
+              networks={networks}
+              isViewer={isViewer}
+              onOpenCreate={() => setNetModal(true)}
+              onReload={load}
+              toast={toast}
+              confirm={confirm}
+            />
+          )}
+        </div>
       )}
 
         </>

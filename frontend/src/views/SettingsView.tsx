@@ -3,7 +3,7 @@ import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { api, copyText, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
-import { navigateTo, useHashTab } from '../lib/nav'
+import { navigateTo, useHashSubTab, useHashTab } from '../lib/nav'
 import { QrCodeSvg } from '../components/QrCodeSvg'
 import { SettingsUsersTab } from '../components/settings/SettingsUsersTab'
 import { SettingsAiTab } from '../components/settings/SettingsAiTab'
@@ -75,18 +75,17 @@ export function SettingsView({
   onReloadMe: () => void
 }) {
   const isViewer = role === 'viewer'
-  const { lang, setLang, t } = useI18n()
+  const { t } = useI18n()
   const { isSimple, setMode } = useUiMode()
   const [simpleDetail, setSimpleDetail] = useState(false)
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useHashTab<'region' | 'sec' | 'mfa' | 'users' | 'ai' | 'about'>('region', [
-    'region',
+  const [tab, setTab] = useHashTab<'general' | 'sec' | 'ai' | 'about'>('general', [
+    'general',
     'sec',
-    'mfa',
-    'users',
     'ai',
     'about',
   ])
+  const [secSub, setSecSub] = useHashSubTab<'entrance' | 'mfa' | 'users'>('entrance', ['entrance', 'mfa', 'users'])
   const [settings, setSettings] = useState<Record<string, string>>(() => getCached<Record<string, string>>('/api/v1/settings') || {})
 
   const [currentPass, setCurrentPass] = useState('')
@@ -595,12 +594,20 @@ export function SettingsView({
           tlsSelfSigned={tlsStatus?.self_signed}
           tlsDaysLeft={tlsStatus?.days_left}
           aiSummary={defaultAI ? `${defaultAI.name} · ${defaultAI.model}` : ''}
-          version={sysVer?.version || 'v1.0.8'}
+          version={sysVer?.version || 'v1.0.9'}
           commit={sysVer?.commit}
           latestVersion={sysVer?.latest_version}
           hasUpdate={sysVer?.has_update}
           onOpenTab={(target) => {
-            setTab(target)
+            if (target === 'mfa') {
+              setTab('sec')
+              setSecSub('mfa')
+            } else if (target === 'sec') {
+              setTab('sec')
+              setSecSub('entrance')
+            } else {
+              setTab(target)
+            }
             setSimpleDetail(true)
           }}
           onCheckUpdate={async () => {
@@ -637,62 +644,41 @@ export function SettingsView({
             value={tab}
             onChange={(k) => setTab(k as typeof tab)}
             items={[
-              { key: 'region', label: t('区域节点与出站代理', 'Language, Region & Proxy') },
-              { key: 'sec', label: t('安全入口与面板 HTTPS', 'Security & Panel HTTPS') },
-              { key: 'mfa', label: t('2FA / 会话 / API Key', '2FA / Sessions / API Keys') },
-              { key: 'users', label: t('用户与角色', 'Users & Roles') },
-              { key: 'ai', label: t('AI 接口 (OpenAI 兼容)', 'AI Providers (OpenAI)') },
-              { key: 'about', label: t('更新与关于', 'Updates & About') },
+              { key: 'general', label: t('常规网络', 'General') },
+              { key: 'sec', label: t('安全访问', 'Security') },
+              { key: 'ai', label: t('AI 助手', 'AI') },
+              { key: 'about', label: t('更新关于', 'About') },
             ]}
           />
+          {tab === 'sec' && (
+            <HeroTabs
+              variant="secondary"
+              value={secSub}
+              onChange={(k) => setSecSub(k as typeof secSub)}
+              items={[
+                { key: 'entrance', label: t('入口与 HTTPS', 'Entrance & HTTPS') },
+                { key: 'mfa', label: t('2FA 与令牌', '2FA & Tokens') },
+                { key: 'users', label: t('用户与角色', 'Users & RBAC') },
+              ]}
+            />
+          )}
         </div>
       </PageToolbar>
 
-      {/* Network Region, Language & Proxy — Full-Width Full-Viewport Split */}
-      {tab === 'region' && (
+      {/* General Network Region & Proxy */}
+      {tab === 'general' && (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
           <ViewportCard
             className="min-h-[300px] lg:min-h-0"
             bodyClassName="p-4 sm:p-5 space-y-5"
-            header={<span className="font-semibold text-[12px]">{t('界面语言与上游网络区域', 'Language & Network Mirror Region')}</span>}
+            header={<span className="font-semibold text-[12px]">{t('上游网络镜像区域', 'Network Mirror Region')}</span>}
           >
             <div>
-              <div className="font-semibold text-[13px] mb-1">{t('界面语言 (默认简体中文)', 'Interface Language (Default: Chinese)')}</div>
-              <div className="text-[12px] text-[var(--text-muted)] mb-2.5">
-                {t('随时在简体中文与英文界面之间即时切换，自动保存至本地浏览器。', 'Switch instantaneously between Simplified Chinese and English.')}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Card
-                  onClick={() => setLang('zh')}
-                  className={`p-3.5 text-left cursor-pointer border rounded-xl shadow-none transition-colors ${
-                    lang === 'zh' ? 'border-[var(--text)] bg-[var(--surface-2)]' : 'border-[var(--border)] bg-[var(--bg-elevated)]'
-                  }`}
-                >
-                  <div className="font-semibold text-[13px] flex items-center justify-between">
-                    <span>简体中文 [默认]</span>
-                    <StatusDot ok={lang === 'zh'} />
-                  </div>
-                </Card>
-                <Card
-                  onClick={() => setLang('en')}
-                  className={`p-3.5 text-left cursor-pointer border rounded-xl shadow-none transition-colors ${
-                    lang === 'en' ? 'border-[var(--text)] bg-[var(--surface-2)]' : 'border-[var(--border)] bg-[var(--bg-elevated)]'
-                  }`}
-                >
-                  <div className="font-semibold text-[13px] flex items-center justify-between">
-                    <span>English</span>
-                    <StatusDot ok={lang === 'en'} />
-                  </div>
-                </Card>
-              </div>
-            </div>
-
-            <div className="border-t border-[var(--border)] pt-4">
               <div className="font-semibold text-[13px] mb-1">{t('全局网络镜像区域 (默认为国外直连)', 'Global Network Mirror Region (Default: Global)')}</div>
               <div className="text-[12px] text-[var(--text-muted)] mb-3">
                 {t(
-                  '切换「国内 CN」或「国外 Global」后，Docker Hub 镜像、Node.js、Python uv、Go GOPROXY 及软件安装器会自动联动切换上游加速节点。',
-                  'Automatically configures Docker Hub, Node.js, Python uv, Go GOPROXY, and installers for Global direct or China accelerated mirrors.',
+                  '切换「国内 CN」或「国外 Global」后，Docker Hub 镜像与软件安装器会自动联动切换上游加速节点。',
+                  'Automatically configures Docker Hub and installers for Global direct or China accelerated mirrors.',
                 )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -797,7 +783,7 @@ export function SettingsView({
       )}
 
       {/* Security Entrance & Migration — Full-Height 2-Column Split */}
-      {tab === 'sec' && (
+      {tab === 'sec' && secSub === 'entrance' && (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
           <ViewportCard
             className="min-h-[340px] lg:min-h-0"
@@ -918,11 +904,11 @@ export function SettingsView({
             <div className="border-t border-[var(--border)] pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
               <span>{t('IP 黑名单与 SSH 防爆破已收拢至「安全」；推送通道与告警规则已迁至「监控」。', 'IP Blacklist & SSH Guard moved to Security; Notifications moved to Monitors.')}</span>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" onPress={() => navigateTo('audits', 'blacklist')}>
+                <Button size="sm" variant="outline" onPress={() => navigateTo('monitors', 'security')}>
                   {t('黑名单 →', 'Blacklist →')}
                 </Button>
-                <Button size="sm" variant="outline" onPress={() => navigateTo('monitors', 'channels')}>
-                  {t('告警推送 →', 'Monitors →')}
+                <Button size="sm" variant="outline" onPress={() => navigateTo('monitors', 'alerts')}>
+                  {t('告警推送 →', 'Alerts →')}
                 </Button>
               </div>
             </div>
@@ -937,7 +923,7 @@ export function SettingsView({
               <span className="text-[var(--text-muted)]">
                 {t('整机迁移、备份与历史配置快照已统一收拢至「备份」中心。', 'Full panel migration and snapshots are unified in Backups.')}
               </span>
-              <Button size="sm" variant="outline" onPress={() => navigateTo('backups', 'migration')}>
+              <Button size="sm" variant="outline" onPress={() => navigateTo('monitors', 'backups')}>
                 {t('整机迁移 →', 'Migration →')}
               </Button>
             </div>
@@ -1074,7 +1060,7 @@ export function SettingsView({
       )}
 
       {/* 2FA, Sessions, API Keys — Full-Height Workspace */}
-      {tab === 'mfa' && (
+      {tab === 'sec' && secSub === 'mfa' && (
         <div className="flex-1 min-h-0 flex flex-col gap-3">
           <div className="shrink-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
             <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
@@ -1270,7 +1256,7 @@ export function SettingsView({
       )}
 
       {/* Users & Roles (RBAC) */}
-      {tab === 'users' && (
+      {tab === 'sec' && secSub === 'users' && (
         <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
           <SettingsUsersTab users={users} onReload={load} toast={toast} />
           <AccessControl users={users} onReload={load} toast={toast} />

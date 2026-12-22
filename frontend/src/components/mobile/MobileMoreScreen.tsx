@@ -10,6 +10,7 @@ import {
   Languages,
   LogOut,
   Moon,
+  Network,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -132,17 +133,39 @@ export function MobileMoreScreen({
             />
           )}
           <GroupRow
+            icon={<Network className="w-4 h-4" />}
+            label={t('网络与穿透工具', 'Network & Tools')}
+            onClick={() => {
+              navigateTo('network', 'tools')
+              onOpenSubNav('network')
+            }}
+          />
+          <GroupRow
             icon={<Archive className="w-4 h-4" />}
             label={t('备份快照', 'Backups')}
-            onClick={() => onOpenSubNav('backups')}
+            onClick={() => {
+              navigateTo('monitors', 'backups')
+              onOpenSubNav('monitors')
+            }}
           />
           {!isViewer && (
             <GroupRow
               icon={<CalendarClock className="w-4 h-4" />}
               label={t('计划任务', 'Cron Jobs')}
-              onClick={() => onOpenSubNav('crons')}
+              onClick={() => {
+                navigateTo('monitors', 'crons')
+                onOpenSubNav('monitors')
+              }}
             />
           )}
+          <GroupRow
+            icon={<ShieldCheck className="w-4 h-4" />}
+            label={t('安全与审计', 'Security & Audits')}
+            onClick={() => {
+              navigateTo('monitors', 'security')
+              onOpenSubNav('monitors')
+            }}
+          />
         </div>
       </section>
 

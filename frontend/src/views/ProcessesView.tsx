@@ -3,7 +3,6 @@ import { Button, Chip, Input, Label, Spinner } from '@heroui/react'
 import { api, copyText, fmtBytes, getCached } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
-import { useHashTab } from '../lib/nav'
 import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import {
   AutoScrollPre,
@@ -43,18 +42,30 @@ interface ServiceItem {
   custom: boolean
 }
 
-export function ProcessesView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
+export function ProcessesView({
+  toast,
+  role = 'admin',
+  embeddedMode,
+}: {
+  toast: (m: string, err?: boolean) => void
+  role?: 'admin' | 'viewer'
+  embeddedMode?: 'procs' | 'logs'
+}) {
   const isViewer = role === 'viewer'
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const cachedProcs = getCached<ProcItem[]>('/api/v1/processes?q=')
   const cachedSvcs = getCached<ServiceItem[]>('/api/v1/services')
-  const [tab, setTab] = useHashTab<'procs' | 'services' | 'journal' | 'logs'>('procs', [
-    'procs',
-    'services',
-    'journal',
-    'logs',
-  ])
+  const [tab, setTab] = useState<'procs' | 'services' | 'journal' | 'logs'>(
+    embeddedMode === 'logs' ? 'journal' : 'procs',
+  )
+  useEffect(() => {
+    if (embeddedMode === 'logs') {
+      setTab((prev) => (prev === 'journal' || prev === 'logs' ? prev : 'journal'))
+    } else if (embeddedMode === 'procs') {
+      setTab((prev) => (prev === 'procs' || prev === 'services' ? prev : 'procs'))
+    }
+  }, [embeddedMode])
   const tabRef = useRef(tab)
   tabRef.current = tab
   const [loaded, setLoaded] = useState(() => Boolean(cachedProcs))
@@ -184,7 +195,6 @@ export function ProcessesView({ toast, role = 'admin' }: { toast: (m: string, er
     if (isViewer && tab === 'logs') {
       setTab('procs')
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isViewer, tab])
 
   useEffect(() => {
@@ -221,18 +231,33 @@ export function ProcessesView({ toast, role = 'admin' }: { toast: (m: string, er
     if (selectedLog) readSelectedLog(selectedLog)
   }, pollSelectedLog ? 5000 : null, false)
 
+  const Wrapper = embeddedMode ? 'div' : PageShell
+  const wrapperProps = embeddedMode ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
+  const tabItems = embeddedMode === 'procs'
+    ? [
+        { key: 'procs', label: t('进程列表', 'Processes') },
+        { key: 'services', label: t('Systemd 服务', 'Systemd Services') },
+      ]
+    : embeddedMode === 'logs'
+      ? [
+          { key: 'journal', label: t('Journald 日志', 'Journal Logs') },
+          ...(isViewer ? [] : [{ key: 'logs', label: t('日志中心 (/var/log)', 'Log Center') }]),
+        ]
+      : [
+          { key: 'procs', label: t('进程管理', 'Processes') },
+          { key: 'services', label: t('Systemd 服务', 'Systemd Services') },
+          { key: 'journal', label: t('Journald 日志', 'Journal Logs') },
+          ...(isViewer ? [] : [{ key: 'logs', label: t('日志中心 (/var/log)', 'Log Center') }]),
+        ]
+
   return (
-    <PageShell>
+    <Wrapper {...wrapperProps}>
       <PageToolbar>
         <HeroTabs
+          variant={embeddedMode ? 'secondary' : 'primary'}
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
-          items={[
-            { key: 'procs', label: t('进程管理', 'Processes') },
-            { key: 'services', label: t('Systemd 服务', 'Systemd Services') },
-            { key: 'journal', label: t('Journald 日志', 'Journal Logs') },
-            ...(isViewer ? [] : [{ key: 'logs', label: t('日志中心 (/var/log)', 'Log Center') }]),
-          ]}
+          items={tabItems}
         />
 
         {tab === 'procs' && (
@@ -740,6 +765,6 @@ export function ProcessesView({ toast, role = 'admin' }: { toast: (m: string, er
         }}
       />
       {confirmDialog}
-    </PageShell>
+    </Wrapper>
   )
 }

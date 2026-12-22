@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
+import { Suspense, lazy, useEffect, useState } from 'react'
+import { Button, Card, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { api, copyText, fmtBytes, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { useHashTab } from '../lib/nav'
+import { useUiMode } from '../lib/uiMode'
+import { useHashSubTab, useHashTab } from '../lib/nav'
 import { WireGuardTab } from '../components/network/WireGuardTab'
 import { FirewallTab } from '../components/network/FirewallTab'
 import {
@@ -12,6 +13,8 @@ import {
   TrafficSummary,
   TrafficTab,
 } from '../components/network/NetworkInspectTabs'
+
+const ToolsView = lazy(() => import('./ToolsView').then((m) => ({ default: m.ToolsView })))
 import { QrCodeSvg } from '../components/QrCodeSvg'
 import {
   ConfirmDialog,
@@ -124,6 +127,7 @@ interface ListeningPort {
 
 export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
   const isViewer = role === 'viewer'
+  const { isSimple } = useUiMode()
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const cachedWG = getCached<{ config: WGConfig; peers: WGPeer[] }>('/api/v1/wg/topology')
@@ -132,15 +136,17 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
   const cachedLP = getCached<ListeningPort[]>('/api/v1/firewall/listening-ports')
   const cachedNodes = getCached<NodeSummary[]>('/api/v1/nodes', 'local')
 
-  const [tab, setTab] = useHashTab<'interfaces' | 'routes' | 'traffic' | 'wg' | 'forward' | 'multi_front' | 'firewall'>('wg', [
-    'interfaces',
-    'routes',
-    'traffic',
-    'wg',
+  const [tab, setTab] = useHashTab<'overview' | 'tools' | 'forward' | 'wg' | 'firewall'>('overview', [
+    'overview',
+    'tools',
     'forward',
-    'multi_front',
+    'wg',
     'firewall',
   ])
+  const [rawOvSub, setOvSubTab] = useHashSubTab<'traffic' | 'routes' | 'interfaces'>('traffic', ['traffic', 'routes', 'interfaces'])
+  const ovSubTab: 'traffic' | 'routes' = rawOvSub === 'routes' ? 'routes' : 'traffic'
+  const [rawFwdSub, setFwdSubTab] = useHashSubTab<'rules' | 'forward' | 'multi_front'>('rules', ['rules', 'forward', 'multi_front'])
+  const fwdSubTab: 'rules' | 'multi_front' = rawFwdSub === 'multi_front' ? 'multi_front' : 'rules'
   const [loaded, setLoaded] = useState(() => Boolean(cachedWG))
   const [netInfo, setNetInfo] = useState<NetworkOverview | null>(null)
   const [routesSubTab, setRoutesSubTab] = useState<'conns' | 'routes' | 'neighbors'>('conns')
@@ -294,14 +300,14 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
   }
 
   useEffect(() => {
-    if (tab === 'multi_front') {
+    if (tab === 'forward' && fwdSubTab === 'multi_front') {
       loadMatrix(originNodeId, selectedFrontId)
     }
-    if (tab === 'routes') {
+    if (tab === 'overview' && ovSubTab === 'routes') {
       loadNetTables()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, originNodeId, selectedFrontId, frontMode])
+  }, [tab, ovSubTab, fwdSubTab, originNodeId, selectedFrontId, frontMode])
 
   const load = async () => {
     try {
@@ -338,7 +344,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
     const onNode = () => {
       load()
       setNetTables(null)
-      if (tab === 'routes') loadNetTables()
+      if (tab === 'overview' && ovSubTab === 'routes') loadNetTables()
     }
     const onNodesUpdated = (ev: Event) => {
       const list = (ev as CustomEvent<NodeSummary[]>).detail
@@ -355,6 +361,14 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  if (isSimple) {
+    return (
+      <Suspense fallback={<div className="flex items-center gap-2 mono text-[12px] text-[var(--text-subtle)] p-6"><Spinner size="sm" color="current" /><span>{t('加载中...', 'Loading...')}</span></div>}>
+        <ToolsView toast={toast} role={role} />
+      </Suspense>
+    )
+  }
+
   return (
     <PageShell>
       <PageToolbar>
@@ -362,18 +376,16 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
-            { key: 'interfaces', label: t('网卡 & 连接', 'Interfaces & Conns') },
-            { key: 'routes', label: t('路由 & 连接', 'Routes & Conns') },
-            { key: 'traffic', label: t('月流量配额', 'Traffic & Quota') },
-            { key: 'wg', label: t('WireGuard 组网', 'WireGuard Mesh') },
-            { key: 'forward', label: t('端口转发', 'Port Forwards') },
-            { key: 'multi_front', label: t('多点前置 / 负载均衡', 'Multi-Node Fronting') },
-            { key: 'firewall', label: t('主机防火墙', 'Firewall') },
+            { key: 'overview', label: t('接口流量', 'Interfaces & Traffic') },
+            { key: 'tools', label: t('穿透工具', 'Tools & Tunnels') },
+            { key: 'forward', label: t('转发前置', 'Forwards') },
+            { key: 'wg', label: 'WireGuard' },
+            { key: 'firewall', label: t('防火墙', 'Firewall') },
           ]}
         />
 
         <div className="flex flex-wrap items-center gap-2">
-          {tab === 'multi_front' && (
+          {tab === 'forward' && fwdSubTab === 'multi_front' && (
             <>
               <Button size="sm" variant="outline" onPress={() => loadMatrix(originNodeId, selectedFrontId)} isDisabled={matrixLoading}>
                 {matrixLoading ? t('扫描中...', 'Scanning...') : t('刷新扫描端口', 'Rescan Ports')}
@@ -429,7 +441,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
               )}
             </>
           )}
-          {tab === 'traffic' && !isViewer && (
+          {tab === 'overview' && ovSubTab === 'traffic' && !isViewer && (
             <Button
               size="sm"
               variant="outline"
@@ -449,7 +461,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
               {t('重置本周期计数', 'Reset Cycle')}
             </Button>
           )}
-          {tab === 'routes' && (
+          {tab === 'overview' && ovSubTab === 'routes' && (
             <Button size="sm" variant="outline" onPress={() => loadNetTables()}>
               {t('刷新', 'Refresh')}
             </Button>
@@ -499,7 +511,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
               </Button>
             </>
           )}
-          {tab === 'forward' && !isViewer && (
+          {tab === 'forward' && fwdSubTab === 'rules' && !isViewer && (
             <Button
               size="sm"
               variant="primary"
@@ -558,38 +570,72 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
         </div>
       </PageToolbar>
 
-      {!loaded ? (
+      {tab === 'tools' ? (
+        <Suspense fallback={<LoadingCard rows={6} />}>
+          <ToolsView toast={toast} role={role} embedded />
+        </Suspense>
+      ) : !loaded ? (
         <LoadingCard rows={6} />
       ) : (
       <>
-      {tab === 'interfaces' && <InterfacesTab netInfo={netInfo} />}
-
-      {tab === 'routes' && (
-        <RoutesTab
-          routesSubTab={routesSubTab}
-          setRoutesSubTab={setRoutesSubTab}
-          connProto={connProto}
-          setConnProto={setConnProto}
-          connState={connState}
-          setConnState={setConnState}
-          connQ={connQ}
-          setConnQ={setConnQ}
-          netTables={netTables}
-          loadNetTables={loadNetTables}
-        />
+      {tab === 'overview' && (
+        <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto">
+          <div className="shrink-0">
+            <HeroTabs
+              variant="secondary"
+              value={ovSubTab}
+              onChange={(k) => setOvSubTab(k as typeof ovSubTab)}
+              items={[
+                { key: 'traffic', label: t('月流量与网卡', 'Traffic & NICs') },
+                { key: 'routes', label: t('路由与连接', 'Routes & Conns') },
+              ]}
+            />
+          </div>
+          {ovSubTab === 'traffic' ? (
+            <div className="space-y-3">
+              {traffic && (
+                <TrafficTab
+                  traffic={traffic}
+                  setTraffic={setTraffic}
+                  isViewer={isViewer}
+                  toast={toast}
+                  onReload={load}
+                />
+              )}
+              <InterfacesTab netInfo={netInfo} />
+            </div>
+          ) : (
+            <RoutesTab
+              routesSubTab={routesSubTab}
+              setRoutesSubTab={setRoutesSubTab}
+              connProto={connProto}
+              setConnProto={setConnProto}
+              connState={connState}
+              setConnState={setConnState}
+              connQ={connQ}
+              setConnQ={setConnQ}
+              netTables={netTables}
+              loadNetTables={loadNetTables}
+            />
+          )}
+        </div>
       )}
 
-      {tab === 'traffic' && traffic && (
-        <TrafficTab
-          traffic={traffic}
-          setTraffic={setTraffic}
-          isViewer={isViewer}
-          toast={toast}
-          onReload={load}
-        />
+      {tab === 'forward' && (
+        <div className="shrink-0 mb-1">
+          <HeroTabs
+            variant="secondary"
+            value={fwdSubTab}
+            onChange={(k) => setFwdSubTab(k as typeof fwdSubTab)}
+            items={[
+              { key: 'rules', label: t('端口转发', 'Port Forwards') },
+              { key: 'multi_front', label: t('多点前置 / 负载均衡', 'Multi-Node Fronting') },
+            ]}
+          />
+        </div>
       )}
 
-      {tab === 'multi_front' && (() => {
+      {tab === 'forward' && fwdSubTab === 'multi_front' && (() => {
         const fronts = matrix?.front_nodes || []
         const activeFrontObj = fronts.find((f) => f.id === selectedFrontId) || null
         const occupiedSet = new Set<number>(
@@ -974,7 +1020,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
       )}
 
       {/* Forwards Tab */}
-      {tab === 'forward' && (
+      {tab === 'forward' && fwdSubTab === 'rules' && (
         <ViewportCard>
           <div className="table-wrap">
             <table className="panel-table">

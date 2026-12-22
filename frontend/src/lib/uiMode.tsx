@@ -16,9 +16,8 @@ export const SIMPLE_DEFAULT_NAVS: string[] = [
   'websites',
   'containers',
   'databases',
-  'tools',
+  'network',
   'files',
-  'backups',
   'settings',
 ]
 
@@ -27,7 +26,7 @@ export const LOCKED_NAVS = new Set<string>(['dashboard', 'settings'])
 const ALL_NAV_KEYS = NAV_META.map((m) => m.key)
 
 function storageKeyForMode(mode: UiMode): string {
-  return `${NAV_PREFS_KEY_PREFIX}${mode}-v1`
+  return `${NAV_PREFS_KEY_PREFIX}${mode}-v2`
 }
 
 export function loadUiMode(): UiMode {

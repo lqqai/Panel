@@ -139,7 +139,7 @@ export function SimpleDashboard({
     attentions.push({
       label: t('还没有设置定期备份', 'No scheduled backup configured'),
       cta: t('去备份', 'Backup'),
-      onClick: () => onNavigate('backups'),
+      onClick: () => navigateTo('monitors', 'backups'),
     })
   }
 
@@ -190,7 +190,7 @@ export function SimpleDashboard({
 
         {/* Disk */}
         <Card
-          onClick={() => onNavigate('disks')}
+          onClick={() => navigateTo('hostsys', 'disks')}
           className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs cursor-pointer transition-colors"
         >
           <div className="flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-muted)]">
@@ -213,7 +213,7 @@ export function SimpleDashboard({
 
         {/* Network */}
         <Card
-          onClick={() => navigateTo('network', 'traffic')}
+          onClick={() => navigateTo('network', 'overview')}
           className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs cursor-pointer transition-colors"
         >
           <div className="flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-muted)]">

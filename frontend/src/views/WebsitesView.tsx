@@ -3,7 +3,7 @@ import { Button, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Globe } from 'lucide-react'
 import { api, copyText, fmtTime, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { navigateTo, useHashTab } from '../lib/nav'
+import { navigateTo, useHashSubTab, useHashTab } from '../lib/nav'
 import { useUiMode } from '../lib/uiMode'
 import { SimpleWebsitesStudio } from '../components/websites/SimpleWebsitesStudio'
 import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
@@ -119,13 +119,13 @@ export function WebsitesView({
     typeof v === 'string' ? { version: v, tag: '' } : v,
   )
 
-  const [tab, setTab] = useHashTab<'sites' | 'logs' | 'certs' | 'dns' | 'ddns'>('sites', [
+  const [tab, setTab] = useHashTab<'sites' | 'certs' | 'dns' | 'logs'>('sites', [
     'sites',
-    'logs',
     'certs',
     'dns',
-    'ddns',
+    'logs',
   ])
+  const [dnsSubTab, setDnsSubTab] = useHashSubTab<'records' | 'ddns'>('records', ['records', 'ddns'])
   const [loaded, setLoaded] = useState(() => Boolean(cachedWS))
   const [engineInstalled, setEngineInstalled] = useState(() => cachedWS?.engine_installed ?? false)
   const [engine, setEngine] = useState(() => cachedWS?.engine ?? '')
@@ -387,7 +387,7 @@ export function WebsitesView({
   }
 
   useEffect(() => {
-    if (isViewer && (tab === 'certs' || tab === 'dns' || tab === 'ddns')) {
+    if (isViewer && (tab === 'certs' || tab === 'dns')) {
       setTab('sites')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -486,19 +486,18 @@ export function WebsitesView({
           onChange={(k) => setTab(k as typeof tab)}
           items={[
             { key: 'sites', label: t('站点', 'Sites') },
-            { key: 'logs', label: t('站点日志', 'Site Logs') },
-            ...(isViewer
-              ? []
-              : [
-                  { key: 'certs', label: t('证书 (ACME / PEM)', 'Certificates (ACME / PEM)') },
-                  { key: 'dns', label: t('DNS 解析与接口', 'DNS Records & API') },
-                  { key: 'ddns', label: 'DDNS' },
-                ]),
+            ...(!isViewer
+              ? [
+                  { key: 'certs', label: t('证书', 'Certificates') },
+                  { key: 'dns', label: t('DNS / DDNS', 'DNS / DDNS') },
+                ]
+              : []),
+            { key: 'logs', label: t('日志', 'Logs') },
           ]}
         />
 
         <div className="flex flex-wrap items-center gap-2">
-          {engineInstalled && (
+          {tab === 'sites' && engineInstalled && (
             <>
               <Chip size="sm" variant="soft" className="mono gap-1.5 px-2.5">
                 <StatusDot ok />
@@ -521,7 +520,7 @@ export function WebsitesView({
                             : t('已关闭默认阻断', 'Default unmatched host blocking disabled'),
                         )
                       }}
-                      label={t('阻断 IP 直访与未绑定域名', 'Block Direct IP & Unbound Hosts')}
+                      label={t('阻断 IP 直访', 'Block Unbound')}
                     />
                   </div>
                   <Button
@@ -564,7 +563,7 @@ export function WebsitesView({
                     isDisabled={installing}
                     onPress={() => setUninstallEngineConfirm(true)}
                   >
-                    {t('切换 / 卸载引擎', 'Switch / Uninstall')}
+                    {t('引擎管理', 'Engine')}
                   </Button>
                 </>
               )}
@@ -574,7 +573,7 @@ export function WebsitesView({
           {tab === 'sites' && loaded && engineInstalled && !isViewer && (
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onPress={() => setDiscoverOpen(true)}>
-                {t('扫描已有站点', 'Scan Sites')}
+                {t('扫描站点', 'Scan Sites')}
               </Button>
               <Button
                 size="sm"
@@ -591,19 +590,19 @@ export function WebsitesView({
           {tab === 'certs' && !isViewer && (
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onPress={() => setCertModal(true)}>
-                {t('+ 上传证书 (PEM)', '+ Upload Cert (PEM)')}
+                {t('+ 上传 PEM', '+ Upload PEM')}
               </Button>
               <Button size="sm" variant="primary" onPress={() => { setANodeId(getActiveNodeId()); setAcmeModal(true) }}>
-                {t('+ ACME 自动申请证书', '+ Issue ACME Cert')}
+                {t('+ ACME 申请', '+ Issue ACME')}
               </Button>
             </div>
           )}
-          {tab === 'dns' && !isViewer && (
+          {tab === 'dns' && dnsSubTab === 'records' && !isViewer && (
             <Button size="sm" variant="primary" onPress={() => setDnsModal(true)}>
               {t('+ 添加 DNS 凭据', '+ Add DNS Credential')}
             </Button>
           )}
-          {tab === 'ddns' && !isViewer && (
+          {tab === 'dns' && dnsSubTab === 'ddns' && !isViewer && (
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
@@ -1133,7 +1132,43 @@ export function WebsitesView({
         </ViewportCard>
       ))}
 
-      {tab === 'dns' && !isViewer && (!loaded ? <LoadingCard rows={5} /> : (
+      {tab === 'dns' && !isViewer && (
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          <div className="shrink-0">
+            <HeroTabs
+              variant="secondary"
+              value={dnsSubTab}
+              onChange={(k) => setDnsSubTab(k as typeof dnsSubTab)}
+              items={[
+                { key: 'records', label: t('DNS 解析与凭据', 'DNS Records') },
+                { key: 'ddns', label: `DDNS (${ddnsList.length})` },
+              ]}
+            />
+          </div>
+          {dnsSubTab === 'ddns' ? (
+            <SiteDdnsTab
+              ddnsList={ddnsList}
+              dnsAccounts={dnsAccounts}
+              toast={toast}
+              confirm={confirm}
+              onReload={load}
+              onEdit={(d) => {
+                setDdnsEditId(d.id)
+                setDdnsName(d.name)
+                setDdnsAccId(d.dns_account_id)
+                setDdnsDomain(d.domain)
+                setDdnsRecName(d.record_name)
+                setDdnsRecType(d.record_type)
+                setDdnsIPSource(d.ip_source)
+                setDdnsInterval(String(d.interval_sec))
+                setDdnsTTL(String(d.ttl))
+                setDdnsProxied(d.proxied)
+                setDdnsModal(true)
+              }}
+            />
+          ) : !loaded ? (
+            <LoadingCard rows={5} />
+          ) : (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-3">
           <ViewportCard className="min-h-[240px] lg:min-h-0" header={<span className="font-semibold text-[12px]">{t('已配置 DNS 接口账号', 'DNS Provider Accounts')}</span>}>
             <div className="table-wrap">
@@ -1307,7 +1342,9 @@ export function WebsitesView({
             </div>
           </ViewportCard>
         </div>
-      ))}
+          )}
+        </div>
+      )}
 
         </>
       )}
@@ -1640,28 +1677,7 @@ export function WebsitesView({
         }}
       />
 
-      {tab === 'ddns' && !isViewer && (
-        <SiteDdnsTab
-          ddnsList={ddnsList}
-          dnsAccounts={dnsAccounts}
-          toast={toast}
-          confirm={confirm}
-          onReload={load}
-          onEdit={(d) => {
-            setDdnsEditId(d.id)
-            setDdnsName(d.name)
-            setDdnsAccId(d.dns_account_id)
-            setDdnsDomain(d.domain)
-            setDdnsRecName(d.record_name)
-            setDdnsRecType(d.record_type)
-            setDdnsIPSource(d.ip_source)
-            setDdnsInterval(String(d.interval_sec))
-            setDdnsTTL(String(d.ttl))
-            setDdnsProxied(d.proxied)
-            setDdnsModal(true)
-          }}
-        />
-      )}
+
 
       {ddnsModal && (
         <SiteDdnsModal

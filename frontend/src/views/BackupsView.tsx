@@ -4,7 +4,7 @@ import { Archive } from 'lucide-react'
 import { api, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
-import { useHashTab } from '../lib/nav'
+import { useHashSubTab } from '../lib/nav'
 import { SimpleBackupsHub } from '../components/backups/SimpleBackupsHub'
 import {
   ConfirmDialog,
@@ -48,12 +48,20 @@ interface SnapshotRec {
   created_at: number
 }
 
-export function BackupsView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
+export function BackupsView({
+  toast,
+  role = 'admin',
+  embedded = false,
+}: {
+  toast: (m: string, err?: boolean) => void
+  role?: 'admin' | 'viewer'
+  embedded?: boolean
+}) {
   const { t } = useI18n()
   const { isSimple, setMode } = useUiMode()
   const { confirm, confirmDialog } = useConfirmDialog()
   const isViewer = role === 'viewer'
-  const [tab, setTab] = useHashTab<'backups' | 'storages' | 'snapshots' | 'migration'>('backups', [
+  const [tab, setTab] = useHashSubTab<'backups' | 'storages' | 'snapshots' | 'migration'>('backups', [
     'backups',
     'storages',
     'snapshots',
@@ -136,8 +144,11 @@ export function BackupsView({ toast, role = 'admin' }: { toast: (m: string, err?
 
   const filteredBackups = backups.filter((b) => catFilter === 'all' || b.category === catFilter)
 
+  const Wrapper = embedded ? 'div' : PageShell
+  const wrapperProps = embedded ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
+
   return (
-    <PageShell>
+    <Wrapper {...wrapperProps}>
       {isSimple ? (
         <SimpleBackupsHub
           backups={backups}
@@ -159,6 +170,7 @@ export function BackupsView({ toast, role = 'admin' }: { toast: (m: string, err?
         <>
       <PageToolbar>
         <HeroTabs
+          variant={embedded ? 'secondary' : 'primary'}
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
@@ -723,6 +735,6 @@ export function BackupsView({ toast, role = 'admin' }: { toast: (m: string, err?
         }}
       />
       {confirmDialog}
-    </PageShell>
+    </Wrapper>
   )
 }

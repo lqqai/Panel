@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
 import { api, copyText, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { useHashTab } from '../lib/nav'
+import { useHashSubTab } from '../lib/nav'
 import { AlertsPresetSilencePanel } from '../components/monitors/AlertsPresetSilencePanel'
 import {
   HeroCheckbox,
@@ -118,17 +118,33 @@ const CHANNEL_HINTS: Partial<Record<ChannelType, { zh: string; en: string }>> = 
   ntfy: { zh: '在手机安装 ntfy App 并订阅同名 Topic；公共服务器上 Topic 名请足够随机。', en: 'Install the ntfy app and subscribe to the same topic; use a random topic on public servers.' },
 }
 
-export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
+export function MonitorsView({
+  toast,
+  role = 'admin',
+  embeddedGroup,
+}: {
+  toast: (m: string, err?: boolean) => void
+  role?: 'admin' | 'viewer'
+  embeddedGroup?: 'uptime' | 'alerts'
+}) {
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const isViewer = role === 'viewer'
-  const [tab, setTab] = useHashTab<'uptime' | 'rules' | 'events' | 'channels' | 'statuspage'>('uptime', [
-    'uptime',
-    'rules',
-    'events',
-    'channels',
-    'statuspage',
-  ])
+  const [rawTab, setRawTab] = useHashSubTab<'uptime' | 'statuspage' | 'rules' | 'events' | 'channels'>(
+    embeddedGroup === 'alerts' ? 'rules' : 'uptime',
+    ['uptime', 'statuspage', 'rules', 'events', 'channels'],
+  )
+  const tab: 'uptime' | 'rules' | 'events' | 'channels' | 'statuspage' =
+    embeddedGroup === 'uptime'
+      ? rawTab === 'statuspage'
+        ? 'statuspage'
+        : 'uptime'
+      : embeddedGroup === 'alerts'
+        ? rawTab === 'events' || rawTab === 'channels'
+          ? rawTab
+          : 'rules'
+        : rawTab
+  const setTab = (next: 'uptime' | 'rules' | 'events' | 'channels' | 'statuspage') => setRawTab(next)
 
   const [monitors, setMonitors] = useState<UptimeMonitor[]>([])
   const [rules, setRules] = useState<AlertRule[]>([])
@@ -250,19 +266,35 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
     toast(t('告警策略已保存', 'Alert policy saved'))
   }
 
+  const Wrapper = embeddedGroup ? 'div' : PageShell
+  const wrapperProps = embeddedGroup ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
+  const monTabItems = embeddedGroup === 'uptime'
+    ? [
+        { key: 'uptime', label: t('站点与端口拨测', 'Uptime Monitors') },
+        { key: 'statuspage', label: t('公开状态页', 'Status Page') },
+      ]
+    : embeddedGroup === 'alerts'
+      ? [
+          { key: 'rules', label: t('告警规则', 'Alert Rules') },
+          { key: 'events', label: t('告警事件', 'Alert Events') },
+          ...(isViewer ? [] : [{ key: 'channels', label: t('推送通道', 'Channels') }]),
+        ]
+      : [
+          { key: 'uptime', label: t('站点 & 端口拨测', 'Uptime Monitors') },
+          { key: 'rules', label: t('告警规则', 'Alert Rules') },
+          { key: 'events', label: t('告警事件历史', 'Alert Events') },
+          ...(isViewer ? [] : [{ key: 'channels', label: t('推送通道', 'Notification Channels') }]),
+          { key: 'statuspage', label: t('公开状态页', 'Status Page') },
+        ]
+
   return (
-    <PageShell>
+    <Wrapper {...wrapperProps}>
       <PageToolbar>
         <HeroTabs
+          variant={embeddedGroup ? 'secondary' : 'primary'}
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
-          items={[
-            { key: 'uptime', label: t('站点 & 端口拨测', 'Uptime Monitors') },
-            { key: 'rules', label: t('告警规则', 'Alert Rules') },
-            { key: 'events', label: t('告警事件历史', 'Alert Events') },
-            ...(isViewer ? [] : [{ key: 'channels', label: t('推送通道', 'Notification Channels') }]),
-            { key: 'statuspage', label: t('公开状态页', 'Status Page') },
-          ]}
+          items={monTabItems}
         />
         <div className="flex flex-wrap gap-2">
           {tab === 'uptime' && (
@@ -1266,6 +1298,6 @@ export function MonitorsView({ toast, role = 'admin' }: { toast: (m: string, err
         </Modal>
       )}
       {confirmDialog}
-    </PageShell>
+    </Wrapper>
   )
 }

@@ -36,13 +36,9 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
   const { confirm, confirmDialog } = useConfirmDialog()
   const cachedServers = getCached<DBServer[]>('/api/v1/databases/servers')
 
-  const [tab, setTab] = useHashTab<'postgresql' | 'mysql' | 'mariadb' | 'redis' | 'sqlite'>('postgresql', [
-    'postgresql',
-    'mysql',
-    'mariadb',
-    'redis',
-    'sqlite',
-  ])
+  const [tab, setTab] = useHashTab<'instances' | 'sqlite'>('instances', ['instances', 'sqlite'])
+  const [engineFilter, setEngineFilter] = useState<'all' | 'postgresql' | 'mysql' | 'mariadb' | 'redis'>('all')
+  const [installEngine, setInstallEngine] = useState<'postgresql' | 'mysql' | 'mariadb' | 'redis'>('postgresql')
   const [loaded, setLoaded] = useState(() => Boolean(cachedServers))
   const [servers, setServers] = useState<DBServer[]>(() => cachedServers || [])
 
@@ -194,10 +190,12 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
   }
 
   const openLocalInstall = () => {
+    const defPort = installEngine === 'mysql' || installEngine === 'mariadb' ? 3306 : installEngine === 'redis' ? 6379 : 5432
+    const defUser = installEngine === 'mysql' || installEngine === 'mariadb' ? 'root' : installEngine === 'redis' ? '' : 'postgres'
     setExternalMode(false)
     setDeployMode('container')
-    setExtPort(defaultPort)
-    setExtUser(defaultAdminUser)
+    setExtPort(defPort)
+    setExtUser(defUser)
     setExtPass('')
     setInstallModal(true)
     loadHostEnv()
@@ -232,47 +230,46 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
 
   useEffect(() => {
     if (isViewer && tab === 'sqlite') {
-      setTab('postgresql')
+      setTab('instances')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isViewer, tab])
 
   useEffect(() => {
-    if (tab !== 'postgresql' && tab !== 'mysql' && tab !== 'mariadb' && tab !== 'redis') return
-    api<{ versions: string[] }>(`/api/v1/catalog/versions?target=${tab}`, { silentError: true })
+    api<{ versions: string[] }>(`/api/v1/catalog/versions?target=${installEngine}`, { silentError: true })
       .then((res) => {
         const list =
           res.versions && res.versions.length > 0
             ? res.versions
-            : tab === 'mariadb'
+            : installEngine === 'mariadb'
               ? ['11.4', '10.11']
-              : tab === 'mysql'
+              : installEngine === 'mysql'
                 ? ['8.4', '8.0']
-                : tab === 'redis'
+                : installEngine === 'redis'
                   ? ['7.4', '7', '7.4-alpine', '7-alpine']
                   : ['17', '16', '15', '17-alpine', '16-alpine']
         setDbVersions(list)
       })
       .catch(() => {})
-  }, [tab])
+  }, [installEngine])
 
-  const activeVersions = deployMode === 'native' ? nativeVersionsFor(tab) : dbVersions
+  const activeVersions = deployMode === 'native' ? nativeVersionsFor(installEngine) : dbVersions
 
   useEffect(() => {
     if (activeVersions.length > 0 && !activeVersions.includes(dbVersion)) {
       setDbVersion(activeVersions[0])
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deployMode, tab, dbVersions])
+  }, [deployMode, installEngine, dbVersions])
 
   const versionOptions = activeVersions.map((v, idx) => {
     if (deployMode === 'native') {
-      if (tab === 'redis' && v === 'latest') {
+      if (installEngine === 'redis' && v === 'latest') {
         return { value: v, label: t('latest (官方源最新稳定版)', 'latest (Official Repo Latest)') }
       }
       return { value: v, label: idx === 0 ? `${v} (${t('官方源，推荐', 'Official Repo, Recommended')})` : v }
     }
-    if (tab === 'postgresql' || tab === 'redis') {
+    if (installEngine === 'postgresql' || installEngine === 'redis') {
       if (v.includes('alpine')) {
         return { value: v, label: `${v} (${t('Alpine 轻量', 'Alpine')})` }
       }
@@ -284,10 +281,10 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
     return { value: v, label: idx === 0 ? `${v} (${t('官方，推荐', 'Official, Recommended')})` : v }
   })
 
-  const engineServers = servers.filter((s) => s.engine === tab)
-  const defaultPort = tab === 'mysql' || tab === 'mariadb' ? 3306 : tab === 'redis' ? 6379 : 5432
-  const defaultAdminUser = tab === 'mysql' || tab === 'mariadb' ? 'root' : tab === 'redis' ? '' : 'postgres'
-  const isEngineTab = tab === 'postgresql' || tab === 'mysql' || tab === 'mariadb' || tab === 'redis'
+  const engineServers = engineFilter === 'all' ? servers : servers.filter((s) => s.engine === engineFilter)
+  const defaultPort = installEngine === 'mysql' || installEngine === 'mariadb' ? 3306 : installEngine === 'redis' ? 6379 : 5432
+  const defaultAdminUser = installEngine === 'mysql' || installEngine === 'mariadb' ? 'root' : installEngine === 'redis' ? '' : 'postgres'
+  const isEngineTab = tab === 'instances'
 
   return (
     <PageShell>
@@ -297,10 +294,10 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
           isViewer={isViewer}
           onManageServer={(s) => {
             setManageServer(s)
-            setTab(s.engine as typeof tab)
+            setTab('instances')
           }}
           onQuickInstall={(engine) => {
-            setTab(engine)
+            setInstallEngine(engine)
             setExternalMode(false)
             setDeployMode('container')
             setBindAddr('127.0.0.1')
@@ -315,16 +312,13 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
-            { key: 'postgresql', label: 'PostgreSQL' },
-            { key: 'mysql', label: 'MySQL' },
-            { key: 'mariadb', label: 'MariaDB' },
-            { key: 'redis', label: 'Redis' },
+            { key: 'instances', label: `${t('全部实例', 'Instances')} (${servers.length})` },
             ...(isViewer ? [] : [{ key: 'sqlite', label: 'SQLite' }]),
           ]}
         />
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onPress={() => navigateTo('backups', 'backups')}>
+          <Button size="sm" variant="outline" onPress={() => navigateTo('monitors', 'backups')}>
             {t('备份与恢复 →', 'Backups & Restore →')}
           </Button>
           {!isViewer && isEngineTab && (
@@ -340,10 +334,10 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                   setInstallModal(true)
                 }}
               >
-                {t('纳管外部 / wg0 实例', 'Connect External / wg0')}
+                {t('纳管外部实例', 'Connect External')}
               </Button>
               <Button size="sm" variant="primary" onPress={openLocalInstall}>
-                {t('+ 安装本机实例', '+ Install Local')}
+                {t('+ 安装数据库', '+ Install Database')}
               </Button>
             </>
           )}
@@ -352,20 +346,34 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
 
       {isEngineTab && (
         <>
+          <div className="shrink-0">
+            <HeroTabs
+              variant="secondary"
+              value={engineFilter}
+              onChange={(k) => setEngineFilter(k as typeof engineFilter)}
+              items={[
+                { key: 'all', label: `${t('全部', 'All')} (${servers.length})` },
+                { key: 'postgresql', label: 'PostgreSQL' },
+                { key: 'mysql', label: 'MySQL' },
+                { key: 'mariadb', label: 'MariaDB' },
+                { key: 'redis', label: 'Redis' },
+              ]}
+            />
+          </div>
           {!loaded ? (
             <LoadingCard rows={5} />
           ) : engineServers.length === 0 ? (
             <EmptyBox
               icon={<Database className="w-5 h-5" />}
-              title={t('{eng} 尚未安装或纳管', '{eng} Not Installed or Connected', { eng: tab.toUpperCase() })}
+              title={t('暂无数据库实例', 'No Database Instances')}
               description={t(
-                '默认不预装数据库，按需安装本机实例或直接纳管 WireGuard (10.66.0.x) 内网实例。',
-                'Databases are optional. Install a local instance or connect an external / WireGuard (10.66.0.x) instance.',
+                '默认不预装数据库，按需安装本机容器/原生实例，或纳管 WireGuard 内网实例。',
+                'Databases are optional. Install a local instance or connect an external / WireGuard instance.',
               )}
               action={
                 !isViewer ? (
                   <Button variant="primary" onPress={openLocalInstall}>
-                    {t('+ 安装本机 {eng}', '+ Install {eng}', { eng: tab.toUpperCase() })}
+                    {t('+ 安装数据库实例', '+ Install Database')}
                   </Button>
                 ) : undefined
               }
@@ -377,6 +385,7 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                   <thead>
                     <tr>
                       <th>{t('实例名称', 'Instance')}</th>
+                      <th>{t('引擎', 'Engine')}</th>
                       <th>{t('部署方式', 'Mode')}</th>
                       <th>{t('连接地址', 'Endpoint')}</th>
                       <th>{t('管理账号', 'Admin User')}</th>
@@ -388,6 +397,7 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                     {engineServers.map((s) => (
                       <tr key={s.id}>
                         <td className="mono font-medium">{s.name}</td>
+                        <td><Chip size="sm" variant="soft" className="mono text-[10px] uppercase">{s.engine}</Chip></td>
                         <td>
                           <div className="flex flex-col gap-0.5">
                             <Chip size="sm" variant="soft" className="w-fit text-[10px]">
@@ -689,13 +699,33 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
         <Modal
           title={
             externalMode
-              ? t('纳管外部 {eng} 实例', 'Connect External {eng}', { eng: tab.toUpperCase() })
-              : t('安装本机 {eng}', 'Install Local {eng}', { eng: tab.toUpperCase() })
+              ? t('纳管外部 {eng} 实例', 'Connect External {eng}', { eng: installEngine.toUpperCase() })
+              : t('安装本机 {eng}', 'Install Local {eng}', { eng: installEngine.toUpperCase() })
           }
           onClose={() => setInstallModal(false)}
           widthClass="max-w-lg"
         >
           <div className="space-y-3">
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('数据库引擎', 'Database Engine')}</Label>
+              <HeroTabs
+                variant="secondary"
+                fullWidth
+                value={installEngine}
+                onChange={(k) => {
+                  const eng = k as typeof installEngine
+                  setInstallEngine(eng)
+                  setExtPort(eng === 'mysql' || eng === 'mariadb' ? 3306 : eng === 'redis' ? 6379 : 5432)
+                  setExtUser(eng === 'mysql' || eng === 'mariadb' ? 'root' : eng === 'redis' ? '' : 'postgres')
+                }}
+                items={[
+                  { key: 'postgresql', label: 'PostgreSQL' },
+                  { key: 'mysql', label: 'MySQL' },
+                  { key: 'mariadb', label: 'MariaDB' },
+                  { key: 'redis', label: 'Redis' },
+                ]}
+              />
+            </div>
             {!externalMode ? (
               <>
                 <div>
@@ -813,12 +843,12 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                 <Input className="mono h-8 w-full" value={extHost} onChange={(e) => setExtHost(e.target.value)} />
               </div>
             )}
-            <div className={`grid ${tab === 'redis' && !externalMode ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'} gap-2`}>
+            <div className={`grid ${installEngine === 'redis' && !externalMode ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'} gap-2`}>
               <div>
                 <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('端口', 'Port')}</Label>
                 <Input type="number" className="mono h-8 w-full" value={String(extPort)} onChange={(e) => setExtPort(Number(e.target.value))} />
               </div>
-              {!(tab === 'redis' && !externalMode) && (
+              {!(installEngine === 'redis' && !externalMode) && (
                 <div>
                   <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('管理员用户', 'Admin Username')}</Label>
                   <Input
@@ -854,7 +884,7 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                   checked={dbPurgeData}
                   onChange={setDbPurgeData}
                   label={t('部署前清空同端口旧容器数据卷 ({vol})', 'Purge existing container volume ({vol}) before deploy', {
-                    vol: `panel-${tab}-${extPort}-data`,
+                    vol: `panel-${installEngine}-${extPort}-data`,
                   })}
                 />
                 <div className="text-amber-700 dark:text-amber-400 pl-6 leading-relaxed">
@@ -882,7 +912,7 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                         method: 'POST',
                         confirm: shouldPurge,
                         body: JSON.stringify({
-                          engine: tab,
+                          engine: installEngine,
                           version: dbVersion || activeVersions[0] || '',
                           deploy_mode: externalMode ? 'external' : deployMode,
                           bind_addr: bindAddr,
@@ -897,7 +927,7 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                       toast(
                         externalMode
                           ? t('外部数据库实例已登记', 'External instance registered')
-                          : t('已提交安装 {eng} {ver} 任务', 'Install task started for {eng} {ver}', { eng: tab, ver: dbVersion || activeVersions[0] || '' }),
+                          : t('已提交安装 {eng} {ver} 任务', 'Install task started for {eng} {ver}', { eng: installEngine, ver: dbVersion || activeVersions[0] || '' }),
                       )
                       setInstallModal(false)
                       setDbPurgeData(false)
@@ -907,7 +937,7 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                     }
                   }
                   if (shouldPurge) {
-                    const volName = `panel-${tab}-${extPort}-data`
+                    const volName = `panel-${installEngine}-${extPort}-data`
                     confirm({
                       title: t('确认清空数据库数据卷并重装', 'Purge Volume & Reinstall DB'),
                       message: t(

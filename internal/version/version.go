@@ -5,7 +5,7 @@ import "strings"
 const DefaultRepo = "lqqai/Panel"
 
 var (
-	Version   = "v1.0.8"
+	Version   = "v1.0.9"
 	Commit    = "dev"
 	BuildTime = "dev"
 )

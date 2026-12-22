@@ -3,18 +3,14 @@ import { Button, Chip, Input, Kbd, Spinner } from '@heroui/react'
 import {
   Activity,
   AlertTriangle,
-  Archive,
   Bell,
   Box,
-  CalendarClock,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
-  Cpu,
   Database,
   Folder,
   Globe,
-  HardDrive,
   Info,
   KeyRound,
   Languages,
@@ -28,13 +24,11 @@ import {
   Server,
   Settings,
   ShieldCheck,
-  Sliders,
   SlidersHorizontal,
   Sparkles,
   Sun,
   Terminal,
   User,
-  Wrench,
   X,
 } from 'lucide-react'
 import { ApiError, api, getActiveNodeId, setActiveNodeId } from '../lib/api'
@@ -61,18 +55,11 @@ export type NavKey =
   | 'containers'
   | 'websites'
   | 'databases'
-  | 'runtimes'
-  | 'tools'
-  | 'files'
   | 'network'
-  | 'processes'
+  | 'files'
   | 'ssh'
-  | 'disks'
   | 'hostsys'
-  | 'backups'
   | 'monitors'
-  | 'crons'
-  | 'audits'
   | 'settings'
 
 export const NAV_ITEMS: { key: NavKey; label: string; labelEn: string; group: string; groupKey: NavGroupKey; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -81,19 +68,12 @@ export const NAV_ITEMS: { key: NavKey; label: string; labelEn: string; group: st
   { key: 'containers', label: NAV_META_MAP.containers.labelZh, labelEn: NAV_META_MAP.containers.labelEn, group: NAV_GROUP_MAP.services.labelZh, groupKey: 'services', icon: Box },
   { key: 'websites', label: NAV_META_MAP.websites.labelZh, labelEn: NAV_META_MAP.websites.labelEn, group: NAV_GROUP_MAP.services.labelZh, groupKey: 'services', icon: Globe },
   { key: 'databases', label: NAV_META_MAP.databases.labelZh, labelEn: NAV_META_MAP.databases.labelEn, group: NAV_GROUP_MAP.services.labelZh, groupKey: 'services', icon: Database },
-  { key: 'runtimes', label: NAV_META_MAP.runtimes.labelZh, labelEn: NAV_META_MAP.runtimes.labelEn, group: NAV_GROUP_MAP.services.labelZh, groupKey: 'services', icon: Cpu },
-  { key: 'network', label: NAV_META_MAP.network.labelZh, labelEn: NAV_META_MAP.network.labelEn, group: NAV_GROUP_MAP.network.labelZh, groupKey: 'network', icon: Network },
-  { key: 'tools', label: NAV_META_MAP.tools.labelZh, labelEn: NAV_META_MAP.tools.labelEn, group: NAV_GROUP_MAP.network.labelZh, groupKey: 'network', icon: Wrench },
-  { key: 'files', label: NAV_META_MAP.files.labelZh, labelEn: NAV_META_MAP.files.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: Folder },
-  { key: 'processes', label: NAV_META_MAP.processes.labelZh, labelEn: NAV_META_MAP.processes.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: Activity },
-  { key: 'ssh', label: NAV_META_MAP.ssh.labelZh, labelEn: NAV_META_MAP.ssh.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: Terminal },
-  { key: 'disks', label: NAV_META_MAP.disks.labelZh, labelEn: NAV_META_MAP.disks.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: HardDrive },
-  { key: 'hostsys', label: NAV_META_MAP.hostsys.labelZh, labelEn: NAV_META_MAP.hostsys.labelEn, group: NAV_GROUP_MAP.host.labelZh, groupKey: 'host', icon: Sliders },
+  { key: 'network', label: NAV_META_MAP.network.labelZh, labelEn: NAV_META_MAP.network.labelEn, group: NAV_GROUP_MAP.infra.labelZh, groupKey: 'infra', icon: Network },
+  { key: 'files', label: NAV_META_MAP.files.labelZh, labelEn: NAV_META_MAP.files.labelEn, group: NAV_GROUP_MAP.infra.labelZh, groupKey: 'infra', icon: Folder },
+  { key: 'ssh', label: NAV_META_MAP.ssh.labelZh, labelEn: NAV_META_MAP.ssh.labelEn, group: NAV_GROUP_MAP.infra.labelZh, groupKey: 'infra', icon: Terminal },
+  { key: 'hostsys', label: NAV_META_MAP.hostsys.labelZh, labelEn: NAV_META_MAP.hostsys.labelEn, group: NAV_GROUP_MAP.infra.labelZh, groupKey: 'infra', icon: Activity },
   { key: 'monitors', label: NAV_META_MAP.monitors.labelZh, labelEn: NAV_META_MAP.monitors.labelEn, group: NAV_GROUP_MAP.ops.labelZh, groupKey: 'ops', icon: Bell },
-  { key: 'backups', label: NAV_META_MAP.backups.labelZh, labelEn: NAV_META_MAP.backups.labelEn, group: NAV_GROUP_MAP.ops.labelZh, groupKey: 'ops', icon: Archive },
-  { key: 'crons', label: NAV_META_MAP.crons.labelZh, labelEn: NAV_META_MAP.crons.labelEn, group: NAV_GROUP_MAP.ops.labelZh, groupKey: 'ops', icon: CalendarClock },
-  { key: 'audits', label: NAV_META_MAP.audits.labelZh, labelEn: NAV_META_MAP.audits.labelEn, group: NAV_GROUP_MAP.admin.labelZh, groupKey: 'admin', icon: ShieldCheck },
-  { key: 'settings', label: NAV_META_MAP.settings.labelZh, labelEn: NAV_META_MAP.settings.labelEn, group: NAV_GROUP_MAP.admin.labelZh, groupKey: 'admin', icon: Settings },
+  { key: 'settings', label: NAV_META_MAP.settings.labelZh, labelEn: NAV_META_MAP.settings.labelEn, group: NAV_GROUP_MAP.ops.labelZh, groupKey: 'ops', icon: Settings },
 ]
 
 interface CommandPaletteEntry {
@@ -151,18 +131,21 @@ export function Shell({
 }) {
   const isViewer = role === 'viewer'
   const { can, canNode, isAdmin: permIsAdmin } = usePerm()
-  const navToModule: Record<NavKey, string> = {
-    dashboard: 'dashboard', nodes: 'nodes', containers: 'containers', websites: 'websites',
-    databases: 'databases', runtimes: 'runtimes', tools: 'tools', files: 'files',
-    network: 'network', processes: 'processes', ssh: 'terminal', disks: 'disks',
-    hostsys: 'hostsys', backups: 'backups', monitors: 'monitors', crons: 'crons',
-    audits: 'security', settings: 'settings',
-  }
   const visibleNavItems = permIsAdmin
     ? NAV_ITEMS
-    : isViewer
-      ? NAV_ITEMS.filter((i) => i.key !== 'ssh' && i.key !== 'files' && i.key !== 'hostsys' && can(navToModule[i.key], 'read'))
-      : NAV_ITEMS.filter((i) => can(navToModule[i.key], 'read'))
+    : NAV_ITEMS.filter((i) => {
+        if (i.key === 'ssh' || i.key === 'files') return !isViewer && can(i.key === 'ssh' ? 'terminal' : 'files', 'read')
+        if (i.key === 'network') return can('network', 'read') || can('tools', 'read')
+        if (i.key === 'hostsys') {
+          return isViewer
+            ? can('processes', 'read') || can('disks', 'read')
+            : can('hostsys', 'read') || can('processes', 'read') || can('disks', 'read')
+        }
+        if (i.key === 'monitors') {
+          return can('monitors', 'read') || can('backups', 'read') || can('crons', 'read') || can('security', 'read')
+        }
+        return can(NAV_META_MAP[i.key]?.module || i.key, 'read')
+      })
   const { mode: uiMode, isSimple, setMode: setUiMode, navPrefs, setNavPrefs, resetNavPrefs } = useUiMode()
   const isMobileViewport = useIsMobile()
   const orderedNavItems = applyNavPrefs(visibleNavItems, navPrefs)
@@ -517,72 +500,38 @@ export function Shell({
       onRun: () => onSelectNav(n.key),
     })),
     { id: 'tab:nodes-wall', titleZh: '多节点状态墙', titleEn: 'Cluster Status Wall', keywords: 'nodes cluster wall multi-node 节点 总览', subLabel: '/nodes?tab=wall', onRun: () => navigateTo('nodes', 'wall') },
-    { id: 'tab:nodes-batch', titleZh: '多机批量指令 & 分发', titleEn: 'Batch Exec & File Push', keywords: 'batch exec command script 批量 命令 分发', subLabel: '/nodes?tab=batch', adminOnly: true, onRun: () => navigateTo('nodes', 'batch') },
-    { id: 'tab:nodes-enroll', titleZh: '节点接入 & Agent 升级', titleEn: 'Enroll & Upgrade Agent', keywords: 'agent enroll upgrade 接入 升级', subLabel: '/nodes?tab=enroll', adminOnly: true, onRun: () => navigateTo('nodes', 'enroll') },
-    { id: 'tab:c-apps', titleZh: 'Docker 应用列表 (模板)', titleEn: 'Docker App Catalog', keywords: 'docker app catalog template 应用 商店 模板', subLabel: '/containers?tab=apps', onRun: () => navigateTo('containers', 'apps') },
+    { id: 'tab:nodes-res', titleZh: '跨节点资源汇总', titleEn: 'Cross-Node Resources', keywords: 'fleet containers websites certs alerts 跨节点 汇总', subLabel: '/nodes?tab=resources', onRun: () => navigateTo('nodes', 'resources') },
+    { id: 'tab:nodes-ana', titleZh: '延迟曲线与资产账单', titleEn: 'Latency & Billing', keywords: 'latency billing cost 延迟 曲线 账单', subLabel: '/nodes?tab=analytics', onRun: () => navigateTo('nodes', 'analytics') },
+    { id: 'tab:nodes-batch', titleZh: '批量指令 & Compose 分发', titleEn: 'Batch Ops & Compose Push', keywords: 'batch exec command script compose 批量 命令 分发', subLabel: '/nodes?tab=batch', adminOnly: true, onRun: () => navigateTo('nodes', 'batch') },
+    { id: 'tab:c-apps', titleZh: '应用商店 (模板)', titleEn: 'App Store Catalog', keywords: 'docker app catalog template 应用 商店 模板', subLabel: '/containers?tab=apps', onRun: () => navigateTo('containers', 'apps') },
     { id: 'tab:c-compose', titleZh: 'Docker Compose 编排', titleEn: 'Docker Compose YAML', keywords: 'docker compose yaml stack 编排', subLabel: '/containers?tab=compose', onRun: () => navigateTo('containers', 'compose') },
-    { id: 'tab:c-images', titleZh: 'Docker 镜像管理 (拉取/导出)', titleEn: 'Docker Images', keywords: 'docker image pull export import 镜像 拉取', subLabel: '/containers?tab=images', onRun: () => navigateTo('containers', 'images') },
-    { id: 'tab:c-volumes', titleZh: 'Docker 数据卷 (Volumes)', titleEn: 'Docker Volumes', keywords: 'docker volumes 数据卷 挂载', subLabel: '/containers?tab=volumes', onRun: () => navigateTo('containers', 'volumes') },
-    { id: 'tab:c-nets', titleZh: 'Docker 容器网络 (Networks)', titleEn: 'Docker Networks', keywords: 'docker networks bridge macvlan 网络', subLabel: '/containers?tab=networks', onRun: () => navigateTo('containers', 'networks') },
-    { id: 'tab:c-reg', titleZh: 'Docker 仓库与镜像加速配置', titleEn: 'Docker Registries & Mirrors', keywords: 'docker registry mirror ghcr daemon.json 镜像加速 仓库', subLabel: '/containers (modal)', adminOnly: true, onRun: () => navigateTo('containers', undefined, { openDockerRegistries: true }) },
-    { id: 'tab:w-logs', titleZh: '网站访问与错误日志', titleEn: 'Website Access/Error Logs', keywords: 'nginx openresty access error log 站点日志', subLabel: '/websites?tab=logs', onRun: () => navigateTo('websites', 'logs') },
+    { id: 'tab:c-res', titleZh: '镜像 / 数据卷 / 容器网络', titleEn: 'Images, Volumes & Networks', keywords: 'docker image volume network 镜像 数据卷 网络', subLabel: '/containers?tab=resources', onRun: () => navigateTo('containers', 'resources') },
+    { id: 'tab:c-reg', titleZh: 'Docker 仓库与镜像加速', titleEn: 'Docker Registries & Mirrors', keywords: 'docker registry mirror ghcr daemon.json 镜像加速 仓库', subLabel: '/containers (modal)', adminOnly: true, onRun: () => navigateTo('containers', undefined, { openDockerRegistries: true }) },
     { id: 'tab:w-certs', titleZh: 'SSL 证书 (ACME / PEM)', titleEn: 'SSL Certificates', keywords: 'ssl tls acme letsencrypt 证书', subLabel: '/websites?tab=certs', adminOnly: true, onRun: () => navigateTo('websites', 'certs') },
-    { id: 'tab:w-dns', titleZh: 'DNS 解析记录与账号', titleEn: 'DNS Records & Accounts', keywords: 'dns cloudflare dnspod alidns 解析 记录', subLabel: '/websites?tab=dns', adminOnly: true, onRun: () => navigateTo('websites', 'dns') },
-    { id: 'tab:w-ddns', titleZh: 'DDNS 动态域名', titleEn: 'DDNS Tasks', keywords: 'ddns dynamic dns ipv4 ipv6 动态域名', subLabel: '/websites?tab=ddns', adminOnly: true, onRun: () => navigateTo('websites', 'ddns') },
-    { id: 'tab:db-pg', titleZh: 'PostgreSQL 数据库管理', titleEn: 'PostgreSQL Databases', keywords: 'postgres postgresql db 数据库', subLabel: '/databases?tab=postgresql', onRun: () => navigateTo('databases', 'postgresql') },
-    { id: 'tab:db-mysql', titleZh: 'MySQL 数据库管理', titleEn: 'MySQL Databases', keywords: 'mysql db 数据库', subLabel: '/databases?tab=mysql', onRun: () => navigateTo('databases', 'mysql') },
-    { id: 'tab:db-maria', titleZh: 'MariaDB 数据库管理', titleEn: 'MariaDB Databases', keywords: 'mariadb mysql db 数据库', subLabel: '/databases?tab=mariadb', onRun: () => navigateTo('databases', 'mariadb') },
-    { id: 'tab:db-redis', titleZh: 'Redis 缓存管理', titleEn: 'Redis Cache', keywords: 'redis cache db 数据库', subLabel: '/databases?tab=redis', onRun: () => navigateTo('databases', 'redis') },
+    { id: 'tab:w-dns', titleZh: 'DNS 解析与 DDNS', titleEn: 'DNS Records & DDNS', keywords: 'dns ddns cloudflare dnspod alidns 解析 动态域名', subLabel: '/websites?tab=dns', adminOnly: true, onRun: () => navigateTo('websites', 'dns') },
+    { id: 'tab:w-logs', titleZh: '网站访问与错误日志', titleEn: 'Website Access/Error Logs', keywords: 'nginx openresty access error log 站点日志', subLabel: '/websites?tab=logs', onRun: () => navigateTo('websites', 'logs') },
+    { id: 'tab:db-all', titleZh: '数据库实例 (PG/MySQL/MariaDB/Redis)', titleEn: 'Database Instances', keywords: 'postgres mysql mariadb redis db 数据库', subLabel: '/databases?tab=instances', onRun: () => navigateTo('databases', 'instances') },
     { id: 'tab:db-sqlite', titleZh: 'SQLite 浏览器与 SQL 查询', titleEn: 'SQLite Explorer & SQL', keywords: 'sqlite db browser sql query 数据库 查询', subLabel: '/databases?tab=sqlite', adminOnly: true, onRun: () => navigateTo('databases', 'sqlite') },
-    { id: 'tab:rt-node', titleZh: 'Node.js 运行环境', titleEn: 'Node.js Runtime', keywords: 'node nodejs npm runtime 环境', subLabel: '/runtimes?tab=node', onRun: () => navigateTo('runtimes', 'node') },
-    { id: 'tab:rt-py', titleZh: 'Python (uv) 运行环境', titleEn: 'Python (uv) Runtime', keywords: 'python uv venv pip runtime 环境', subLabel: '/runtimes?tab=python', onRun: () => navigateTo('runtimes', 'python') },
-    { id: 'tab:rt-go', titleZh: 'Go 运行环境', titleEn: 'Go Runtime', keywords: 'golang go goproxy runtime 环境', subLabel: '/runtimes?tab=go', onRun: () => navigateTo('runtimes', 'go') },
-    { id: 'tab:n-ifaces', titleZh: '宿主机网卡 & 连接统计', titleEn: 'NICs & Connections', keywords: 'nic interface ip mac tcp udp 网卡 连接', subLabel: '/network?tab=interfaces', onRun: () => navigateTo('network', 'interfaces') },
-    { id: 'tab:n-routes', titleZh: '路由表 / ARP / 活跃连接', titleEn: 'Routes, ARP & Connections', keywords: 'route arp neighbor connection ss ip route 路由 邻居 连接', subLabel: '/network?tab=routes', onRun: () => navigateTo('network', 'routes') },
-    { id: 'tab:n-traffic', titleZh: '月流量账单与配额保护', titleEn: 'Monthly Traffic & Quota', keywords: 'traffic quota vnstat bandwidth 月流量 配额 计费', subLabel: '/network?tab=traffic', onRun: () => navigateTo('network', 'traffic') },
-    { id: 'tab:n-wg', titleZh: 'WireGuard 自动组网 (wg0)', titleEn: 'WireGuard Mesh (wg0)', keywords: 'wireguard wg0 mesh vpn 组网', subLabel: '/network?tab=wg', onRun: () => navigateTo('network', 'wg') },
-    { id: 'tab:n-fwd', titleZh: 'TCP/UDP 端口转发', titleEn: 'Port Forwards', keywords: 'port forward nat 端口转发', subLabel: '/network?tab=forward', onRun: () => navigateTo('network', 'forward') },
-    { id: 'tab:n-mfront', titleZh: '多节点前置负载均衡 & 暴露端口勾选', titleEn: 'Multi-Node Fronting & Port Checkboxes', keywords: 'load balance multi front proxy 负载均衡 多节点 前置 反代 暴露端口 勾选', subLabel: '/network?tab=multi_front', onRun: () => navigateTo('network', 'multi_front') },
+    { id: 'tab:n-ov', titleZh: '网卡 / 路由 / 月流量配额', titleEn: 'Interfaces, Routes & Traffic', keywords: 'nic route arp traffic quota vnstat 网卡 路由 月流量 配额', subLabel: '/network?tab=overview', onRun: () => navigateTo('network', 'overview') },
+    { id: 'tab:n-tools', titleZh: '穿透协议与测速诊断工具', titleEn: 'Tunnels, Protocols & Speedtest', keywords: 'cloudflared frp realm gost hysteria2 tsubasa nodequality iperf3 穿透 测速 诊断', subLabel: '/network?tab=tools', onRun: () => navigateTo('network', 'tools') },
+    { id: 'tab:n-fwd', titleZh: '端口转发与多点前置', titleEn: 'Port Forwards & Fronting', keywords: 'port forward nat load balance multi front 端口转发 前置 负载均衡', subLabel: '/network?tab=forward', onRun: () => navigateTo('network', 'forward') },
+    { id: 'tab:n-wg', titleZh: 'WireGuard 组网 (wg0)', titleEn: 'WireGuard Mesh (wg0)', keywords: 'wireguard wg0 mesh vpn 组网', subLabel: '/network?tab=wg', onRun: () => navigateTo('network', 'wg') },
     { id: 'tab:n-fw', titleZh: '主机防火墙 (nftables / ufw)', titleEn: 'Host Firewall', keywords: 'firewall nftables ufw 端口 放行 防火墙', subLabel: '/network?tab=firewall', onRun: () => navigateTo('network', 'firewall') },
-    { id: 'tab:p-svc', titleZh: 'Systemd 服务管理', titleEn: 'Systemd Services', keywords: 'systemd service unit 服务 进程', subLabel: '/processes?tab=services', onRun: () => navigateTo('processes', 'services') },
-    { id: 'tab:p-jrn', titleZh: 'Journald 系统日志', titleEn: 'Journald Logs', keywords: 'journalctl journald logs 系统日志', subLabel: '/processes?tab=journal', onRun: () => navigateTo('processes', 'journal') },
-    { id: 'tab:p-logs', titleZh: '日志中心 (/var/log & 面板日志)', titleEn: 'Log Center (/var/log)', keywords: 'log center var log syslog auth.log dmesg 日志中心', subLabel: '/processes?tab=logs', adminOnly: true, onRun: () => navigateTo('processes', 'logs') },
     { id: 'tab:ssh-snip', titleZh: 'SSH 脚本库 / 命令片段', titleEn: 'SSH Script Snippets', keywords: 'ssh script snippet command 脚本 命令 片段', subLabel: '/ssh?tab=snippets', adminOnly: true, onRun: () => navigateTo('ssh', 'snippets') },
-    { id: 'tab:ssh-keys', titleZh: 'SSH 公私钥库', titleEn: 'SSH Keys', keywords: 'ssh key ed25519 rsa 公钥 私钥', subLabel: '/ssh?tab=keys', adminOnly: true, onRun: () => navigateTo('ssh', 'keys') },
-    { id: 'tab:ssh-known', titleZh: 'SSH 已信任主机 (Known Hosts)', titleEn: 'SSH Known Hosts', keywords: 'ssh known_hosts tofu 信任主机', subLabel: '/ssh?tab=known', adminOnly: true, onRun: () => navigateTo('ssh', 'known') },
-    { id: 'tab:ssh-sshd', titleZh: 'sshd 安全与三模式认证', titleEn: 'sshd Lockout Guard', keywords: 'sshd ssh_config auth mode 认证 安全 防锁死', subLabel: '/ssh?tab=sshd', adminOnly: true, onRun: () => navigateTo('ssh', 'sshd') },
-    { id: 'tab:d-smart', titleZh: '磁盘 S.M.A.R.T. 健康检测', titleEn: 'Disk S.M.A.R.T. Health', keywords: 'smart smartctl nvme ssd 硬盘 健康 温度', subLabel: '/disks?tab=smart', onRun: () => navigateTo('disks', 'smart') },
-    { id: 'tab:d-rem', titleZh: '远程挂载 (NFS / SMB / Rclone)', titleEn: 'Remote Mounts', keywords: 'nfs smb cifs rclone 远程挂载', subLabel: '/disks?tab=remotes', adminOnly: true, onRun: () => navigateTo('disks', 'remotes') },
-    { id: 'tab:d-fstab', titleZh: 'fstab 开机自动挂载', titleEn: 'Disk fstab Auto-Mount', keywords: 'fstab mount uuid boot 磁盘 自动挂载', subLabel: '/disks?tab=fstab', adminOnly: true, onRun: () => navigateTo('disks', 'fstab') },
-    { id: 'tab:sys-tune', titleZh: '内核调优 (BBR / Swappiness)', titleEn: 'Kernel Tuning (BBR)', keywords: 'bbr sysctl swappiness ulimit ip_forward 内核调优', subLabel: '/hostsys?tab=tuning', adminOnly: true, onRun: () => navigateTo('hostsys', 'tuning') },
-    { id: 'tab:sys-id', titleZh: '主机名 & 时区时间 (NTP)', titleEn: 'Hostname & Time', keywords: 'hostname timezone ntp 时区 主机名', subLabel: '/hostsys?tab=identity', adminOnly: true, onRun: () => navigateTo('hostsys', 'identity') },
-    { id: 'tab:sys-net', titleZh: '系统 DNS & Hosts 编辑', titleEn: 'System DNS & Hosts', keywords: 'resolv.conf hosts dns 系统', subLabel: '/hostsys?tab=netfiles', adminOnly: true, onRun: () => navigateTo('hostsys', 'netfiles') },
-    { id: 'tab:sys-pkg', titleZh: '软件包与系统更新 (apt/dnf/apk)', titleEn: 'System Packages & Updates', keywords: 'apt dnf yum apk package update upgrade 软件包 更新', subLabel: '/hostsys?tab=packages', adminOnly: true, onRun: () => navigateTo('hostsys', 'packages') },
-    { id: 'tab:sys-usr', titleZh: 'Linux 用户与组', titleEn: 'Linux Users & Groups', keywords: 'linux users groups sudo who last passwd 用户 组', subLabel: '/hostsys?tab=users', adminOnly: true, onRun: () => navigateTo('hostsys', 'users') },
-    { id: 'tab:sys-pwr', titleZh: '主机重启与关机', titleEn: 'Host Power Control', keywords: 'reboot poweroff 重启 关机', subLabel: '/hostsys?tab=power', adminOnly: true, onRun: () => navigateTo('hostsys', 'power') },
-    { id: 'tab:bak-list', titleZh: '备份快照与恢复', titleEn: 'Backups & Restore', keywords: 'backup restore 备份 恢复', subLabel: '/backups?tab=backups', onRun: () => navigateTo('backups', 'backups') },
-    { id: 'tab:bak-st', titleZh: '异地存储源 (S3 / SFTP / WebDAV)', titleEn: 'Remote Storage Targets', keywords: 's3 r2 sftp webdav 存储源', subLabel: '/backups?tab=storages', adminOnly: true, onRun: () => navigateTo('backups', 'storages') },
-    { id: 'tab:bak-snap', titleZh: '配置文件历史快照', titleEn: 'Config Snapshots', keywords: 'snapshot rollback 配置 快照 回滚', subLabel: '/backups?tab=snapshots', adminOnly: true, onRun: () => navigateTo('backups', 'snapshots') },
-    { id: 'tab:bak-mig', titleZh: '面板整机加密迁移', titleEn: 'Full Panel Migration', keywords: 'migration export import 整机 迁移', subLabel: '/backups?tab=migration', adminOnly: true, onRun: () => navigateTo('backups', 'migration') },
-    { id: 'tab:mon-up', titleZh: '站点 & 端口可用性拨测', titleEn: 'Uptime Monitors', keywords: 'uptime http tcp ping 拨测 监控', subLabel: '/monitors?tab=uptime', onRun: () => navigateTo('monitors', 'uptime') },
-    { id: 'tab:mon-rules', titleZh: '告警策略 & 自定义规则', titleEn: 'Alert Rules', keywords: 'alert rule threshold 告警 规则 阈值', subLabel: '/monitors?tab=rules', onRun: () => navigateTo('monitors', 'rules') },
-    { id: 'tab:mon-ev', titleZh: '告警事件历史', titleEn: 'Alert Events', keywords: 'alert history events 告警 历史', subLabel: '/monitors?tab=events', onRun: () => navigateTo('monitors', 'events') },
-    { id: 'tab:mon-ch', titleZh: '告警推送通道 (TG/企微/钉钉/飞书/Server酱)', titleEn: 'Notification Channels', keywords: 'telegram bark smtp webhook wecom dingtalk feishu lark serverchan pushplus ntfy 企业微信 钉钉 飞书 推送 通知', subLabel: '/monitors?tab=channels', adminOnly: true, onRun: () => navigateTo('monitors', 'channels') },
-    { id: 'tab:mon-sp', titleZh: '公开状态页 (Status Page)', titleEn: 'Public Status Pages', keywords: 'status page uptime public 状态页 公开监控', subLabel: '/monitors?tab=statuspage', onRun: () => navigateTo('monitors', 'statuspage') },
-    { id: 'tab:aud-cve', titleZh: 'CVE 漏洞扫描与修复', titleEn: 'CVE Vulnerability Scan', keywords: 'cve security scan osv 漏洞 扫描 修复', subLabel: '/audits?tab=cve', onRun: () => navigateTo('audits', 'cve') },
-    { id: 'tab:aud-base', titleZh: '安全基线 / 体检', titleEn: 'Security Baseline', keywords: 'baseline security audit check 安全基线 体检 评分', subLabel: '/audits?tab=baseline', onRun: () => navigateTo('audits', 'baseline') },
-    { id: 'tab:cron-hist', titleZh: '后台任务历史', titleEn: 'Task History', keywords: 'task history async log 任务历史 后台日志', subLabel: '/crons?tab=history', onRun: () => navigateTo('crons', 'history') },
-    { id: 'tab:aud-sshg', titleZh: '宿主机 SSH 防爆破联动', titleEn: 'Host SSH Brute-Force Guard', keywords: 'ssh guard fail2ban 防爆破 封禁', subLabel: '/audits?tab=sshguard', adminOnly: true, onRun: () => navigateTo('audits', 'sshguard') },
-    { id: 'tab:aud-bl', titleZh: 'Web 登录 IP 黑名单', titleEn: 'Web Login IP Blacklist', keywords: 'blacklist ip ban 黑名单', subLabel: '/audits?tab=blacklist', adminOnly: true, onRun: () => navigateTo('audits', 'blacklist') },
-    { id: 'tab:aud-logs', titleZh: '操作审计日志', titleEn: 'Operation Audit Logs', keywords: 'audit logs 审计 操作日志', subLabel: '/audits?tab=logs', onRun: () => navigateTo('audits', 'logs') },
-    { id: 'tab:tool-tun', titleZh: '穿透与中转 (cloudflared/frp/realm/gost)', titleEn: 'Tunnels & Relays', keywords: 'cloudflared frp frpc frps realm gost tunnel 穿透 中转', subLabel: '/tools?tab=tunnels', adminOnly: true, onRun: () => navigateTo('tools', 'tunnels') },
-    { id: 'tab:tool-diag', titleZh: '网络质量 & 测速 (NodeQuality/iperf3/Diag)', titleEn: 'NodeQuality / iperf3 / Diag', keywords: 'nodequality iperf3 ping tcping mtr 测速 诊断', subLabel: '/tools?tab=utility', onRun: () => navigateTo('tools', 'utility') },
-    { id: 'tab:set-reg', titleZh: '区域节点与出站代理', titleEn: 'Language, Region & Proxy', keywords: 'region mirror proxy cn global 镜像 区域 代理', subLabel: '/settings?tab=region', adminOnly: true, onRun: () => navigateTo('settings', 'region') },
-    { id: 'tab:set-sec', titleZh: '安全入口、白名单与面板 HTTPS', titleEn: 'Security Entrance & Panel HTTPS', keywords: 'entrance whitelist https tls password 安全入口 白名单 改密', subLabel: '/settings?tab=sec', adminOnly: true, onRun: () => navigateTo('settings', 'sec') },
-    { id: 'tab:set-mfa', titleZh: '2FA / 在线会话 / API Key', titleEn: '2FA / Sessions / API Keys', keywords: 'totp 2fa mfa session api key 双因素 会话', subLabel: '/settings?tab=mfa', adminOnly: true, onRun: () => navigateTo('settings', 'mfa') },
-    { id: 'tab:set-users', titleZh: '用户与只读角色管理', titleEn: 'Users & Roles (RBAC)', keywords: 'users rbac viewer admin 用户 角色 权限', subLabel: '/settings?tab=users', adminOnly: true, onRun: () => navigateTo('settings', 'users') },
-    { id: 'tab:set-ai', titleZh: 'AI 服务商接口配置', titleEn: 'AI Providers (OpenAI)', keywords: 'ai openai provider key 接口 模型', subLabel: '/settings?tab=ai', adminOnly: true, onRun: () => navigateTo('settings', 'ai') },
-    { id: 'tab:set-about', titleZh: '系统版本、一键更新与卸载', titleEn: 'Updates, Version & Uninstall', keywords: 'update version release upgrade uninstall cli 更新 版本 关于 卸载', subLabel: '/settings?tab=about', adminOnly: true, onRun: () => navigateTo('settings', 'about') },
+    { id: 'tab:ssh-keys', titleZh: 'SSH 密钥与已信任主机', titleEn: 'SSH Keys & Known Hosts', keywords: 'ssh key ed25519 rsa known_hosts 公钥 私钥 信任主机', subLabel: '/ssh?tab=keys', adminOnly: true, onRun: () => navigateTo('ssh', 'keys') },
+    { id: 'tab:h-procs', titleZh: '进程与 Systemd 服务', titleEn: 'Processes & Systemd', keywords: 'process systemd service 进程 服务', subLabel: '/hostsys?tab=procs', onRun: () => navigateTo('hostsys', 'procs') },
+    { id: 'tab:h-disks', titleZh: '磁盘 / S.M.A.R.T. / 挂载', titleEn: 'Disks, S.M.A.R.T. & Mounts', keywords: 'disk smart nfs smb rclone fstab 磁盘 挂载 清理', subLabel: '/hostsys?tab=disks', onRun: () => navigateTo('hostsys', 'disks') },
+    { id: 'tab:h-sys', titleZh: '内核调优 / DNS / 软件包 / 用户', titleEn: 'Kernel, DNS, Packages & Users', keywords: 'bbr sysctl hostname timezone resolv hosts apt dnf apk users reboot 内核 时区 软件包 用户 重启', subLabel: '/hostsys?tab=system', adminOnly: true, onRun: () => navigateTo('hostsys', 'system') },
+    { id: 'tab:h-logs', titleZh: '日志中心 (Journald / var/log)', titleEn: 'Log Center', keywords: 'journalctl journald var log syslog auth.log dmesg 日志中心', subLabel: '/hostsys?tab=logs', onRun: () => navigateTo('hostsys', 'logs') },
+    { id: 'tab:m-up', titleZh: '站点拨测与公开状态页', titleEn: 'Uptime & Status Pages', keywords: 'uptime http tcp ping status page 拨测 状态页 监控', subLabel: '/monitors?tab=uptime', onRun: () => navigateTo('monitors', 'uptime') },
+    { id: 'tab:m-alert', titleZh: '告警规则 / 事件 / 推送通道', titleEn: 'Alerts & Notifications', keywords: 'alert rule event telegram bark wecom dingtalk feishu serverchan pushplus ntfy 告警 通知 推送', subLabel: '/monitors?tab=alerts', onRun: () => navigateTo('monitors', 'alerts') },
+    { id: 'tab:m-bak', titleZh: '备份快照 / 存储源 / 整机迁移', titleEn: 'Backups, Storages & Migration', keywords: 'backup restore s3 r2 sftp webdav snapshot migration 备份 恢复 快照 迁移', subLabel: '/monitors?tab=backups', onRun: () => navigateTo('monitors', 'backups') },
+    { id: 'tab:m-cron', titleZh: '计划任务 (Cron)', titleEn: 'Cron Jobs', keywords: 'cron schedule job 计划任务 定时', subLabel: '/monitors?tab=crons', onRun: () => navigateTo('monitors', 'crons') },
+    { id: 'tab:m-sec', titleZh: '漏洞扫描 / 入侵防护 / 审计日志', titleEn: 'Security, SSH Guard & Audits', keywords: 'cve baseline sshd ssh guard fail2ban blacklist audit 漏洞 基线 防爆破 黑名单 审计', subLabel: '/monitors?tab=security', onRun: () => navigateTo('monitors', 'security') },
+    { id: 'tab:set-gen', titleZh: '常规网络与镜像加速', titleEn: 'Region, Mirrors & Proxy', keywords: 'region mirror proxy cn global 镜像 区域 代理', subLabel: '/settings?tab=general', adminOnly: true, onRun: () => navigateTo('settings', 'general') },
+    { id: 'tab:set-sec', titleZh: '安全入口 / HTTPS / 2FA / 用户', titleEn: 'Security, HTTPS, 2FA & Users', keywords: 'entrance whitelist https tls password totp 2fa session api key rbac users 安全 入口 改密 会话 用户 权限', subLabel: '/settings?tab=sec', adminOnly: true, onRun: () => navigateTo('settings', 'sec') },
+    { id: 'tab:set-ai', titleZh: 'AI 服务商接口配置', titleEn: 'AI Providers', keywords: 'ai openai cloudflare provider key 接口 模型', subLabel: '/settings?tab=ai', adminOnly: true, onRun: () => navigateTo('settings', 'ai') },
+    { id: 'tab:set-about', titleZh: '版本更新 / CLI 救援 / 卸载', titleEn: 'Updates, Rescue CLI & Uninstall', keywords: 'update version release upgrade uninstall cli rescue 更新 版本 关于 卸载', subLabel: '/settings?tab=about', adminOnly: true, onRun: () => navigateTo('settings', 'about') },
     ...(isViewer
       ? [
           {
@@ -645,7 +594,7 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.8'
+  const verText = sysVer?.version || 'v1.0.9'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
   const updateKey = `${sysVer?.latest_version || ''}|${sysVer?.published_at || ''}`
   const showUpdateBanner = hasUpdate && Boolean(sysVer?.latest_version) && verDismissedKey !== updateKey
@@ -762,7 +711,7 @@ export function Shell({
           </div>
           <span className="text-[var(--border-strong)]">/</span>
           <span className="text-[14px] font-semibold truncate max-w-[140px] sm:max-w-none">
-            {isSimple && activeNav === 'containers' ? t('应用', 'Apps') : navLabel}
+            {isSimple && activeNav === 'network' ? t('工具', 'Tools') : navLabel}
           </span>
         </div>
 
@@ -1029,7 +978,7 @@ export function Shell({
                     {!isGroupClosed && (
                       <button
                         onClick={() => onSelectNav(item.key)}
-                        title={isSimple && item.key === 'containers' ? t('应用', 'Apps') : t(item.label, item.labelEn)}
+                        title={isSimple && item.key === 'network' ? t('工具', 'Tools') : t(item.label, item.labelEn)}
                         className={`w-full flex items-center gap-3 px-3 ${isSimple ? 'py-2.5 text-[14px]' : 'py-1.5 text-[13px]'} leading-5 rounded-xl font-medium transition-all cursor-pointer ${
                           active
                             ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
@@ -1039,7 +988,7 @@ export function Shell({
                         <Icon className={`${isSimple ? 'w-[18px] h-[18px]' : 'w-4 h-4'} shrink-0`} />
                         {!collapsed && (
                           <span className="truncate">
-                            {isSimple && item.key === 'containers' ? t('应用', 'Apps') : t(item.label, item.labelEn)}
+                            {isSimple && item.key === 'network' ? t('工具', 'Tools') : t(item.label, item.labelEn)}
                           </span>
                         )}
                       </button>
@@ -1256,7 +1205,7 @@ export function Shell({
                       >
                         <Icon className="w-[18px] h-[18px] shrink-0" />
                         <span className="truncate">
-                          {isSimple && item.key === 'containers' ? t('应用', 'Apps') : t(item.label, item.labelEn)}
+                          {isSimple && item.key === 'network' ? t('工具', 'Tools') : t(item.label, item.labelEn)}
                         </span>
                       </button>
                     </React.Fragment>

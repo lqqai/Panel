@@ -540,7 +540,7 @@ export function DashboardView({
             <span className="text-[26px] font-semibold mono leading-none tracking-tight">{(ov?.disk_pct ?? 0).toFixed(1)}%</span>
             <button
               className="mono text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer underline"
-              onClick={() => onNavigate('disks')}
+              onClick={() => navigateTo('hostsys', 'disks')}
             >
               {ov?.swap_active ? ov.swap_label : 'Swap 0B'}
             </button>
@@ -612,7 +612,7 @@ export function DashboardView({
       {/* Module Status Strip */}
       <div className="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <Card
-          onClick={() => navigateTo('network', 'traffic')}
+          onClick={() => navigateTo('network', 'overview')}
           className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-3 text-left transition-colors cursor-pointer shadow-xs"
         >
           <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
@@ -684,7 +684,7 @@ export function DashboardView({
           </div>
         </Card>
         <Card
-          onClick={() => onNavigate('crons')}
+          onClick={() => navigateTo('monitors', 'crons')}
           className="bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-2xl p-3 text-left transition-colors cursor-pointer shadow-xs"
         >
           <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
@@ -701,7 +701,7 @@ export function DashboardView({
         header={
           <>
             <span className="font-semibold text-[12px]">{t('Top 进程占用', 'Top Processes')}</span>
-            <button className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer" onClick={() => onNavigate('processes')}>
+            <button className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer" onClick={() => navigateTo('hostsys', 'procs')}>
               {t('全部 →', 'View All →')}
             </button>
           </>

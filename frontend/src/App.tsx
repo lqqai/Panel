@@ -4,6 +4,7 @@ import { api, clearApiCache, sanitizeErrorMessage } from './lib/api'
 import { translateDynamic, useI18n } from './lib/i18n'
 import { AuthGate } from './components/AuthGate'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { normalizeRoute } from './lib/nav'
 import { PermProvider } from './lib/perm'
 import { UiModeProvider } from './lib/uiMode'
 import { NAV_ITEMS, NavKey, Shell } from './components/Shell'
@@ -24,18 +25,11 @@ const NodesView = lazy(() => retryImport(() => import('./views/NodesView').then(
 const ContainersView = lazy(() => retryImport(() => import('./views/ContainersView').then((m) => ({ default: m.ContainersView }))))
 const WebsitesView = lazy(() => retryImport(() => import('./views/WebsitesView').then((m) => ({ default: m.WebsitesView }))))
 const DatabasesView = lazy(() => retryImport(() => import('./views/DatabasesView').then((m) => ({ default: m.DatabasesView }))))
-const RuntimesView = lazy(() => retryImport(() => import('./views/RuntimesView').then((m) => ({ default: m.RuntimesView }))))
-const ToolsView = lazy(() => retryImport(() => import('./views/ToolsView').then((m) => ({ default: m.ToolsView }))))
 const FilesView = lazy(() => retryImport(() => import('./views/FilesView').then((m) => ({ default: m.FilesView }))))
 const NetworkView = lazy(() => retryImport(() => import('./views/NetworkView').then((m) => ({ default: m.NetworkView }))))
-const ProcessesView = lazy(() => retryImport(() => import('./views/ProcessesView').then((m) => ({ default: m.ProcessesView }))))
 const SshView = lazy(() => retryImport(() => import('./views/SshView').then((m) => ({ default: m.SshView }))))
-const DisksView = lazy(() => retryImport(() => import('./views/DisksView').then((m) => ({ default: m.DisksView }))))
-const HostSystemView = lazy(() => retryImport(() => import('./views/HostSystemView').then((m) => ({ default: m.HostSystemView }))))
-const BackupsView = lazy(() => retryImport(() => import('./views/BackupsView').then((m) => ({ default: m.BackupsView }))))
-const MonitorsView = lazy(() => retryImport(() => import('./views/MonitorsView').then((m) => ({ default: m.MonitorsView }))))
-const CronsView = lazy(() => retryImport(() => import('./views/CronsView').then((m) => ({ default: m.CronsView }))))
-const AuditsView = lazy(() => retryImport(() => import('./views/AuditsView').then((m) => ({ default: m.AuditsView }))))
+const HostHubView = lazy(() => retryImport(() => import('./views/HostHubView').then((m) => ({ default: m.HostHubView }))))
+const OpsHubView = lazy(() => retryImport(() => import('./views/OpsHubView').then((m) => ({ default: m.OpsHubView }))))
 const SettingsView = lazy(() => retryImport(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))))
 
 interface MeData {
@@ -54,8 +48,23 @@ const VALID_NAVS = new Set<string>(NAV_ITEMS.map((i) => i.key))
 
 function parseNavFromHash(): NavKey {
   if (typeof window === 'undefined') return 'dashboard'
-  const clean = window.location.hash.replace(/^#\/?/, '').split('?')[0].trim()
-  if (VALID_NAVS.has(clean)) return clean as NavKey
+  const raw = window.location.hash.replace(/^#\/?/, '')
+  const [navPart, qsPart = ''] = raw.split('?')
+  const cleanNav = navPart.trim()
+  const rawTab = new URLSearchParams(qsPart).get('tab') || undefined
+  const norm = normalizeRoute(cleanNav, rawTab)
+  if (norm.navKey !== cleanNav || (rawTab && norm.tab !== rawTab)) {
+    const params = new URLSearchParams(qsPart)
+    if (norm.tab) params.set('tab', norm.tab)
+    else params.delete('tab')
+    if (norm.subTab) params.set('sub', norm.subTab)
+    const qs = params.toString()
+    const nextHash = qs ? `#/${norm.navKey}?${qs}` : `#/${norm.navKey}`
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash)
+    }
+  }
+  if (VALID_NAVS.has(norm.navKey)) return norm.navKey as NavKey
   return 'dashboard'
 }
 
@@ -94,7 +103,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (me?.role === 'viewer' && (activeNav === 'ssh' || activeNav === 'files' || activeNav === 'hostsys')) {
+    if (me?.role === 'viewer' && (activeNav === 'ssh' || activeNav === 'files')) {
       navigate('dashboard')
     }
   }, [me?.role, activeNav])
@@ -246,19 +255,12 @@ export default function App() {
                 />
               )}
               {activeNav === 'databases' && <DatabasesView toast={toast} role={userRole} />}
-              {activeNav === 'runtimes' && <RuntimesView toast={toast} role={userRole} />}
-              {activeNav === 'tools' && <ToolsView toast={toast} role={userRole} />}
               {activeNav === 'files' && <FilesView toast={toast} skin={skin} />}
               {activeNav === 'network' && <NetworkView toast={toast} role={userRole} />}
-              {activeNav === 'processes' && <ProcessesView toast={toast} role={userRole} />}
               {activeNav === 'ssh' && <SshView toast={toast} skin={skin} onAskAI={setAiPrompt} />}
-              {activeNav === 'disks' && <DisksView toast={toast} role={userRole} />}
-              {activeNav === 'hostsys' && <HostSystemView toast={toast} />}
-              {activeNav === 'backups' && <BackupsView toast={toast} role={userRole} />}
-              {activeNav === 'monitors' && <MonitorsView toast={toast} role={userRole} />}
-              {activeNav === 'crons' && <CronsView toast={toast} role={userRole} />}
-              {activeNav === 'audits' && (
-                <AuditsView
+              {activeNav === 'hostsys' && <HostHubView toast={toast} role={userRole} />}
+              {activeNav === 'monitors' && (
+                <OpsHubView
                   toast={toast}
                   role={userRole}
                   onAskAI={userRole === 'viewer' ? undefined : setAiPrompt}

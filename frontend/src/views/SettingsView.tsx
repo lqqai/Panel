@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { api, copyText, fmtBytes, fmtTime, getCached } from '../lib/api'
-import {
-  AI_PROVIDER_PRESETS,
-  AIPresetKey,
-  DEFAULT_CF_AI_MODEL,
-} from '../lib/aiPresets'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { navigateTo, useHashTab } from '../lib/nav'
@@ -111,14 +106,6 @@ export function SettingsView({
   const [keyAllowedIPs, setKeyAllowedIPs] = useState('[]')
 
   const [aiProviders, setAiProviders] = useState<AIProviderItem[]>(() => getCached<AIProviderItem[]>('/api/v1/ai/providers') || [])
-  const [aiEditId, setAiEditId] = useState('')
-  const [aiPreset, setAiPreset] = useState<AIPresetKey>('cloudflare')
-  const [aiCfAccountId, setAiCfAccountId] = useState('')
-  const [aiName, setAiName] = useState(AI_PROVIDER_PRESETS.cloudflare.name)
-  const [aiBaseURL, setAiBaseURL] = useState(AI_PROVIDER_PRESETS.cloudflare.baseURL)
-  const [aiKey, setAiKey] = useState('')
-  const [aiModel, setAiModel] = useState(DEFAULT_CF_AI_MODEL)
-  const [aiModelsList, setAiModelsList] = useState<string[]>([])
 
   const [certs, setCerts] = useState<{ id: string; primary_domain: string }[]>([])
   const updateUploadRef = useRef<HTMLInputElement>(null)
@@ -608,7 +595,7 @@ export function SettingsView({
           tlsSelfSigned={tlsStatus?.self_signed}
           tlsDaysLeft={tlsStatus?.days_left}
           aiSummary={defaultAI ? `${defaultAI.name} · ${defaultAI.model}` : ''}
-          version={sysVer?.version || 'v1.0.4'}
+          version={sysVer?.version || 'v1.0.5'}
           commit={sysVer?.commit}
           latestVersion={sysVer?.latest_version}
           hasUpdate={sysVer?.has_update}
@@ -1290,28 +1277,12 @@ export function SettingsView({
         </div>
       )}
 
-      {/* AI Providers — Full-Height 2-Column Split */}
+      {/* AI Providers & Automation */}
       {tab === 'ai' && (
         <SettingsAiTab
           settings={settings}
           saveSettings={saveSettings}
           aiProviders={aiProviders}
-          aiEditId={aiEditId}
-          setAiEditId={setAiEditId}
-          aiPreset={aiPreset}
-          setAiPreset={setAiPreset}
-          aiCfAccountId={aiCfAccountId}
-          setAiCfAccountId={setAiCfAccountId}
-          aiName={aiName}
-          setAiName={setAiName}
-          aiBaseURL={aiBaseURL}
-          setAiBaseURL={setAiBaseURL}
-          aiKey={aiKey}
-          setAiKey={setAiKey}
-          aiModel={aiModel}
-          setAiModel={setAiModel}
-          aiModelsList={aiModelsList}
-          setAiModelsList={setAiModelsList}
           onReload={load}
           confirm={confirm}
           toast={toast}

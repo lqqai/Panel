@@ -17,6 +17,7 @@ export function AiInspectCard({
   const { t } = useI18n()
   const [running, setRunning] = useState(false)
   const [latest, setLatest] = useState<{ report: string; created_at: number }>({ report: '', created_at: 0 })
+  const enabled = settings.ai_inspect_enabled === 'true'
 
   const loadLatest = () => {
     api<{ report: string; created_at: number }>('/api/v1/ai/inspect/latest', { nodeId: 'local', silentError: true })
@@ -40,54 +41,74 @@ export function AiInspectCard({
   }
 
   return (
-    <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="text-[12px]">
-          <div className="font-medium">{t('定期 AI 自动巡检简报', 'Scheduled AI Inspection Report')}</div>
-          <div className="text-[11px] text-[var(--text-subtle)]">
-            {t('汇总在线率、到期 VPS/证书、高危 CVE、SSH 封禁与告警生成只读简报并推送', 'Summarizes cluster health, expirations, CVEs, SSH bans & alerts')}
+    <div className="space-y-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="text-[13px] font-medium">{t('定期 AI 自动巡检简报', 'Scheduled AI Inspection Report')}</div>
+          <div className="text-[12px] text-[var(--text-subtle)] leading-relaxed">
+            {t(
+              '汇总在线率、到期 VPS/证书、高危 CVE、SSH 封禁与告警生成只读简报并推送',
+              'Summarizes cluster health, expirations, CVEs, SSH bans & alerts',
+            )}
           </div>
         </div>
         <HeroSwitch
-          checked={settings.ai_inspect_enabled === 'true'}
+          checked={enabled}
           onChange={(v) => onSaveSettings({ ai_inspect_enabled: v ? 'true' : 'false' })}
         />
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end">
-        <div>
-          <Label className="text-[10px] text-[var(--text-subtle)] block mb-1">{t('巡检频率', 'Schedule')}</Label>
-          <HeroSelect
-            size="sm"
-            value={settings.ai_inspect_schedule || 'weekly'}
-            onChange={(v) => onSaveSettings({ ai_inspect_schedule: v })}
-            options={[
-              { value: 'daily', label: t('每日', 'Daily') },
-              { value: 'weekly', label: t('每周一', 'Weekly (Mon)') },
-            ]}
-          />
+
+      {enabled && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="space-y-1.5">
+            <Label htmlFor="ai-inspect-schedule" className="text-[12px] text-[var(--text-muted)] font-medium block">
+              {t('巡检频率', 'Schedule')}
+            </Label>
+            <HeroSelect
+              ariaLabel={t('巡检频率', 'Schedule')}
+              value={settings.ai_inspect_schedule || 'weekly'}
+              onChange={(v) => onSaveSettings({ ai_inspect_schedule: v })}
+              options={[
+                { value: 'daily', label: t('每日', 'Daily') },
+                { value: 'weekly', label: t('每周一', 'Weekly (Mon)') },
+              ]}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ai-inspect-hour" className="text-[12px] text-[var(--text-muted)] font-medium block">
+              {t('执行小时 (0-23)', 'Hour (0-23)')}
+            </Label>
+            <Input
+              id="ai-inspect-hour"
+              type="number"
+              min={0}
+              max={23}
+              className="mono h-9 w-full"
+              value={settings.ai_inspect_hour || '9'}
+              onChange={(e) => onSaveSettings({ ai_inspect_hour: e.target.value })}
+            />
+          </div>
         </div>
-        <div>
-          <Label className="text-[10px] text-[var(--text-subtle)] block mb-1">{t('执行小时 (0-23)', 'Hour (0-23)')}</Label>
-          <Input
-            type="number"
-            min={0}
-            max={23}
-            className="mono h-8 w-full"
-            value={settings.ai_inspect_hour || '9'}
-            onChange={(e) => onSaveSettings({ ai_inspect_hour: e.target.value })}
-          />
-        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <span className="text-[11.5px] text-[var(--text-subtle)]">
+          {latest.created_at
+            ? `${t('上次巡检', 'Last run')}: ${fmtTime(latest.created_at)}`
+            : t('尚未生成过巡检简报', 'No inspection report yet')}
+        </span>
         <Button size="sm" variant="outline" isDisabled={running} onPress={runNow}>
-          <Sparkles className="w-3.5 h-3.5 mr-1" />
+          <Sparkles className="w-3.5 h-3.5" />
           {running ? t('生成中...', 'Running...') : t('立即巡检', 'Run Now')}
         </Button>
       </div>
+
       {latest.report && (
-        <details className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
-          <summary className="cursor-pointer text-[11px] font-medium">
-            {t('最新巡检简报', 'Latest Report')} · {fmtTime(latest.created_at)}
+        <details className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/70 p-3">
+          <summary className="cursor-pointer text-[12px] font-medium">
+            {t('查看最新巡检简报', 'View Latest Report')} · {fmtTime(latest.created_at)}
           </summary>
-          <div className="mt-1.5 text-[11px] whitespace-pre-wrap break-words leading-relaxed text-[var(--text-muted)]">
+          <div className="mt-2 text-[12px] whitespace-pre-wrap break-words leading-relaxed text-[var(--text-muted)]">
             {latest.report}
           </div>
         </details>

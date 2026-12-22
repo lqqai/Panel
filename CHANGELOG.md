@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.7 (2026-12-22)
+
+- **修复数据库安装弹窗配色对比度与细节体验**：
+  - **部署方式选中态修复**：修复「容器部署 / 宿主机原生」选中卡片在浅色模式下黑底黑字看不清标题与副标题的问题，统一改为高对比度浅底描边高亮（`border-[var(--text)] bg-[var(--surface-2)] text-[var(--text)] ring-1`），浅/深双色下标题、副标题及「推荐 / systemd」标签均清晰易读。
+  - **复选框未选中态可见性提升**：为 `HeroCheckbox` 增加显式边框与背景（`border-[var(--border-strong)] bg-[var(--bg-elevated)]`），在浅黄/淡色提示框内不再几乎隐形。
+  - **屏蔽密码管理器误弹红标**：数据库管理员用户与密码输入框补齐 `autoComplete="off"` / `new-password`、`data-lpignore` 与 `data-1p-ignore`。
+
 ## v1.0.6 (2026-12-22)
 
 - **全链路响应速度优化（告别首屏卡顿与闪空）**：

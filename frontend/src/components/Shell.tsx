@@ -592,7 +592,7 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.6'
+  const verText = sysVer?.version || 'v1.0.7'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
 
   return (

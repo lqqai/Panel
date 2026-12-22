@@ -49,7 +49,7 @@ jobs:
         run: |
           mkdir -p release
           export CGO_ENABLED=0
-          VER="${GITHUB_REF_NAME:-v1.0.6}"
+          VER="${GITHUB_REF_NAME:-v1.0.7}"
           COMMIT="${GITHUB_SHA::7}"
           BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           LDFLAGS="-s -w -X panel/internal/version.Version=${VER} -X panel/internal/version.Commit=${COMMIT} -X panel/internal/version.BuildTime=${BUILD_TIME}"

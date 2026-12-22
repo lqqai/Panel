@@ -707,10 +707,10 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                         setDeployMode('container')
                         setExtUser(defaultAdminUser)
                       }}
-                      className={`text-left p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                      className={`text-left p-3 rounded-xl border cursor-pointer transition-colors ${
                         deployMode === 'container'
-                          ? 'border-[var(--accent-fg)] bg-[var(--accent-bg)]'
-                          : 'border-[var(--border)] hover:bg-[var(--surface-hover)]'
+                          ? 'border-[var(--text)] bg-[var(--surface-2)] text-[var(--text)] ring-1 ring-[var(--text)]/20 shadow-xs'
+                          : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
@@ -729,10 +729,10 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                         setDeployMode('native')
                         setExtUser(defaultAdminUser)
                       }}
-                      className={`text-left p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                      className={`text-left p-3 rounded-xl border cursor-pointer transition-colors ${
                         deployMode === 'native'
-                          ? 'border-[var(--accent-fg)] bg-[var(--accent-bg)]'
-                          : 'border-[var(--border)] hover:bg-[var(--surface-hover)]'
+                          ? 'border-[var(--text)] bg-[var(--surface-2)] text-[var(--text)] ring-1 ring-[var(--text)]/20 shadow-xs'
+                          : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
@@ -826,13 +826,27 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                     disabled={!externalMode && deployMode === 'native'}
                     value={extUser}
                     onChange={(e) => setExtUser(e.target.value)}
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    spellCheck={false}
                   />
                 </div>
               )}
             </div>
             <div>
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('密码', 'Password')}</Label>
-              <Input type="password" className="mono h-8 w-full" value={extPass} onChange={(e) => setExtPass(e.target.value)} placeholder={t('留空自动生成强密码', 'Leave empty to auto-generate')} />
+              <Input
+                type="password"
+                className="mono h-8 w-full"
+                value={extPass}
+                onChange={(e) => setExtPass(e.target.value)}
+                placeholder={t('留空自动生成强密码', 'Leave empty to auto-generate')}
+                autoComplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                spellCheck={false}
+              />
             </div>
             {!externalMode && deployMode === 'container' && (
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1 text-[11px]">

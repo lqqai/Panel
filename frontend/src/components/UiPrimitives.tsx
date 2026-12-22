@@ -261,7 +261,7 @@ export function HeroCheckbox({
   return (
     <Checkbox isSelected={checked} onChange={onChange} className={`cursor-pointer ${className}`}>
       <Checkbox.Content className="inline-flex flex-row items-center gap-2">
-        <Checkbox.Control className="shrink-0">
+        <Checkbox.Control className="shrink-0 border border-[var(--border-strong)] bg-[var(--bg-elevated)]">
           <Checkbox.Indicator />
         </Checkbox.Control>
         {label && <Label className="text-[13px] select-none cursor-pointer">{label}</Label>}

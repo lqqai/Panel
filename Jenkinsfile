@@ -70,8 +70,8 @@ pipeline {
                     env.BUILD_BRANCH = revision.GIT_BRANCH
                     env.BUILD_COMMIT = revision.GIT_COMMIT
                     env.BUILD_SHORT_SHA = sh(returnStdout: true, script: 'git rev-parse --short=7 HEAD').trim()
-                    def desc = sh(returnStdout: true, script: 'git describe --tags --always 2>/dev/null || echo v1.0.6').trim()
-                    env.BUILD_VERSION = desc ?: 'v1.0.6'
+                    def desc = sh(returnStdout: true, script: 'git describe --tags --always 2>/dev/null || echo v1.0.7').trim()
+                    env.BUILD_VERSION = desc ?: 'v1.0.7'
                     env.BUILD_SUBJECT = sh(returnStdout: true, script: 'git log -1 --format=%s').trim()
                     env.BUILD_IMAGE = "${env.IMAGE_NAME}:latest"
                     env.BUILD_SHA_IMAGE = "${env.IMAGE_NAME}:${env.BUILD_SHORT_SHA}"

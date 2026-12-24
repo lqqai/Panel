@@ -521,6 +521,7 @@ export function Shell({
     { id: 'tab:ssh-keys', titleZh: 'SSH 密钥与已信任主机', titleEn: 'SSH Keys & Known Hosts', keywords: 'ssh key ed25519 rsa known_hosts 公钥 私钥 信任主机', subLabel: '/ssh?tab=keys', adminOnly: true, onRun: () => navigateTo('ssh', 'keys') },
     { id: 'tab:h-procs', titleZh: '进程与 Systemd 服务', titleEn: 'Processes & Systemd', keywords: 'process systemd service 进程 服务', subLabel: '/hostsys?tab=procs', onRun: () => navigateTo('hostsys', 'procs') },
     { id: 'tab:h-disks', titleZh: '磁盘 / S.M.A.R.T. / 挂载', titleEn: 'Disks, S.M.A.R.T. & Mounts', keywords: 'disk smart nfs smb rclone fstab 磁盘 挂载 清理', subLabel: '/hostsys?tab=disks', onRun: () => navigateTo('hostsys', 'disks') },
+    { id: 'tab:h-disk-bench', titleZh: '磁盘读写测速 (顺序 / 4K 随机)', titleEn: 'Disk Speed Benchmark', keywords: 'disk bench benchmark iops speed 磁盘 测速 读写 nvme ssd', subLabel: '/hostsys?tab=disks&sub=bench', adminOnly: true, onRun: () => navigateTo('disks', 'bench') },
     { id: 'tab:h-sys', titleZh: '内核调优 / DNS / 软件包 / 用户', titleEn: 'Kernel, DNS, Packages & Users', keywords: 'bbr sysctl hostname timezone resolv hosts apt dnf apk users reboot 内核 时区 软件包 用户 重启', subLabel: '/hostsys?tab=system', adminOnly: true, onRun: () => navigateTo('hostsys', 'system') },
     { id: 'tab:h-logs', titleZh: '日志中心 (Journald / var/log)', titleEn: 'Log Center', keywords: 'journalctl journald var log syslog auth.log dmesg 日志中心', subLabel: '/hostsys?tab=logs', onRun: () => navigateTo('hostsys', 'logs') },
     { id: 'tab:m-up', titleZh: '站点拨测与公开状态页', titleEn: 'Uptime & Status Pages', keywords: 'uptime http tcp ping status page 拨测 状态页 监控', subLabel: '/monitors?tab=uptime', onRun: () => navigateTo('monitors', 'uptime') },
@@ -594,7 +595,7 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.9'
+  const verText = sysVer?.version || 'v1.0.10'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
   const updateKey = `${sysVer?.latest_version || ''}|${sysVer?.published_at || ''}`
   const showUpdateBanner = hasUpdate && Boolean(sysVer?.latest_version) && verDismissedKey !== updateKey

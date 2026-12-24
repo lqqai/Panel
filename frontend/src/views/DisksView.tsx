@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Input, Label } from '@heroui/react'
-import { api, fmtBytes, getCached } from '../lib/api'
+import { Button, Card, Chip, Input, Label, Spinner } from '@heroui/react'
+import { api, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashSubTab } from '../lib/nav'
 import {
@@ -51,6 +51,22 @@ interface SmartDisk {
   wear_pct: number
   smartctl_ok: boolean
   raw_output: string
+}
+
+interface BenchResult {
+  path: string
+  engine: string
+  size_mb: number
+  duration_ms: number
+  seq_write_mbs: number
+  seq_read_mbs: number
+  rand4k_read_mbs: number
+  rand4k_read_iops: number
+  rand4k_write_mbs: number
+  rand4k_write_iops: number
+  avg4k_read_lat_ms: number
+  avg4k_write_lat_ms: number
+  tested_at: number
 }
 
 interface RemoteMount {
@@ -104,9 +120,10 @@ export function DisksView({
   const isViewer = role === 'viewer'
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useHashSubTab<'overview' | 'smart' | 'remotes' | 'fstab'>('overview', [
+  const [tab, setTab] = useHashSubTab<'overview' | 'smart' | 'bench' | 'remotes' | 'fstab'>('overview', [
     'overview',
     'smart',
+    'bench',
     'remotes',
     'fstab',
   ])
@@ -125,6 +142,45 @@ export function DisksView({
   const [installingSmart, setInstallingSmart] = useState(false)
   const [refreshingSmart, setRefreshingSmart] = useState(false)
   const [rawSmart, setRawSmart] = useState<SmartDisk | null>(null)
+
+  const [benchMount, setBenchMount] = useState('/')
+  const [benchCustomPath, setBenchCustomPath] = useState('')
+  const [benchSizeMB, setBenchSizeMB] = useState<'128' | '256' | '512' | '1024'>('256')
+  const [benchRunning, setBenchRunning] = useState(false)
+  const [benchHistory, setBenchHistory] = useState<BenchResult[]>([])
+
+  const runBench = async (overridePath?: string) => {
+    const targetPath = (overridePath ?? (benchMount === '__custom__' ? benchCustomPath : benchMount)).trim() || '/'
+    setBenchRunning(true)
+    try {
+      const res = await api<BenchResult>('/api/v1/disks/bench', {
+        method: 'POST',
+        body: JSON.stringify({ path: targetPath, size_mb: Number(benchSizeMB) || 256 }),
+      })
+      setBenchHistory((prev) => [res, ...prev].slice(0, 20))
+      toast(
+        t('测速完成：写 {w} / 读 {r} MB/s', 'Benchmark done: W {w} / R {r} MB/s', {
+          w: res.seq_write_mbs.toFixed(1),
+          r: res.seq_read_mbs.toFixed(1),
+        }),
+      )
+    } finally {
+      setBenchRunning(false)
+    }
+  }
+
+  const pickMountForDevice = (dev: string): string => {
+    const base = dev.trim()
+    const match = mounts.find((m) => m.device && (m.device === base || m.device.startsWith(base)))
+    return match?.mountpoint || mounts[0]?.mountpoint || '/'
+  }
+
+  const speedTier = (mbs: number): { label: string; color: 'success' | 'warning' | 'default' } => {
+    if (mbs >= 1000) return { label: 'NVMe', color: 'success' }
+    if (mbs >= 250) return { label: 'SSD', color: 'success' }
+    if (mbs >= 80) return { label: 'HDD', color: 'warning' }
+    return { label: t('偏慢', 'Slow'), color: 'default' }
+  }
 
   const [remotes, setRemotes] = useState<RemoteMount[]>([])
   const [remModal, setRemModal] = useState(false)
@@ -172,7 +228,7 @@ export function DisksView({
   }
 
   useEffect(() => {
-    if (isViewer && (tab === 'remotes' || tab === 'fstab')) {
+    if (isViewer && (tab === 'bench' || tab === 'remotes' || tab === 'fstab')) {
       setTab('overview')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -207,15 +263,159 @@ export function DisksView({
           items={[
             { key: 'overview', label: t('分区 & 清理', 'Partitions & Cleaner') },
             { key: 'smart', label: t('S.M.A.R.T.', 'S.M.A.R.T.') },
-            ...(isViewer
-              ? []
-              : [
+            ...(!isViewer
+              ? [
+                  { key: 'bench', label: t('磁盘测速', 'Benchmark') },
                   { key: 'remotes', label: t('远程挂载', 'Remote Mounts') },
                   { key: 'fstab', label: t('fstab 挂载', 'fstab') },
-                ]),
+                ]
+              : []),
           ]}
         />
-        {tab === 'remotes' && !isViewer && (
+        {tab === 'bench' && !isViewer && (() => {
+        const latest = benchHistory[0] || null
+        const tier = latest ? speedTier(Math.max(latest.seq_write_mbs, latest.seq_read_mbs)) : null
+        const mountOptions = [
+          ...(mounts.length > 0
+            ? mounts.map((m) => ({
+                value: m.mountpoint,
+                label: `${m.mountpoint} (${m.fstype} · ${t('剩', 'free')} ${fmtBytes(m.free)})`,
+              }))
+            : [{ value: '/', label: '/' }]),
+          { value: '__custom__', label: t('自定义目录...', 'Custom path...') },
+        ]
+        const activeSelectVal = mountOptions.some((o) => o.value === benchMount) ? benchMount : mountOptions[0].value
+        return (
+          <div className="flex-1 min-h-0 flex flex-col gap-3">
+            <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[240px] flex-1">
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('测试目录 / 挂载点', 'Target Mount / Directory')}</Label>
+                  <HeroSelect
+                    size="sm"
+                    ariaLabel={t('选择测速目录', 'Select benchmark directory')}
+                    value={activeSelectVal}
+                    onChange={setBenchMount}
+                    options={mountOptions}
+                  />
+                </div>
+                {benchMount === '__custom__' && (
+                  <div className="min-w-[180px] flex-1">
+                    <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('自定义路径', 'Custom Path')}</Label>
+                    <Input
+                      className="mono h-8 w-full"
+                      placeholder="/mnt/data"
+                      value={benchCustomPath}
+                      onChange={(e) => setBenchCustomPath(e.target.value)}
+                    />
+                  </div>
+                )}
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('测试数据大小', 'Test Size')}</Label>
+                  <HeroTabs
+                    variant="secondary"
+                    value={benchSizeMB}
+                    onChange={(k) => setBenchSizeMB(k as typeof benchSizeMB)}
+                    items={[
+                      { key: '128', label: '128 MB' },
+                      { key: '256', label: '256 MB' },
+                      { key: '512', label: '512 MB' },
+                      { key: '1024', label: '1 GB' },
+                    ]}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  isDisabled={benchRunning}
+                  onPress={() => void runBench(activeSelectVal === '__custom__' ? benchCustomPath : activeSelectVal)}
+                >
+                  {benchRunning && <Spinner size="sm" color="current" />}
+                  {benchRunning ? t('测速中...', 'Testing...') : t('开始测速', 'Run Benchmark')}
+                </Button>
+              </div>
+              <div className="text-[11px] text-[var(--text-subtle)]">
+                {t(
+                  '使用不可压缩随机数据 + fsync + 清除页缓存（Linux），自动校验剩余空间并在结束后立即删除临时文件，不会损坏现有数据。',
+                  'Uses incompressible random data + fsync + page-cache drop (Linux). Verifies free space and removes temp file immediately.',
+                )}
+              </div>
+            </Card>
+
+            {latest && (
+              <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[var(--text-muted)]">
+                    <span>{t('顺序写入 (1M)', 'Seq Write (1M)')}</span>
+                    {tier && <Chip size="sm" variant="soft" color={tier.color} className="h-5 text-[10.5px]">{tier.label}</Chip>}
+                  </div>
+                  <div className="text-[22px] font-semibold mono leading-none">{latest.seq_write_mbs.toFixed(1)} <span className="text-[12px] font-normal text-[var(--text-muted)]">MB/s</span></div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mono truncate">{latest.path} · {latest.size_mb} MB</div>
+                </Card>
+                <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+                  <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('顺序读取 (1M)', 'Seq Read (1M)')}</div>
+                  <div className="text-[22px] font-semibold mono leading-none">{latest.seq_read_mbs.toFixed(1)} <span className="text-[12px] font-normal text-[var(--text-muted)]">MB/s</span></div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mono">{t('耗时', 'Elapsed')} {(latest.duration_ms / 1000).toFixed(1)}s</div>
+                </Card>
+                <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+                  <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('4K 随机读', 'Rand 4K Read')}</div>
+                  <div className="text-[22px] font-semibold mono leading-none">{latest.rand4k_read_mbs.toFixed(2)} <span className="text-[12px] font-normal text-[var(--text-muted)]">MB/s</span></div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mono">{Math.round(latest.rand4k_read_iops)} IOPS · {latest.avg4k_read_lat_ms.toFixed(2)} ms</div>
+                </Card>
+                <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+                  <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('4K 随机写', 'Rand 4K Write')}</div>
+                  <div className="text-[22px] font-semibold mono leading-none">{latest.rand4k_write_mbs.toFixed(2)} <span className="text-[12px] font-normal text-[var(--text-muted)]">MB/s</span></div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mono">{Math.round(latest.rand4k_write_iops)} IOPS · {latest.avg4k_write_lat_ms.toFixed(2)} ms</div>
+                </Card>
+              </div>
+            )}
+
+            <ViewportCard
+              header={<span className="font-semibold text-[12px]">{t('本次会话测速记录', 'Benchmark History (Session)')}</span>}
+            >
+              <div className="table-wrap">
+                <table className="panel-table">
+                  <thead>
+                    <tr>
+                      <th>{t('时间', 'Time')}</th>
+                      <th>{t('路径', 'Path')}</th>
+                      <th>{t('大小', 'Size')}</th>
+                      <th>{t('顺序写', 'Seq W')}</th>
+                      <th>{t('顺序读', 'Seq R')}</th>
+                      <th>{t('4K 读 IOPS', '4K R IOPS')}</th>
+                      <th>{t('4K 写 IOPS', '4K W IOPS')}</th>
+                      <th>{t('耗时', 'Elapsed')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {benchHistory.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="text-center text-[var(--text-subtle)] py-12">
+                          {t('选择挂载点并点击「开始测速」即可评估顺序吞吐与 4K 随机 I/O', 'Select a mount and click Run Benchmark')}
+                        </td>
+                      </tr>
+                    )}
+                    {benchHistory.map((b, idx) => (
+                      <tr key={`${b.tested_at}-${idx}`}>
+                        <td className="mono text-[11px] text-[var(--text-muted)]">{fmtTime(b.tested_at)}</td>
+                        <td className="mono font-medium">{b.path}</td>
+                        <td className="mono">{b.size_mb} MB</td>
+                        <td className="mono font-semibold">{b.seq_write_mbs.toFixed(1)} MB/s</td>
+                        <td className="mono font-semibold">{b.seq_read_mbs.toFixed(1)} MB/s</td>
+                        <td className="mono">{Math.round(b.rand4k_read_iops)}</td>
+                        <td className="mono">{Math.round(b.rand4k_write_iops)}</td>
+                        <td className="mono text-[11px] text-[var(--text-muted)]">{(b.duration_ms / 1000).toFixed(1)}s</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </ViewportCard>
+          </div>
+        )
+      })()}
+
+      {tab === 'remotes' && !isViewer && (
           <Button size="sm" variant="primary" onPress={() => setRemModal(true)}>
             {t('+ 新增远程挂载', '+ Add Remote Mount')}
           </Button>
@@ -504,12 +704,27 @@ export function DisksView({
                     <td className="mono">{d.temp_c > 0 ? `${d.temp_c}°C` : '-'}</td>
                     <td className="mono">{d.power_on_hours > 0 ? `${d.power_on_hours}h` : '-'}</td>
                     <td className="mono">{d.wear_pct > 0 ? `${d.wear_pct}%` : '-'}</td>
-                    <td className="text-right">
-                      {d.raw_output && (
-                        <Button size="sm" variant="outline" onPress={() => setRawSmart(d)}>
-                          {t('完整报告', 'Raw Report')}
-                        </Button>
-                      )}
+                    <td className="text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        {!isViewer && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onPress={() => {
+                              const mp = pickMountForDevice(d.device)
+                              setBenchMount(mp)
+                              setTab('bench')
+                            }}
+                          >
+                            {t('测速', 'Bench')}
+                          </Button>
+                        )}
+                        {d.raw_output && (
+                          <Button size="sm" variant="outline" onPress={() => setRawSmart(d)}>
+                            {t('完整报告', 'Raw Report')}
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -518,6 +733,149 @@ export function DisksView({
           </div>
         </ViewportCard>
       )}
+
+      {tab === 'bench' && !isViewer && (() => {
+        const latest = benchHistory[0] || null
+        const tier = latest ? speedTier(Math.max(latest.seq_write_mbs, latest.seq_read_mbs)) : null
+        const mountOptions = [
+          ...(mounts.length > 0
+            ? mounts.map((m) => ({
+                value: m.mountpoint,
+                label: `${m.mountpoint} (${m.fstype} · ${t('剩', 'free')} ${fmtBytes(m.free)})`,
+              }))
+            : [{ value: '/', label: '/' }]),
+          { value: '__custom__', label: t('自定义目录...', 'Custom path...') },
+        ]
+        const activeSelectVal = mountOptions.some((o) => o.value === benchMount) ? benchMount : mountOptions[0].value
+        return (
+          <div className="flex-1 min-h-0 flex flex-col gap-3">
+            <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[240px] flex-1">
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('测试目录 / 挂载点', 'Target Mount / Directory')}</Label>
+                  <HeroSelect
+                    size="sm"
+                    ariaLabel={t('选择测速目录', 'Select benchmark directory')}
+                    value={activeSelectVal}
+                    onChange={setBenchMount}
+                    options={mountOptions}
+                  />
+                </div>
+                {benchMount === '__custom__' && (
+                  <div className="min-w-[180px] flex-1">
+                    <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('自定义路径', 'Custom Path')}</Label>
+                    <Input
+                      className="mono h-8 w-full"
+                      placeholder="/mnt/data"
+                      value={benchCustomPath}
+                      onChange={(e) => setBenchCustomPath(e.target.value)}
+                    />
+                  </div>
+                )}
+                <div>
+                  <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('测试数据大小', 'Test Size')}</Label>
+                  <HeroTabs
+                    variant="secondary"
+                    value={benchSizeMB}
+                    onChange={(k) => setBenchSizeMB(k as typeof benchSizeMB)}
+                    items={[
+                      { key: '128', label: '128 MB' },
+                      { key: '256', label: '256 MB' },
+                      { key: '512', label: '512 MB' },
+                      { key: '1024', label: '1 GB' },
+                    ]}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  isDisabled={benchRunning}
+                  onPress={() => void runBench(activeSelectVal === '__custom__' ? benchCustomPath : activeSelectVal)}
+                >
+                  {benchRunning && <Spinner size="sm" color="current" />}
+                  {benchRunning ? t('测速中...', 'Testing...') : t('开始测速', 'Run Benchmark')}
+                </Button>
+              </div>
+              <div className="text-[11px] text-[var(--text-subtle)]">
+                {t(
+                  '使用不可压缩随机数据 + fsync + 清除页缓存（Linux），自动校验剩余空间并在结束后立即删除临时文件，不会损坏现有数据。',
+                  'Uses incompressible random data + fsync + page-cache drop (Linux). Verifies free space and removes temp file immediately.',
+                )}
+              </div>
+            </Card>
+
+            {latest && (
+              <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[var(--text-muted)]">
+                    <span>{t('顺序写入 (1M)', 'Seq Write (1M)')}</span>
+                    {tier && <Chip size="sm" variant="soft" color={tier.color} className="h-5 text-[10.5px]">{tier.label}</Chip>}
+                  </div>
+                  <div className="text-[22px] font-semibold mono leading-none">{latest.seq_write_mbs.toFixed(1)} <span className="text-[12px] font-normal text-[var(--text-muted)]">MB/s</span></div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mono truncate">{latest.path} · {latest.size_mb} MB</div>
+                </Card>
+                <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+                  <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('顺序读取 (1M)', 'Seq Read (1M)')}</div>
+                  <div className="text-[22px] font-semibold mono leading-none">{latest.seq_read_mbs.toFixed(1)} <span className="text-[12px] font-normal text-[var(--text-muted)]">MB/s</span></div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mono">{t('耗时', 'Elapsed')} {(latest.duration_ms / 1000).toFixed(1)}s</div>
+                </Card>
+                <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+                  <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('4K 随机读', 'Rand 4K Read')}</div>
+                  <div className="text-[22px] font-semibold mono leading-none">{latest.rand4k_read_mbs.toFixed(2)} <span className="text-[12px] font-normal text-[var(--text-muted)]">MB/s</span></div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mono">{Math.round(latest.rand4k_read_iops)} IOPS · {latest.avg4k_read_lat_ms.toFixed(2)} ms</div>
+                </Card>
+                <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
+                  <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('4K 随机写', 'Rand 4K Write')}</div>
+                  <div className="text-[22px] font-semibold mono leading-none">{latest.rand4k_write_mbs.toFixed(2)} <span className="text-[12px] font-normal text-[var(--text-muted)]">MB/s</span></div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mono">{Math.round(latest.rand4k_write_iops)} IOPS · {latest.avg4k_write_lat_ms.toFixed(2)} ms</div>
+                </Card>
+              </div>
+            )}
+
+            <ViewportCard
+              header={<span className="font-semibold text-[12px]">{t('本次会话测速记录', 'Benchmark History (Session)')}</span>}
+            >
+              <div className="table-wrap">
+                <table className="panel-table">
+                  <thead>
+                    <tr>
+                      <th>{t('时间', 'Time')}</th>
+                      <th>{t('路径', 'Path')}</th>
+                      <th>{t('大小', 'Size')}</th>
+                      <th>{t('顺序写', 'Seq W')}</th>
+                      <th>{t('顺序读', 'Seq R')}</th>
+                      <th>{t('4K 读 IOPS', '4K R IOPS')}</th>
+                      <th>{t('4K 写 IOPS', '4K W IOPS')}</th>
+                      <th>{t('耗时', 'Elapsed')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {benchHistory.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="text-center text-[var(--text-subtle)] py-12">
+                          {t('选择挂载点并点击「开始测速」即可评估顺序吞吐与 4K 随机 I/O', 'Select a mount and click Run Benchmark')}
+                        </td>
+                      </tr>
+                    )}
+                    {benchHistory.map((b, idx) => (
+                      <tr key={`${b.tested_at}-${idx}`}>
+                        <td className="mono text-[11px] text-[var(--text-muted)]">{fmtTime(b.tested_at)}</td>
+                        <td className="mono font-medium">{b.path}</td>
+                        <td className="mono">{b.size_mb} MB</td>
+                        <td className="mono font-semibold">{b.seq_write_mbs.toFixed(1)} MB/s</td>
+                        <td className="mono font-semibold">{b.seq_read_mbs.toFixed(1)} MB/s</td>
+                        <td className="mono">{Math.round(b.rand4k_read_iops)}</td>
+                        <td className="mono">{Math.round(b.rand4k_write_iops)}</td>
+                        <td className="mono text-[11px] text-[var(--text-muted)]">{(b.duration_ms / 1000).toFixed(1)}s</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </ViewportCard>
+          </div>
+        )
+      })()}
 
       {tab === 'remotes' && !isViewer && (
         <ViewportCard>

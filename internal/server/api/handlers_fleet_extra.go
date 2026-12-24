@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -230,16 +231,33 @@ func (s *Server) handlePutPingTargets(w http.ResponseWriter, r *http.Request) {
 	}
 	cleaned := make([]PingTarget, 0, len(req.Targets))
 	for _, t := range req.Targets {
-		host, err := toolsmgr.ValidateDiagTarget(t.Host)
-		if err != nil {
-			auth.WriteJSON(w, 400, 40001, nil, err.Error())
-			return
+		rawHost := strings.TrimSpace(t.Host)
+		var cleanHost string
+		if h, pStr, serr := net.SplitHostPort(rawHost); serr == nil {
+			vh, err := toolsmgr.ValidateDiagTarget(h)
+			if err != nil {
+				auth.WriteJSON(w, 400, 40001, nil, err.Error())
+				return
+			}
+			port, perr := strconv.Atoi(pStr)
+			if perr != nil || port < 1 || port > 65535 {
+				auth.WriteJSON(w, 400, 40001, nil, fmt.Sprintf("invalid port in target: %q", rawHost))
+				return
+			}
+			cleanHost = net.JoinHostPort(vh, strconv.Itoa(port))
+		} else {
+			vh, err := toolsmgr.ValidateDiagTarget(rawHost)
+			if err != nil {
+				auth.WriteJSON(w, 400, 40001, nil, err.Error())
+				return
+			}
+			cleanHost = vh
 		}
 		nm := strings.TrimSpace(t.Name)
 		if nm == "" {
-			nm = host
+			nm = cleanHost
 		}
-		cleaned = append(cleaned, PingTarget{Name: nm, Host: host})
+		cleaned = append(cleaned, PingTarget{Name: nm, Host: cleanHost})
 	}
 	b, _ := json.Marshal(cleaned)
 	_ = s.st.SetSetting("fleet_ping_targets", string(b), false)
@@ -247,14 +265,18 @@ func (s *Server) handlePutPingTargets(w http.ResponseWriter, r *http.Request) {
 }
 
 var (
-	reLossPct   = regexp.MustCompile(`(\d+(?:\.\d+)?)%\s*(?:packet\s+)?loss`)
+	reLossPct   = regexp.MustCompile(`(?:(\d+(?:\.\d+)?)%\s*(?:packet\s+)?loss|loss\s+(\d+(?:\.\d+)?)%)`)
 	reAvgRTT    = regexp.MustCompile(`(?:rtt|round-trip)[^=]*=\s*[\d.]+/([\d.]+)/`)
 	reWinAvgRTT = regexp.MustCompile(`Average\s*=\s*(\d+)\s*ms`)
 )
 
 func parsePingStats(output string) (avgMs, lossPct float64) {
-	if m := reLossPct.FindStringSubmatch(output); len(m) == 2 {
-		lossPct, _ = strconv.ParseFloat(m[1], 64)
+	if m := reLossPct.FindStringSubmatch(output); len(m) == 3 {
+		if m[1] != "" {
+			lossPct, _ = strconv.ParseFloat(m[1], 64)
+		} else if m[2] != "" {
+			lossPct, _ = strconv.ParseFloat(m[2], 64)
+		}
 	}
 	if m := reAvgRTT.FindStringSubmatch(output); len(m) == 2 {
 		avgMs, _ = strconv.ParseFloat(m[1], 64)
@@ -284,11 +306,17 @@ func (s *Server) runFleetPingRound(ctx context.Context) int {
 				var out string
 				var ok bool
 				var dur int64
+				diagReq := toolsmgr.DiagRequest{Type: "ping", Target: target.Host, Count: 3, TimeoutSec: 5}
+				if h, pStr, serr := net.SplitHostPort(target.Host); serr == nil {
+					if port, perr := strconv.Atoi(pStr); perr == nil && port >= 1 && port <= 65535 {
+						diagReq = toolsmgr.DiagRequest{Type: "tcping", Target: h, Port: port, Count: 3, TimeoutSec: 5}
+					}
+				}
 				if node.IsLocal {
-					res := toolsmgr.RunDiag(ctx, toolsmgr.DiagRequest{Type: "ping", Target: target.Host, Count: 3, TimeoutSec: 5})
+					res := toolsmgr.RunDiag(ctx, diagReq)
 					out, ok, dur = res.Output+"\n"+res.Summary, res.OK, res.DurationMs
 				} else {
-					payload, _ := json.Marshal(toolsmgr.DiagRequest{Type: "ping", Target: target.Host, Count: 3, TimeoutSec: 5})
+					payload, _ := json.Marshal(diagReq)
 					resp, err := s.hub.ForwardWithOptions(ctx, node.ID, http.MethodPost, "/api/v1/tools/diag", map[string]string{"Content-Type": "application/json"}, payload, 15*time.Second)
 					if err != nil || resp.Status >= 400 {
 						return

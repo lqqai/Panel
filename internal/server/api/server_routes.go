@@ -265,6 +265,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("POST /api/v1/disks/clean/execute", s.handleDiskCleanExec)
 	reg("GET /api/v1/disks/smart", s.handleDiskSmart)
 	reg("POST /api/v1/disks/smart/install", s.handleDiskSmartInstall)
+	reg("POST /api/v1/disks/bench", s.handleDiskBench)
 	reg("GET /api/v1/disks/remotes", s.handleListRemoteMounts)
 	reg("POST /api/v1/disks/remotes", s.handleSaveRemoteMount)
 	reg("POST /api/v1/disks/remotes/{id}/mount", s.handleMountRemote)
@@ -456,6 +457,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("POST /api/v1/notifications/channels/{id}/test", s.handleTestNotifyChannel)
 
 	reg("GET /api/v1/monitors/uptime", s.handleListUptimeMonitors)
+	reg("GET /api/v1/monitors/zstatic-nodes", s.handleListZstaticNodes)
 	reg("POST /api/v1/monitors/uptime", s.handleSaveUptimeMonitor)
 	reg("POST /api/v1/monitors/uptime/{id}/probe", s.handleProbeUptimeMonitor)
 	reg("GET /api/v1/monitors/uptime/{id}/history", s.handleUptimeMonitorHistory)

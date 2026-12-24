@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"panel/internal/agentcore/disk"
 	"panel/internal/agentcore/forward"
@@ -148,6 +150,33 @@ func (s *Server) handleDiskSmartInstall(w http.ResponseWriter, r *http.Request) 
 		return disk.InstallSmartmontoolsContext(ctx, appendLog)
 	})
 	auth.WriteJSON(w, 200, 0, tsk, "ok")
+}
+
+func (s *Server) handleDiskBench(w http.ResponseWriter, r *http.Request) {
+	var req disk.BenchRequest
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	if req.SizeMB <= 0 {
+		req.SizeMB = 256
+	}
+	if req.SizeMB < 64 {
+		req.SizeMB = 64
+	}
+	if req.SizeMB > 1024 {
+		req.SizeMB = 1024
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	res, err := disk.RunBenchmark(ctx, req)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "operation", "local", "disks", "bench", fmt.Sprintf("%s (%dMB): W=%.1fMB/s R=%.1fMB/s 4K=%.0f/%.0f IOPS", res.Path, res.SizeMB, res.SeqWriteMBs, res.SeqReadMBs, res.Rand4kReadIOPS, res.Rand4kWriteIOPS), s.authSvc.ClientIP(r), r.UserAgent(), 200, res.DurationMs, "")
+	auth.WriteJSON(w, 200, 0, res, "ok")
 }
 
 func (s *Server) handleListRemoteMounts(w http.ResponseWriter, r *http.Request) {

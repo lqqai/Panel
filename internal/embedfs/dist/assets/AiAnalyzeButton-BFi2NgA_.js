@@ -1,4 +1,4 @@
-import{j as t,B as l}from"./vendor-heroui-DH6ddy4D.js";import{u as m}from"./index-u3wI5SHt.js";import{d as p}from"./vendor-icons-Dy6u2j3G.js";function u(a,n,s){window.dispatchEvent(new CustomEvent("panel:ai-analyze",{detail:{scene:a,prompt:s?`${n}
+import{j as t,B as l}from"./vendor-heroui-DH6ddy4D.js";import{u as m}from"./index-B7bDMnkk.js";import{d as p}from"./vendor-icons-Dy6u2j3G.js";function u(a,n,s){window.dispatchEvent(new CustomEvent("panel:ai-analyze",{detail:{scene:a,prompt:s?`${n}
 
 \`\`\`
 ${s.slice(-6e3)}

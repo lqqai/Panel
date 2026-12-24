@@ -3,6 +3,8 @@ import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { Download, RefreshCw } from 'lucide-react'
 import { api, fmtTime } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { HeroSelect } from '../components/UiPrimitives'
+import { ZstaticInlineQuickFill } from '../components/monitors/ZstaticNodePicker'
 
 interface PingTarget {
   name: string
@@ -116,25 +118,29 @@ export function FleetLatencyTab({ toast, isViewer }: { toast: (m: string, err?: 
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2 text-[12px]"
-            value={selectedTarget}
-            onChange={(e) => setSelectedTarget(e.target.value)}
-          >
-            {targets.map((tg) => (
-              <option key={tg.name} value={tg.name}>{tg.name} ({tg.host})</option>
-            ))}
-          </select>
-          <select
-            className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2 text-[12px]"
-            value={hours}
-            onChange={(e) => setHours(Number(e.target.value))}
-          >
-            <option value={6}>6h</option>
-            <option value={24}>24h</option>
-            <option value={72}>3d</option>
-            <option value={168}>7d</option>
-          </select>
+          {targets.length > 0 && (
+            <HeroSelect
+              size="sm"
+              className="w-56"
+              ariaLabel={t('选择探测目标', 'Select ping target')}
+              value={selectedTarget}
+              onChange={setSelectedTarget}
+              options={targets.map((tg) => ({ value: tg.name, label: `${tg.name} (${tg.host})` }))}
+            />
+          )}
+          <HeroSelect
+            size="sm"
+            className="w-24"
+            ariaLabel={t('时间范围', 'Time range')}
+            value={String(hours)}
+            onChange={(v) => setHours(Number(v) || 24)}
+            options={[
+              { value: '6', label: '6h' },
+              { value: '24', label: '24h' },
+              { value: '72', label: '3d' },
+              { value: '168', label: '7d' },
+            ]}
+          />
         </div>
         {!isViewer && (
           <div className="flex gap-1.5">
@@ -157,8 +163,13 @@ export function FleetLatencyTab({ toast, isViewer }: { toast: (m: string, err?: 
       </div>
 
       {editing && !isViewer && (
-        <Card className="panel-card p-3 space-y-2">
-          <Label className="text-[11px]">{t('每行一个目标，格式：名称=IP/域名', 'One target per line: name=host')}</Label>
+        <Card className="panel-card p-3 space-y-2.5">
+          <ZstaticInlineQuickFill
+            onPick={(picked) => {
+              setTargetEdit((prev) => `${prev.trim() ? prev.trim() + '\n' : ''}${picked.name}=${picked.target}`)
+            }}
+          />
+          <Label className="text-[11px]">{t('每行一个目标，格式：名称=IP/域名 或 域名:端口 (自动 TCPing)', 'One target per line: name=host or host:port (auto TCPing)')}</Label>
           <textarea
             className="w-full min-h-[80px] rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2 mono text-[11px]"
             value={targetEdit}

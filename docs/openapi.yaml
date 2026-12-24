@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Panel API
-  version: 1.0.9
+  version: 1.0.10
   description: |
     Panel 多节点 Linux 服务器集中运维面板 HTTP API。
     - 统一响应信封：`{ "code": 0, "data": ..., "message": "ok" }`（非 0 表示错误码）。

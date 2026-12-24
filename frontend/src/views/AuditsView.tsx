@@ -366,11 +366,7 @@ export function AuditsView({
             {baselineLoading ? t('体检中...', 'Checking...') : t('重新体检', 'Re-check')}
           </Button>
         )}
-        {section === 'defense' && defenseSub === 'sshd' && !isViewer && (
-        <SshdGuardPanel toast={toast} />
-      )}
-
-      {section === 'defense' && defenseSub === 'sshguard' && !isViewer && (
+        {section === 'defense' && defenseSub === 'sshguard' && !isViewer && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"

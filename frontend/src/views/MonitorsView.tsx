@@ -4,6 +4,7 @@ import { api, copyText, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashSubTab } from '../lib/nav'
 import { AlertsPresetSilencePanel } from '../components/monitors/AlertsPresetSilencePanel'
+import { ZstaticBatchModal, ZstaticInlineQuickFill } from '../components/monitors/ZstaticNodePicker'
 import {
   HeroCheckbox,
   HeroSelect,
@@ -155,6 +156,7 @@ export function MonitorsView({
   const [loaded, setLoaded] = useState(false)
 
   const [monModal, setMonModal] = useState(false)
+  const [zstaticModal, setZstaticModal] = useState(false)
   const [mName, setMName] = useState('')
   const [mType, setMType] = useState<'http' | 'tcp' | 'ping'>('http')
   const [mProbeNode, setMProbeNode] = useState('local')
@@ -311,9 +313,14 @@ export function MonitorsView({
             </Button>
           )}
           {!isViewer && tab === 'uptime' && (
-            <Button size="sm" variant="primary" onPress={() => { setMProbeNode('local'); setMonModal(true) }}>
-              {t('+ 新增拨测项', '+ Add Monitor')}
-            </Button>
+            <>
+              <Button size="sm" variant="outline" onPress={() => setZstaticModal(true)}>
+                {t('+ 省市三网拨测', '+ China ISP Probes')}
+              </Button>
+              <Button size="sm" variant="primary" onPress={() => { setMProbeNode('local'); setMonModal(true) }}>
+                {t('+ 新增拨测项', '+ Add Monitor')}
+              </Button>
+            </>
           )}
           {!isViewer && tab === 'rules' && (
             <Button size="sm" variant="primary" onPress={() => setRuleModal(true)}>
@@ -947,9 +954,26 @@ export function MonitorsView({
         </Modal>
       )}
 
+      {zstaticModal && (
+        <ZstaticBatchModal
+          nodes={nodes}
+          existingMonitors={monitors}
+          onClose={() => setZstaticModal(false)}
+          onAdded={load}
+          toast={toast}
+        />
+      )}
+
       {monModal && (
-        <Modal title={t('新增拨测监控', 'Add Uptime Monitor')} onClose={() => setMonModal(false)} widthClass="max-w-md">
+        <Modal title={t('新增拨测监控', 'Add Uptime Monitor')} onClose={() => setMonModal(false)} widthClass="max-w-lg">
           <div className="space-y-3">
+            <ZstaticInlineQuickFill
+              onPick={(picked) => {
+                setMName(picked.name)
+                setMType('tcp')
+                setMTarget(picked.target)
+              }}
+            />
             <div>
               <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('监控名称', 'Name')}</Label>
               <Input className="w-full h-8" placeholder="Main Website" value={mName} onChange={(e) => setMName(e.target.value)} />

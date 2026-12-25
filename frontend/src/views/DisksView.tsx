@@ -1093,7 +1093,7 @@ export function DisksView({
                 />
               </div>
             )}
-            <Input className="mono h-8 w-full" placeholder="UUID=... 或 /dev/sdb1" value={fsDevice} onChange={(e) => setFsDevice(e.target.value)} />
+            <Input className="mono h-8 w-full" placeholder={t('UUID=... 或 /dev/sdb1', 'UUID=... or /dev/sdb1')} value={fsDevice} onChange={(e) => setFsDevice(e.target.value)} />
             <div className="grid grid-cols-2 gap-2">
               <Input className="mono h-8 w-full" placeholder="/mnt/data" value={fsMP} onChange={(e) => setFsMP(e.target.value)} />
               <HeroSelect

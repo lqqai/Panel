@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Button, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Box, RefreshCw } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
@@ -21,7 +21,13 @@ import {
   specToComposeYAML,
 } from '../components/containers/composeSpecCodec'
 import { DockerImagesTab, DockerNetworksTab, DockerVolumesTab } from '../components/containers/DockerResourcesTabs'
+import { RuntimeDetailsModal } from '../components/orchestrators/RuntimeDetailsModal'
+import { useRuntimeInfo } from '../components/orchestrators/useRuntimeInfo'
+import { runtimeDisplayName, visibleOrchestratorTabs } from '../components/orchestrators/orchestratorHelpers'
 import { AppStore } from './AppStore'
+
+const SwarmTab = lazy(() => import('../components/orchestrators/SwarmTab').then((m) => ({ default: m.SwarmTab })))
+const K3sTab = lazy(() => import('../components/orchestrators/K3sTab').then((m) => ({ default: m.K3sTab })))
 import {
   ConfirmDialog,
   EmptyBox,
@@ -79,12 +85,22 @@ export function ContainersView({
   type ContainersResp = { installed: boolean; items: ContainerItem[] }
   const cachedC = getCached<ContainersResp>('/api/v1/docker/containers')
 
-  const [tab, setTab] = useHashTab<'containers' | 'apps' | 'compose' | 'resources'>('containers', [
+  const [tab, setTab] = useHashTab<'containers' | 'apps' | 'compose' | 'resources' | 'swarm' | 'k3s'>('containers', [
     'containers',
     'apps',
     'compose',
     'resources',
+    'swarm',
+    'k3s',
   ])
+  const { info: rtInfo, reload: reloadRtInfo } = useRuntimeInfo()
+  const [rtModalOpen, setRtModalOpen] = useState(false)
+  const orchTabs = visibleOrchestratorTabs(rtInfo)
+  useEffect(() => {
+    if (rtInfo && ((tab === 'swarm' && !orchTabs.swarm) || (tab === 'k3s' && !orchTabs.k3s))) {
+      setTab('containers')
+    }
+  }, [rtInfo, orchTabs.swarm, orchTabs.k3s, tab, setTab])
   const [resTab, setResTab] = useHashSubTab<'images' | 'volumes' | 'networks'>('images', ['images', 'volumes', 'networks'])
   const [loaded, setLoaded] = useState(() => Boolean(cachedC))
   const [installed, setInstalled] = useState(() => cachedC?.installed ?? true)
@@ -109,7 +125,7 @@ export function ContainersView({
   const [netGateway, setNetGateway] = useState('')
   const [tplModal, setTplModal] = useState(false)
   const [tplName, setTplName] = useState('')
-  const [tplCategory, setTplCategory] = useState('自定义')
+  const [tplCategory, setTplCategory] = useState('自定义') // i18n-ignore: stored category value, translated on display
   const [tplYaml, setTplYaml] = useState('')
   const [tplSyncModal, setTplSyncModal] = useState(false)
   const [tplSyncURL, setTplSyncURL] = useState('')
@@ -848,9 +864,18 @@ export function ContainersView({
             { key: 'apps', label: t('应用商店', 'App Store') },
             { key: 'compose', label: 'Compose' },
             { key: 'resources', label: t('镜像与资源', 'Resources') },
+            ...(orchTabs.swarm ? [{ key: 'swarm', label: 'Swarm' }] : []),
+            ...(orchTabs.k3s ? [{ key: 'k3s', label: 'K3s' }] : []),
           ]}
         />
 
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onPress={() => setRtModalOpen(true)}>
+            <span>{rtInfo ? runtimeDisplayName(rtInfo.active) : t('运行时', 'Runtime')}</span>
+            {rtInfo?.runtimes?.find((r) => r.name === rtInfo.active)?.rootless && (
+              <span className="ml-1 text-[10px] text-[var(--text-subtle)]">rootless</span>
+            )}
+          </Button>
         {!isViewer && (
           <div className="flex flex-wrap items-center gap-2">
             {tab === 'apps' && (
@@ -934,11 +959,14 @@ export function ContainersView({
             <Button size="sm" variant="outline" onPress={openMirrorsModal}>
               {t('仓库与加速配置', 'Registries & Mirrors')}
             </Button>
-            <Button size="sm" variant="primary" onPress={openCreateModal} isDisabled={!installed}>
-              {t('+ 创建容器', '+ Create Container')}
-            </Button>
+            {tab !== 'swarm' && tab !== 'k3s' && (
+              <Button size="sm" variant="primary" onPress={openCreateModal} isDisabled={!installed}>
+                {t('+ 创建容器', '+ Create Container')}
+              </Button>
+            )}
           </div>
         )}
+        </div>
       </PageToolbar>
 
       {!loaded && tab === 'containers' && <LoadingCard rows={6} />}
@@ -952,24 +980,31 @@ export function ContainersView({
             '/var/run/docker.sock was not found on this host. Click below to install Docker Engine based on your global network region.',
           )}
           action={
-            !isViewer ? (
-              <Button
-                variant="primary"
-                isDisabled={installingDocker}
-                onPress={async () => {
-                  setInstallingDocker(true)
-                  try {
-                    await api('/api/v1/docker/install', { method: 'POST' })
-                    toast(t('已提交 Docker 安装后台任务，可在右侧实时查看日志', 'Docker installation task started; view live logs in Tasks drawer'))
-                  } catch {
-                    setInstallingDocker(false)
-                  }
-                }}
-              >
-                {installingDocker && <Spinner size="sm" color="current" />}
-                <span>{installingDocker ? t('正在安装 Docker Engine...', 'Installing Docker Engine...') : t('一键安装 Docker Engine', 'Install Docker Engine')}</span>
-              </Button>
-            ) : undefined
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {!isViewer && (
+                <Button
+                  variant="primary"
+                  isDisabled={installingDocker}
+                  onPress={async () => {
+                    setInstallingDocker(true)
+                    try {
+                      await api('/api/v1/docker/install', { method: 'POST' })
+                      toast(t('已提交 Docker 安装后台任务，可在右侧实时查看日志', 'Docker installation task started; view live logs in Tasks drawer'))
+                    } catch {
+                      setInstallingDocker(false)
+                    }
+                  }}
+                >
+                  {installingDocker && <Spinner size="sm" color="current" />}
+                  <span>{installingDocker ? t('正在安装 Docker Engine...', 'Installing Docker Engine...') : t('一键安装 Docker Engine', 'Install Docker Engine')}</span>
+                </Button>
+              )}
+              {rtInfo && (
+                <Button variant="outline" onPress={() => setRtModalOpen(true)}>
+                  {t('运行时与编排详情', 'Runtime & Orchestrators')}
+                </Button>
+              )}
+            </div>
           }
         />
       )}
@@ -1912,6 +1947,32 @@ export function ContainersView({
         <Modal title={`${t('容器交互终端', 'Container Shell')} · ${execTarget.name}`} onClose={() => setExecTarget(null)} widthClass="max-w-4xl">
           <div ref={execTermRef} className="h-[420px] w-full border border-[var(--border)] rounded p-1" />
         </Modal>
+      )}
+
+      {tab === 'swarm' && (
+        <Suspense fallback={<LoadingCard rows={5} />}>
+          <SwarmTab isViewer={isViewer} toast={toast} confirm={confirm} />
+        </Suspense>
+      )}
+
+      {tab === 'k3s' && (
+        <Suspense fallback={<LoadingCard rows={5} />}>
+          <K3sTab isViewer={isViewer} toast={toast} confirm={confirm} />
+        </Suspense>
+      )}
+
+      {rtModalOpen && rtInfo && (
+        <RuntimeDetailsModal
+          info={rtInfo}
+          isViewer={isViewer}
+          onClose={() => setRtModalOpen(false)}
+          onChanged={() => {
+            void reloadRtInfo()
+            void load()
+          }}
+          toast={toast}
+          confirm={confirm}
+        />
       )}
 
       <ConfirmDialog

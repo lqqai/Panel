@@ -687,7 +687,7 @@ export function ProcessesView({
                           size="sm"
                           value={logLines}
                           onChange={setLogLines}
-                          options={['100', '200', '500', '1000'].map((n) => ({ value: n, label: `${n} 行` }))}
+                          options={['100', '200', '500', '1000'].map((n) => ({ value: n, label: t('{n} 行', '{n} lines', { n }) }))}
                         />
                       </div>
                       <Input

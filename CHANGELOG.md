@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **统一日志中心（多节点聚合检索）**：覆盖容器（Docker）、systemd（`journalctl`）、Nginx 与 Agent 自身日志；支持来源、级别、关键字与时间窗口过滤，并提供跨节点扇出聚合（`GET /api/v1/fleet/logs`）及告警一键跳转深链；非 Linux 与只读角色安全降级/脱敏。
+- **服务器资产与成本报表**：在「节点 → 成本报表」新增月度/年度费用趋势、按商家与分组分摊、续费日历与 RFC 5545 `.ics` 导出/只读订阅链接、月流量配额对比与可配置规则的浪费提示。
+- **WAF 与访问防护**：站点安全配置新增 Nginx `limit_req`/`limit_conn` 限速与基于本地缓存国家 CIDR 的地区屏蔽（含配置快照回滚）；全局 IP 允许/拒绝列表与防自锁校验；统一聚合 SSH Guard / fail2ban / CrowdSec / 手动 / 站点规则的可视化封禁列表及 403/429/444 命中统计（详见 `docs/WAF.md`）。
+- **Cloudflare 集成深化**：在「网络 → Cloudflare」新增 Vault 加密多账号管理、Tunnel 创建/路由/节点部署（Docker/systemd）、DNS 搜索/代理/批量操作、按 URL/Host/前缀/Tag 精准清缓存与 Git 部署后自动清缓存 Hook、WAF Rulesets 自定义规则及差异预览同步（已接入 `panel_waf` 规则源）；网站列表支持一键 Tunnel 暴露与清缓存。
+- **Podman / Docker Swarm / K3s 轻量支持**：新增节点容器运行时探测与切换（Docker / Podman rootful/rootless）、Swarm 服务/节点/任务/Stack 管理，以及 K3s 概览、Pod 日志、Deployment 扩缩容/重启、一键安装（支持 `cn` 镜像）与先 `dry-run=server` 预检的 YAML 应用。
+- **多语言补全、英文文档与 Wiki 源**：新增 `scripts/i18n-audit.mjs` 与 `i18n:audit` 审计脚本并补全现有页面与公共状态页英文翻译；新增 `README.en.md`、`docs/en/ARCHITECTURE.md`、`docs/en/RELEASE_NOTES.md`、`docs/GLOSSARY.md` 中英对照；提供双语 `docs/wiki/` 源、`scripts/publish-wiki.sh` 与 `.github/workflows/wiki-sync.yml`。
+
 ## v1.0.10 (2026-12-24)
 
 - **Zstatic CDN 国内省/市三网拨测快选（`zstaticcdn.com`）**：

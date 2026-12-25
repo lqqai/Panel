@@ -8,6 +8,14 @@ info:
     - 认证方式：登录后签发的 HttpOnly Cookie (`panel_sid`) 或 `Authorization: Bearer pnl_live_...` API Token。
     - 节点路由：通过请求头 `X-Node-ID: <node_id|local>` 指定目标节点，主控端透明代理到对应 Agent。
     - 高危确认：删除、重启、批量下发、命令执行等高危操作必须携带请求头 `X-Confirm-Action: true`。
+
+    ---
+    **English** — HTTP API of Panel, a centralized operations panel for multi-node Linux servers.
+    - Response envelope: `{ "code": 0, "data": ..., "message": "ok" }`; a non-zero `code` is an error code (e.g. 40101 session expired, 40304 insufficient role/node permission, 40305 CSRF check failed). `message` is a human-readable text and may be localized (Chinese); rely on `code` for programmatic handling.
+    - Authentication: the HttpOnly session cookie (`panel_sid`) issued at login, or an API token sent as `Authorization: Bearer pnl_live_...`.
+    - Node routing: set the `X-Node-ID: <node_id|local>` header to choose the target node; the master transparently proxies the request to the matching Agent.
+    - Confirmation for risky actions: deletion, restart, batch rollout, command execution and similar operations must send `X-Confirm-Action: true`.
+    - The public status page (`/status/{slug}`) is rendered in English or Chinese according to `?lang=zh|en` or the browser's `Accept-Language` header.
 servers:
   - url: https://{host}:18888
     variables:
@@ -82,6 +90,168 @@ paths:
     get: { summary: 跨节点证书汇总, responses: { "200": { description: ok } } }
   /api/v1/fleet/alerts:
     get: { summary: 跨节点告警事件汇总, responses: { "200": { description: ok } } }
+  /api/v1/fleet/cost/summary:
+    get:
+      summary: 成本报表：当前月费/年费折算、本月现金、未来 30/90 天待付、环比与今年累计
+      description: |
+        权限模块 `nodes:read`，仅统计当前用户有权访问的节点。金额按 `GET /api/v1/nodes/assets/fx-rates` 的有效汇率折算为 CNY，
+        缺少汇率的币种按 1:1 折算并列入 `fx_missing`。已过期节点不计入当前月费。
+      responses:
+        "200":
+          description: "`{ summary: { total_nodes, priced_nodes, monthly_cny, annual_cny, monthly_by_currency, this_month_cash_cny, next_30d_cny, next_90d_cny, ytd_amortized_cny, ytd_cash_cny, prev_month_cny, mom_change_pct, expiring_count, expired_count, fx_missing }, fx_rates, generated_at }`"
+  /api/v1/fleet/cost/trend:
+    get:
+      summary: 成本报表：月度与年度费用趋势（摊销口径 + 现金口径）
+      description: |
+        未保存历史快照：按节点当前的价格/周期/到期日向前回溯推算（节点加入面板之前的周期不计入），`basis=retro`。
+        摊销口径=每月折算（整月计，已过期节点到期当月后不再计入，未过期节点预测持续续费）；
+        现金口径=在每个付款日计整期价格（月末截断，如 1/31+1 月=2/28），一次性买断仅计现金。
+        `years` 为近三个自然年的汇总（`forecast_months` 表示其中预测月数）。
+      parameters:
+        - { name: range, in: query, description: "回溯月数，如 `12m`、`2y`；1–60 个月，默认 12m", schema: { type: string, default: 12m } }
+        - { name: ahead, in: query, description: "向后预测月数 0–24，默认 0", schema: { type: integer, default: 0, minimum: 0, maximum: 24 } }
+        - { name: tz, in: query, description: "月份边界使用的 IANA 时区，默认服务器时区", schema: { type: string } }
+      responses:
+        "200":
+          description: "`{ range_months, ahead, basis, points: [{ month, amortized_cny, cash_cny, nodes, forecast }], years: [{ year, amortized_cny, cash_cny, forecast_months }], fx_missing }`"
+        "400": { description: range / ahead 非法 }
+  /api/v1/fleet/cost/breakdown:
+    get:
+      summary: 成本报表：按商家(provider)或分组(node_group)分摊当前月费
+      parameters:
+        - { name: by, in: query, schema: { type: string, enum: [vendor, group], default: vendor } }
+      responses:
+        "200":
+          description: "`{ by, total_monthly_cny, total_annual_cny, excluded_expired, items: [{ key(空串=未设置), nodes, monthly_cny, annual_cny, share_pct, by_currency }] }`"
+        "400": { description: by 非法 }
+  /api/v1/fleet/cost/renewals:
+    get:
+      summary: 成本报表：续费日历（按月视图）
+      description: |
+        事件类型 `kind`：`due` 下一次续费（expire_at）、`forecast` 按周期推算的后续续费、`expired` 已过期未续费、
+        `expiry` 一次性买断到期提醒、`paid` 回溯推算的已付款。`upcoming` 为未来 60 天待续费，`expired` 为全部已过期节点。
+      parameters:
+        - { name: month, in: query, description: "YYYY-MM，默认当月", schema: { type: string } }
+        - { name: tz, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: "`{ month, today, items: [{ node_id, node_name, vendor, group, date, kind, amount, currency, amount_cny, cycle, days_left }], totals: { count, due_cny, paid_cny, by_currency, expired_count }, upcoming, expired }`"
+        "400": { description: month 非法 }
+  /api/v1/fleet/cost/renewals.ics:
+    get:
+      summary: 成本报表：导出续费日历 iCalendar（RFC 5545，.ics 下载）
+      description: |
+        全天事件，UID 稳定（`renewal-<node>-<YYYYMMDD>@panel.cost`），TEXT 值按规范转义（`\\ \; \,` 与换行），
+        内容行按 75 octets 折行（不拆分 UTF-8 字符），行尾 CRLF；每个事件带 `VALARM`（当地 09:00 触发）。
+        范围：过去 90 天内的已过期事件 + 未来 `months` 个月的待续费/预测续费。
+      parameters:
+        - { name: alarm, in: query, description: "提前提醒天数，逗号分隔（0–60，至多 4 个），`none` 不提醒；默认 `7,1`", schema: { type: string, default: "7,1" } }
+        - { name: months, in: query, description: "向后包含的月数 1–36，默认 12", schema: { type: integer, default: 12 } }
+        - { name: lang, in: query, description: "摘要语言 zh | en", schema: { type: string, enum: [zh, en], default: zh } }
+        - { name: tz, in: query, schema: { type: string } }
+      responses:
+        "200": { description: "`text/calendar; charset=utf-8`", content: { text/calendar: { schema: { type: string } } } }
+        "400": { description: alarm / months 非法 }
+  /api/v1/public/calendar/renewals.ics:
+    get:
+      summary: 成本报表：可订阅的只读续费日历（token 查询参数鉴权）
+      description: |
+        无需会话，供 Apple / Google / Outlook 日历订阅。`token` 必须是具有 **`calendar:read`**（或 `calendar`）范围的 API Token
+        （通过 `POST /api/v1/auth/api-keys` 创建，`scopes` 传 `["calendar:read"]`）。宽泛范围（`*`、`read`、`nodes:read` 等）一律拒绝，
+        该范围的 Token 也不能用于其它任何 API。结果受 Token 所属用户的节点授权限制，并遵守 Token 的过期时间、IP 白名单与全局 IP 黑/白名单。
+        Token 无效、过期、范围不符或用户无 `nodes:read` 权限时统一返回 404，不泄露原因。参数同 `/api/v1/fleet/cost/renewals.ics`。
+      security: []
+      parameters:
+        - { name: token, in: query, required: true, schema: { type: string } }
+        - { name: alarm, in: query, schema: { type: string, default: "7,1" } }
+        - { name: months, in: query, schema: { type: integer, default: 12 } }
+        - { name: lang, in: query, schema: { type: string, enum: [zh, en] } }
+      responses:
+        "200": { description: "`text/calendar; charset=utf-8`", content: { text/calendar: { schema: { type: string } } } }
+        "404": { description: token 无效或无权限 }
+        "429": { description: 请求过于频繁 }
+  /api/v1/fleet/cost/traffic:
+    get:
+      summary: 成本报表：各节点流量用量 vs 配额（含周期进度、外推与每 TB 成本）
+      responses:
+        "200":
+          description: "`{ items: [{ node_id, node_name, vendor, group, used_bytes, limit_bytes, used_pct, cycle_pct, projected_pct, monthly_cny, cny_per_tb, expired }] }`，有配额的按用量降序在前"
+  /api/v1/fleet/cost/waste:
+    get:
+      summary: 成本报表：浪费提示（规则化，阈值可配置）
+      description: |
+        规则：`expired` 已过期未处理、`expiring` 即将到期、`low_traffic` 高价节点低流量（周期进度达到阈值后才判定）、
+        `high_unit_cost` 单位流量成本既超过绝对阈值又高于全网中位数的倍数（样本 ≥ 4）、`idle` 闲置（CPU/内存/负载均低于阈值，基于最近一次上报）、
+        `offline` 长期离线仍在计费、`traffic_high` 流量接近配额。已过期节点只触发 `expired`。面板未记录硬件规格，单位性能成本以 `idle` 近似。
+        `params` 为规则相关数值，前端据此本地化文案。
+      responses:
+        "200":
+          description: "`{ items: [{ rule, severity(high|medium|low), node_id, node_name, vendor, group, monthly_cny, potential_saving_cny, params }], total_saving_cny, median_cny_per_tb, rules }`"
+  /api/v1/fleet/cost/rules:
+    get:
+      summary: 成本报表：读取浪费规则阈值（含默认值与全部规则 ID）
+      responses: { "200": { description: "`{ rules, defaults, all_rules }`" } }
+    put:
+      summary: 成本报表：保存浪费规则阈值（存 settings.cost_report_rules，越界值会被限制到合法范围，缺省/0 回退默认值）
+      responses: { "200": { description: "`{ rules }`（规范化后）" } }
+  /api/v1/logs/sources:
+    get:
+      summary: 统一日志中心：列出节点可选日志来源（agent / docker 容器 / systemd 单元 / Nginx 日志文件）
+      description: |
+        只读，权限模块 `monitors:read`。通过 `X-Node-ID` 可读取任意在线节点。
+        非 Linux 节点返回 `supported=false` 与 `unsupported_os` 提示；只读角色不会看到 agent 与 `panel-*` 来源，
+        配置了容器授权的角色只会看到被授权的容器。
+      parameters: [{ $ref: "#/components/parameters/NodeId" }]
+      responses:
+        "200":
+          description: "`{ supported, sources: [{ id, type, name, detail, state, size, default }], notices: [{ code, message }] }`"
+  /api/v1/logs/search:
+    get:
+      summary: 统一日志中心：检索单节点日志（容器 / systemd / Nginx / Agent 自身）
+      description: |
+        只读，权限模块 `monitors:read`。不拼接 shell，journalctl / docker 使用参数数组，unit 与容器名经白名单正则校验，
+        Nginx 文件仅限已发现的日志目录内的普通文件。结果按时间倒序合并；`total` 为扫描窗口内的匹配数，
+        每个来源最多扫描最新 5000 行（`truncated=true` 表示可能不完整）。单条消息最大 4 KiB，响应负载最大 2 MiB。
+        来源标识：`agent`、`docker:<容器名>`、`systemd:<unit>`、`nginx:<目录>/<文件>.log`。
+        级别：`debug < info < warn < error`；journald 使用 PRIORITY，容器/文件日志按文本标记或 Nginx 状态码（5xx=error，4xx=warn）识别。
+      parameters:
+        - { $ref: "#/components/parameters/NodeId" }
+        - { name: source, in: query, description: "来源标识，可重复或逗号分隔（最多 30 个）；省略则查询默认来源", schema: { type: string } }
+        - { name: type, in: query, description: "仅在未指定 source 时生效：agent,docker,systemd,nginx（逗号分隔）", schema: { type: string } }
+        - { name: q, in: query, description: "关键字（不区分大小写的子串匹配，最长 200 字节）", schema: { type: string } }
+        - { name: level, in: query, description: "最低级别", schema: { type: string, enum: [debug, info, warn, error] } }
+        - { name: levels, in: query, description: "精确级别集合（逗号分隔），优先于 level", schema: { type: string } }
+        - { name: from, in: query, description: "起始时间：Unix 秒/毫秒或 RFC3339", schema: { type: string } }
+        - { name: to, in: query, description: "结束时间：Unix 秒/毫秒或 RFC3339", schema: { type: string } }
+        - { name: since, in: query, description: "相对时间窗口（15m/1h/6h/24h/7d，亦支持 N[mhd]），未设置 from 时生效；范围最大 31 天", schema: { type: string } }
+        - { name: limit, in: query, description: "每页条数，默认 100，最大 500", schema: { type: integer, default: 100, maximum: 500 } }
+        - { name: offset, in: query, description: "偏移量；offset+limit 不得超过 2000", schema: { type: integer, default: 0 } }
+      responses:
+        "200":
+          description: "`{ supported, items: [{ ts(ms), level, source, type, name, message }], total, limit, offset, truncated, queried, notices }`"
+        "400": { description: 参数非法（来源/级别/时间/分页） }
+  /api/v1/fleet/logs:
+    get:
+      summary: 统一日志中心：跨节点聚合检索（并行向在线节点扇出，按时间倒序合并）
+      description: |
+        仅主控提供，权限模块 `nodes:read`，只包含当前用户有权访问的在线节点。参数同 `/api/v1/logs/search`，
+        另支持 `node_ids`（逗号分隔，限定节点）。每个节点最多返回 `offset+limit` 条（offset+limit ≤ 1000），
+        单节点超时 12 秒；失败节点列入 `errors`，不影响其他节点。条目额外包含 `node_id` / `node_name`。
+      parameters:
+        - { name: node_ids, in: query, description: "限定节点 ID（逗号分隔）", schema: { type: string } }
+        - { name: source, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: level, in: query, schema: { type: string, enum: [debug, info, warn, error] } }
+        - { name: from, in: query, schema: { type: string } }
+        - { name: to, in: query, schema: { type: string } }
+        - { name: since, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 500 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        "200":
+          description: "`{ items, total, limit, offset, truncated, notices, errors: [{ node_id, node_name, error }], nodes: [{ node_id, node_name, total, supported }] }`"
+        "400": { description: 参数非法 }
   /api/v1/fleet/compose-deploy:
     post:
       summary: 按节点/分组/标签批量下发 Compose 编排
@@ -164,6 +334,235 @@ paths:
     post: { summary: 拉取 OpenAI 兼容或 Cloudflare Workers AI 可用模型列表, responses: { "200": { description: ok } } }
   /api/v1/ai/chat/stream:
     post: { summary: 流式 AI 对话（SSE，支持 provider_id 与 model 覆盖）, responses: { "200": { description: text/event-stream } } }
+  /api/v1/waf/overview:
+    get: { summary: WAF 与访问防护总览（Nginx 引擎、全局规则、fail2ban/CrowdSec 集成、GeoIP 缓存与当前操作者 IP）, responses: { "200": { description: ok } } }
+  /api/v1/waf/global:
+    get: { summary: 获取全局 IP 允许/拒绝列表, responses: { "200": { description: ok } } }
+    put:
+      summary: 更新全局 IP 允许/拒绝列表（含防自锁校验、nginx -t 验证失败自动回滚）
+      parameters:
+        - { $ref: "#/components/parameters/NodeId" }
+        - { $ref: "#/components/parameters/ConfirmAction" }
+      responses: { "200": { description: ok }, "400": { description: 校验失败或会自锁 } }
+  /api/v1/waf/bans:
+    get: { summary: 统一封禁列表（sshguard / fail2ban / crowdsec / manual / site），支持 ?q= 与 ?source=, responses: { "200": { description: ok } } }
+    post:
+      summary: 手动封禁 IP（支持 manual / fail2ban / crowdsec）
+      parameters:
+        - { $ref: "#/components/parameters/NodeId" }
+        - { $ref: "#/components/parameters/ConfirmAction" }
+      responses: { "200": { description: ok } }
+  /api/v1/waf/bans/unban:
+    post:
+      summary: 批量解封 IP
+      parameters:
+        - { $ref: "#/components/parameters/NodeId" }
+        - { $ref: "#/components/parameters/ConfirmAction" }
+      responses: { "200": { description: ok } }
+  /api/v1/waf/hits:
+    get: { summary: 统计近期 Nginx 访问日志中 403/429/444 命中 Top IP, responses: { "200": { description: ok } } }
+  /api/v1/waf/geo:
+    get: { summary: 查看国家 CIDR 缓存状态, responses: { "200": { description: ok } } }
+  /api/v1/waf/geo/refresh:
+    post:
+      summary: 刷新指定国家 CIDR 缓存
+      parameters: [{ $ref: "#/components/parameters/NodeId" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/permissions:
+    get: { summary: 返回 Cloudflare API Token 所需最小权限清单, responses: { "200": { description: ok } } }
+  /api/v1/cloudflare/accounts:
+    get: { summary: 列出已保存的 Cloudflare 账号（Token 脱敏）, responses: { "200": { description: ok } } }
+    post:
+      summary: 验证并添加 Cloudflare 账号（Token 经 AES-256-GCM Vault 加密）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}:
+    put:
+      summary: 更新 Cloudflare 账号
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+    delete:
+      summary: 删除 Cloudflare 账号
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/verify:
+    post:
+      summary: 校验账号 API Token 有效性
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/zones:
+    get: { summary: 列出账号可见的 Cloudflare Zones, responses: { "200": { description: ok } } }
+  /api/v1/cloudflare/accounts/{id}/tunnels:
+    get: { summary: 列出 Tunnel 及已部署节点连接器, responses: { "200": { description: ok } } }
+    post:
+      summary: 创建 Cloudflare Tunnel（不回显 run token）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/tunnels/{tid}:
+    delete:
+      summary: 删除 Tunnel（可选 ?purge_dns=1 清理关联 CNAME）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/tunnels/{tid}/config:
+    get: { summary: 获取 Tunnel Ingress 配置, responses: { "200": { description: ok } } }
+    put:
+      summary: 替换 Tunnel Ingress 配置
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/tunnels/{tid}/hostnames:
+    post:
+      summary: 添加 Tunnel 公开域名映射并可选自动创建橙云 CNAME
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+    delete:
+      summary: 移除 Tunnel 公开域名映射及关联 CNAME
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/tunnels/{tid}/deploy:
+    post:
+      summary: 在指定节点部署 cloudflared（Docker 或 systemd）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/expose:
+    post:
+      summary: 一键通过 Cloudflare Tunnel 暴露本地站点/服务（创建 Tunnel → Ingress → 橙云 CNAME → 部署 cloudflared）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/zones/{zid}/dns:
+    get: { summary: 搜索/筛选 Zone DNS 记录, responses: { "200": { description: ok } } }
+    post:
+      summary: 创建 DNS 记录（含 proxied/TTL/comment）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/zones/{zid}/dns/batch:
+    post:
+      summary: 批量 DNS 操作（delete / set_proxied / set_ttl / set_comment）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/zones/{zid}/dns/{rid}:
+    put:
+      summary: 更新单条 DNS 记录
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+    delete:
+      summary: 删除单条 DNS 记录
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/zones/{zid}/purge:
+    post:
+      summary: 清除 Cloudflare 缓存（everything / files / hosts / prefixes / tags）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/purge-hooks:
+    get: { summary: 列出 Git 部署后自动清缓存规则, responses: { "200": { description: ok } } }
+    post:
+      summary: 新增或更新 Git 部署自动清缓存规则
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/purge-hooks/{hid}:
+    delete:
+      summary: 删除自动清缓存规则
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/waf/sources:
+    get: { summary: 列出可同步到 Cloudflare 的规则源（local / ip_blacklist / panel_waf 及扩展源）, responses: { "200": { description: ok } } }
+  /api/v1/cloudflare/waf/local-rules:
+    get: { summary: 列出面板本地维护的 CF WAF 规则, responses: { "200": { description: ok } } }
+    post:
+      summary: 新建本地 CF WAF 规则
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/waf/local-rules/{rid}:
+    put:
+      summary: 更新本地 CF WAF 规则
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+    delete:
+      summary: 删除本地 CF WAF 规则
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/zones/{zid}/waf/rules:
+    get: { summary: 列出 Zone Cloudflare 自定义规则, responses: { "200": { description: ok } } }
+    post:
+      summary: 新建云端自定义规则
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/zones/{zid}/waf/rules/{rid}:
+    put:
+      summary: 更新或启停云端自定义规则
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+    delete:
+      summary: 删除云端自定义规则
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/cloudflare/accounts/{id}/zones/{zid}/waf/diff:
+    post: { summary: 预览面板规则源与云端规则差异（生成 plan_hash）, responses: { "200": { description: ok } } }
+  /api/v1/cloudflare/accounts/{id}/zones/{zid}/waf/sync:
+    post:
+      summary: 按已预览的 plan_hash 同步规则到 Cloudflare（409 若规则已变化）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok }, "409": { description: 规则已变化，请重新预览 } }
+  /api/v1/runtime/info:
+    get: { summary: 探测节点可用容器运行时（Docker / Podman）、rootless 状态、Swarm 与 K3s 能力, responses: { "200": { description: ok } } }
+  /api/v1/runtime/preference:
+    put: { summary: 设置当前节点默认容器运行时（auto / docker / podman）, responses: { "200": { description: ok } } }
+  /api/v1/swarm/status:
+    get: { summary: 获取 Docker Swarm 状态, responses: { "200": { description: ok } } }
+  /api/v1/swarm/nodes:
+    get: { summary: 列出 Swarm 节点, responses: { "200": { description: ok } } }
+  /api/v1/swarm/services:
+    get: { summary: 列出 Swarm 服务, responses: { "200": { description: ok } } }
+  /api/v1/swarm/tasks:
+    get: { summary: 列出 Swarm 任务, responses: { "200": { description: ok } } }
+  /api/v1/swarm/services/{name}/scale:
+    post: { summary: 调整 Swarm 服务副本数, responses: { "200": { description: ok } } }
+  /api/v1/swarm/services/{name}/restart:
+    post: { summary: 强制滚动重启 Swarm 服务, responses: { "200": { description: ok } } }
+  /api/v1/swarm/services/{name}/logs:
+    get: { summary: 获取 Swarm 服务日志, responses: { "200": { description: ok } } }
+  /api/v1/swarm/services/{name}:
+    delete:
+      summary: 删除 Swarm 服务
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/swarm/stacks:
+    get: { summary: 列出 Swarm Stacks, responses: { "200": { description: ok } } }
+    post:
+      summary: 通过 Compose YAML 部署 Swarm Stack
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/swarm/stacks/{name}:
+    delete:
+      summary: 移除 Swarm Stack
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/k3s/status:
+    get: { summary: 获取 K3s 状态, responses: { "200": { description: ok } } }
+  /api/v1/k3s/install:
+    post:
+      summary: 异步任务一键安装 K3s（cn 区域自动使用 INSTALL_K3S_MIRROR=cn）
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/k3s/overview:
+    get: { summary: 获取 K3s 集群概览与异常 Pod 摘要, responses: { "200": { description: ok } } }
+  /api/v1/k3s/resources:
+    get: { summary: 列出 K3s 资源（pods / deployments / services / ingresses / nodes / namespaces）, responses: { "200": { description: ok } } }
+  /api/v1/k3s/pods/{namespace}/{name}/logs:
+    get: { summary: 查看 Pod 日志（支持 container 与 previous）, responses: { "200": { description: ok } } }
+  /api/v1/k3s/pods/{namespace}/{name}:
+    delete:
+      summary: 删除 Pod
+      parameters: [{ $ref: "#/components/parameters/ConfirmAction" }]
+      responses: { "200": { description: ok } }
+  /api/v1/k3s/deployments/{namespace}/{name}/scale:
+    post: { summary: 扩缩容 K3s Deployment, responses: { "200": { description: ok } } }
+  /api/v1/k3s/deployments/{namespace}/{name}/restart:
+    post: { summary: 滚动重启 K3s Deployment, responses: { "200": { description: ok } } }
+  /api/v1/k3s/apply:
+    post:
+      summary: 应用 YAML 清单（dry_run=true 执行服务端预检；否则需 X-Confirm-Action 且预检通过后应用）
+      responses: { "200": { description: ok }, "400": { description: 预检失败或 YAML 无效 } }
   /status/{slug}:
     get:
       summary: 公开多节点探针状态页（脱敏无 JS，支持 ?theme=dark|light）

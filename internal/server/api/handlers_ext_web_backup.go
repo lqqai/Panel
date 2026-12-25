@@ -34,6 +34,10 @@ func (s *Server) handleWebsiteSaveSecurity(w http.ResponseWriter, r *http.Reques
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
 	}
+	if gerr := s.wafGuardSiteSecurity(r.Context(), r, &cfg); gerr != nil {
+		auth.WriteJSON(w, 400, 40001, nil, gerr.Error())
+		return
+	}
 	saved, err := s.wm.SaveSiteSecurity(r.PathValue("id"), cfg)
 	if err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())

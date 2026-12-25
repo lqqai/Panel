@@ -98,7 +98,7 @@ export function InterfacesTab({ netInfo }: { netInfo: NetworkOverview | null }) 
               <tr>
                 <th>{t('接口名', 'Interface')}</th>
                 <th>{t('状态')}</th>
-                <th>IP 地址</th>
+                <th>{t('IP 地址', 'IP Address')}</th>
                 <th>MAC / MTU</th>
                 <th>{t('累计收 / 发', 'RX / TX')}</th>
               </tr>

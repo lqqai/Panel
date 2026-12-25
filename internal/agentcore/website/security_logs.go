@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"panel/internal/agentcore/waf"
 	"panel/internal/store"
 )
 
@@ -30,6 +30,8 @@ type SiteSecurityConfig struct {
 	HotlinkEnabled   bool     `json:"hotlink_enabled"`
 	HotlinkDomains   []string `json:"hotlink_domains"`
 	CacheEnabled     bool     `json:"cache_enabled"`
+	// WAF carries rate limiting / geo rules (see internal/agentcore/waf). nil on input means "keep the stored value".
+	WAF *waf.SiteConfig `json:"waf,omitempty"`
 }
 
 func safeNginxToken(s string) bool {
@@ -51,16 +53,18 @@ func ValidateSecurityConfig(cfg *SiteSecurityConfig) error {
 		if ip == "" {
 			continue
 		}
-		if strings.Contains(ip, "/") {
-			if _, _, err := net.ParseCIDR(ip); err != nil {
-				return fmt.Errorf("invalid CIDR %q", ip)
-			}
-		} else if net.ParseIP(ip) == nil {
-			return fmt.Errorf("invalid IP %q", ip)
+		norm, nerr := waf.NormalizeEntry(ip)
+		if nerr != nil {
+			return nerr
 		}
-		cleanIPs = append(cleanIPs, ip)
+		cleanIPs = append(cleanIPs, norm)
 	}
 	cfg.IPList = cleanIPs
+	if cfg.WAF != nil {
+		if err := cfg.WAF.Validate(); err != nil {
+			return err
+		}
+	}
 
 	if cfg.BasicAuthEnabled {
 		cfg.BasicAuthUser = strings.TrimSpace(cfg.BasicAuthUser)
@@ -95,7 +99,8 @@ func ValidateSecurityConfig(cfg *SiteSecurityConfig) error {
 }
 
 func decodeSiteSecurity(st *store.Store, raw string, maskPass bool) SiteSecurityConfig {
-	cfg := SiteSecurityConfig{IPMode: "off", RedirectCode: 301, RedirectKeepURI: true}
+	defWAF := waf.DefaultSiteConfig()
+	cfg := SiteSecurityConfig{IPMode: "off", RedirectCode: 301, RedirectKeepURI: true, WAF: &defWAF}
 	if strings.TrimSpace(raw) != "" {
 		_ = json.Unmarshal([]byte(raw), &cfg)
 	}
@@ -139,6 +144,9 @@ func (m *Manager) SaveSiteSecurity(siteID string, cfg SiteSecurityConfig) (SiteS
 		return cfg, err
 	}
 	prev := m.LoadSiteSecurity(siteID)
+	if cfg.WAF == nil {
+		cfg.WAF = prev.WAF
+	}
 	if cfg.BasicAuthEnabled && strings.TrimSpace(cfg.BasicAuthPass) == "" {
 		if prev.BasicAuthPass != "" {
 			cfg.BasicAuthPass = prev.BasicAuthPass
@@ -196,16 +204,22 @@ func (m *Manager) SaveSiteSecurity(siteID string, cfg SiteSecurityConfig) (SiteS
 	if !s.Enabled {
 		targetVP = vp + ".disabled"
 	}
+	restoreWAF, werr := m.PrepareSiteWAF(siteID, cfg.WAFConfig())
+	if werr != nil {
+		return cfg, werr
+	}
 	prevConf, _ := os.ReadFile(targetVP)
 	if len(prevConf) > 0 {
 		m.snapshotConfigFile(targetVP, string(prevConf), "admin")
 	}
 	if err := os.WriteFile(targetVP, []byte(conf), 0o644); err != nil {
+		restoreWAF()
 		return cfg, err
 	}
 	if s.Enabled {
 		if out, err := m.Test(); err != nil {
 			_ = os.WriteFile(targetVP, prevConf, 0o644)
+			restoreWAF()
 			return cfg, fmt.Errorf("nginx -t failed: %s (%w)", out, err)
 		}
 	}
@@ -265,6 +279,7 @@ func (m *Manager) renderVhostWithSecurity(s Site, certPath, keyPath, extraPath s
 
 	var secLines strings.Builder
 	sec := s.Security
+	secLines.WriteString(waf.RenderServer(s.ID, sec.WAFConfig(), waf.RenderedGlobal(m.st)))
 	if sec.IPMode == "allow" && len(sec.IPList) > 0 {
 		for _, ip := range sec.IPList {
 			secLines.WriteString("    allow " + ip + ";\n")

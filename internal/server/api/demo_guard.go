@@ -24,6 +24,7 @@ var demoDeniedReadPrefixes = []string{
 	"/api/v1/ai/providers",
 	"/api/v1/notifications/channels",
 	"/api/v1/dns/accounts",
+"/api/v1/cloudflare",
 	"/api/v1/ddns",
 	"/api/v1/storages",
 	"/api/v1/backups",

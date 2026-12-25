@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Button, Input, Label, TextArea } from '@heroui/react'
 import { api, fmtTime } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
@@ -11,6 +12,10 @@ import {
   Modal,
 } from '../UiPrimitives'
 import { DNS_PROVIDER_OPTIONS, getDNSCredentialTemplate } from './dnsTemplates'
+import { prepareSiteProtectionSave } from '../waf/wafApi'
+import { SiteIPListHint } from '../waf/SiteIPListHint'
+import { SiteProtectionSection } from '../waf/SiteProtectionSection'
+import type { WAFSiteConfig } from '../waf/wafTypes'
 
 export interface WebsiteModalsProps {
   t: ReturnType<typeof useI18n>['t']
@@ -91,6 +96,7 @@ export interface WebsiteModalsProps {
     hotlink_enabled: boolean
     hotlink_domains: string[]
     cache_enabled: boolean
+    waf?: WAFSiteConfig
   }
   setSecCfg: (v: WebsiteModalsProps['secCfg']) => void
   secIPsText: string
@@ -116,6 +122,12 @@ export interface WebsiteModalsProps {
 
 export function WebsiteModals(p: WebsiteModalsProps) {
   const { t, toast, onReload } = p
+  const wafOrig = useRef<WAFSiteConfig | undefined>(undefined)
+  useEffect(() => {
+    wafOrig.current = p.secCfg.waf
+    // snapshot the loaded waf config whenever a different site's security modal opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.secSite?.id])
   return (
     <>
       {p.confSite && (
@@ -371,7 +383,7 @@ export function WebsiteModals(p: WebsiteModalsProps) {
             <HeroSelect
               value={p.dProvider}
               onChange={(v) => { p.setDProvider(v); p.setDCreds(getDNSCredentialTemplate(v)) }}
-              options={DNS_PROVIDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+              options={DNS_PROVIDER_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
             />
             <TextArea spellCheck={false} className="mono w-full min-h-[170px] text-[12px] leading-relaxed resize-y" value={p.dCreds} onChange={(e) => p.setDCreds(e.target.value)} />
             <div className="flex justify-end gap-2">
@@ -430,7 +442,7 @@ export function WebsiteModals(p: WebsiteModalsProps) {
       />
 
       {p.secSite && (
-        <Modal title={`${t('站点防护与常用规则', 'Site Guard & Rules')} · ${p.secSite.name}`} onClose={() => p.setSecSite(null)} widthClass="max-w-xl">
+        <Modal title={`${t('站点防护与常用规则', 'Site Guard & Rules')} · ${p.secSite.name}`} onClose={() => p.setSecSite(null)} widthClass="max-w-2xl">
           <div className="space-y-4">
             {p.secSite.conf_customized && (
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px]">
@@ -467,7 +479,14 @@ export function WebsiteModals(p: WebsiteModalsProps) {
               {p.secCfg.ip_mode !== 'off' && (
                 <TextArea aria-label="IP List" className="mono w-full min-h-[70px] text-[12px]" placeholder="1.2.3.4&#10;10.66.0.0/24" value={p.secIPsText} onChange={(e) => p.setSecIPsText(e.target.value)} />
               )}
+              <SiteIPListHint mode={p.secCfg.ip_mode} text={p.secIPsText} />
             </div>
+            <SiteProtectionSection
+              value={p.secCfg.waf}
+              onChange={(waf) => p.setSecCfg({ ...p.secCfg, waf })}
+              ipMode={p.secCfg.ip_mode}
+              ipText={p.secIPsText}
+            />
             <div className="panel-surface p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[12px] font-semibold">{t('301 / 302 域名重定向', '301 / 302 Redirect')}</span>
@@ -480,8 +499,8 @@ export function WebsiteModals(p: WebsiteModalsProps) {
                     value={String(p.secCfg.redirect_code || 301)}
                     onChange={(v) => p.setSecCfg({ ...p.secCfg, redirect_code: Number(v) })}
                     options={[
-                      { value: '301', label: '301 永久' },
-                      { value: '302', label: '302 临时' },
+                      { value: '301', label: t('301 永久', '301 Permanent') },
+                      { value: '302', label: t('302 临时', '302 Temporary') },
                     ]}
                   />
                   <Input className="mono h-8 col-span-2" placeholder="https://target.example.com" value={p.secCfg.redirect_target} onChange={(e) => p.setSecCfg({ ...p.secCfg, redirect_target: e.target.value })} />
@@ -507,8 +526,19 @@ export function WebsiteModals(p: WebsiteModalsProps) {
                 size="sm"
                 variant="primary"
                 onPress={async () => {
+                  const prep = await prepareSiteProtectionSave(t, {
+                    ipMode: p.secCfg.ip_mode,
+                    ipText: p.secIPsText,
+                    waf: p.secCfg.waf,
+                    originalWaf: wafOrig.current,
+                  })
+                  if (!prep.ok) {
+                    toast(prep.message, true)
+                    return
+                  }
                   const payload = {
                     ...p.secCfg,
+                    waf: prep.waf,
                     ip_list: p.secIPsText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
                     hotlink_domains: p.secHotText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
                   }

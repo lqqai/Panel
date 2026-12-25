@@ -73,7 +73,7 @@ export function SimpleToolsBox({
             {[
               { id: 'hysteria2' as const, icon: Zap, name: 'Hysteria 2', desc: t('一键安装高速节点，自带手机扫码二维码与防火墙放行。', 'Fast UDP tunnel with QR code & firewall button.') },
               { id: 'tsubasa' as const, icon: Shield, name: 'Tsubasa', desc: t('弱网抗丢包隧道，支持扫码导入与 Yamabiko 配置。', 'FEC anti-loss tunnel with QR & client export.') },
-              { id: 'cloudflared' as const, icon: Cloud, name: 'Cloudflare 隧道', desc: t('免公网 IP 安全穿透网站，自带 HTTPS 加速。', 'Expose local apps securely without opening ports.') },
+              { id: 'cloudflared' as const, icon: Cloud, name: t('Cloudflare 隧道', 'Cloudflare Tunnel'), desc: t('免公网 IP 安全穿透网站，自带 HTTPS 加速。', 'Expose local apps securely without opening ports.') },
             ].map((item) => {
               const Icon = item.icon
               const installed = installedTunnels.has(item.id)

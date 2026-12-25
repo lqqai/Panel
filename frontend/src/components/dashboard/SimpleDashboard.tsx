@@ -304,9 +304,9 @@ export function SimpleDashboard({
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
-                { slug: 'wordpress', name: 'WordPress 博客', desc: t('经典建站首选', 'Classic CMS'), action: () => navigateTo('containers', 'apps') },
-                { slug: 'halo', name: 'Halo 博客', desc: t('高颜值中文博客', 'Modern blog'), action: () => navigateTo('containers', 'apps') },
-                { slug: 'alist', name: 'AList 网盘', desc: t('挂载多云盘', 'Cloud drive hub'), action: () => navigateTo('containers', 'apps') },
+                { slug: 'wordpress', name: t('WordPress 博客', 'WordPress Blog'), desc: t('经典建站首选', 'Classic CMS'), action: () => navigateTo('containers', 'apps') },
+                { slug: 'halo', name: t('Halo 博客', 'Halo Blog'), desc: t('高颜值中文博客', 'Modern blog'), action: () => navigateTo('containers', 'apps') },
+                { slug: 'alist', name: t('AList 网盘', 'AList Cloud Drive'), desc: t('挂载多云盘', 'Cloud drive hub'), action: () => navigateTo('containers', 'apps') },
                 {
                   slug: 'nginx',
                   name: t('静态主页', 'Static Site'),

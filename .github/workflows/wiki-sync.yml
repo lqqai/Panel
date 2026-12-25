@@ -1,0 +1,42 @@
+name: Wiki Sync
+
+# Mirrors docs/wiki/*.md to the GitHub Wiki (<repo>.wiki.git) using scripts/publish-wiki.sh.
+#
+# Prerequisites (repository admin, one-time):
+#   * Settings -> Features -> enable "Wikis".
+#   * Create a first page in the Wiki tab manually; the wiki git repository only
+#     exists after that, otherwise the clone in this job fails.
+# The built-in GITHUB_TOKEN can push to the wiki only when the Wiki is enabled and
+# the job has `contents: write` (declared below).
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "docs/wiki/**"
+      - "scripts/publish-wiki.sh"
+      - ".github/workflows/wiki-sync.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: ShellCheck publish-wiki.sh
+        run: shellcheck -S warning scripts/publish-wiki.sh
+
+      - name: Publish docs/wiki to GitHub Wiki
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WIKI_REMOTE: https://github.com/${{ github.repository }}.wiki.git
+          WIKI_BRANCH: master
+        run: bash scripts/publish-wiki.sh

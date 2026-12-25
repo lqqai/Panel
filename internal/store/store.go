@@ -89,6 +89,7 @@ func Open(dataDir string, v *vault.Vault) (*Store, error) {
 }
 
 func (s *Store) Close() error {
+	_, _ = s.DB.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	return s.DB.Close()
 }
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Card, Spinner } from '@heroui/react'
 import { ChevronDown, ChevronRight, Maximize2, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { api, fmtTime } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { translateDynamic, useI18n } from '../lib/i18n'
 import { AutoScrollPre, Modal, StatusChip } from './UiPrimitives'
 
 export interface TaskItem {
@@ -122,7 +122,7 @@ export function TasksDrawer({
                         ) : (
                           <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[var(--text-subtle)]" />
                         )}
-                        <span className="font-medium text-[12px] truncate">{task.title}</span>
+                        <span className="font-medium text-[12px] truncate">{translateDynamic(lang, task.title)}</span>
                       </span>
                       <span className="shrink-0">
                         <StatusChip status={task.status} />
@@ -180,7 +180,7 @@ export function TasksDrawer({
 
       {zoomedTask && (
         <Modal
-          title={`${t('实时终端日志', 'Live Terminal Logs')} · ${zoomedTask.title} (${zoomedTask.status})`}
+          title={`${t('实时终端日志', 'Live Terminal Logs')} · ${translateDynamic(lang, zoomedTask.title)} (${zoomedTask.status})`}
           onClose={() => setZoomTaskId(null)}
           widthClass="max-w-4xl"
         >

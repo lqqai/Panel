@@ -84,6 +84,7 @@ func isNodeProxyBypass(path string) bool {
 		"/api/v1/security/ip-blacklist",
 		"/api/v1/certs",
 		"/api/v1/dns",
+		"/api/v1/cloudflare",
 		"/api/v1/storages",
 		"/api/v1/backups",
 		"/api/v1/apps",
@@ -116,7 +117,13 @@ func rpcTimeoutForPath(path string) time.Duration {
 		return 310 * time.Second
 	case strings.HasPrefix(path, "/api/v1/host/exec") || strings.HasPrefix(path, "/api/v1/agent/self-upgrade"):
 		return 150 * time.Second
-	case strings.HasPrefix(path, "/api/v1/security/cve") || strings.HasPrefix(path, "/api/v1/host/packages") || path == "/api/v1/tools/diag":
+	case path == "/api/v1/waf/geo/refresh":
+		return 150 * time.Second
+	case strings.HasPrefix(path, "/api/v1/swarm/stacks") || path == "/api/v1/k3s/apply":
+		return 90 * time.Second
+	case strings.HasPrefix(path, "/api/v1/security/cve"):
+		return 120 * time.Second
+	case strings.HasPrefix(path, "/api/v1/host/packages") || path == "/api/v1/tools/diag":
 		return 90 * time.Second
 	default:
 		return 25 * time.Second
@@ -144,6 +151,7 @@ func (s *Server) withNodeProxy(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if p, ok := auth.GetPrincipal(r); ok && p != nil {
 			fwdHeaders["X-Panel-Role"] = auth.NormalizeRole(p.Role)
+			fwdHeaders["X-Panel-Client-IP"] = s.authSvc.ClientIP(r)
 			if allow := p.AllowedContainersForNode(nodeID); len(allow) > 0 {
 				fwdHeaders["X-Panel-Container-Scope"] = strings.Join(allow, ",")
 			}

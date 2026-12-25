@@ -114,6 +114,7 @@ func (p *Principal) AllowsUserRole(method, path string) bool {
 			"/api/v1/ssh/sshd-config",
 			"/api/v1/security/ip-blacklist",
 			"/api/v1/security/ssh-guard",
+			"/api/v1/waf",
 			"/api/v1/host/network-files",
 			"/api/v1/host/packages",
 			"/api/v1/host/users",

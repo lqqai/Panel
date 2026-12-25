@@ -291,6 +291,7 @@ func (s *Server) startDeployTask(projID string) (any, error) {
 		_, _ = s.st.DB.Exec(`UPDATE deploy_releases SET commit_sha=?, commit_msg=?, status=?, log_text=?, release_dir=?, finished_at=? WHERE id=?`,
 			res.CommitSHA, res.CommitMsg, res.Status, res.LogText, res.ReleaseDir, fin, relID)
 		if res.Status == "success" {
+			s.cloudflareAfterDeploy(p.ID, appendLog)
 			_, _ = s.st.DB.Exec(`UPDATE deploy_projects SET status='running', current_release_id=?, last_deploy_at=?, last_error='', updated_at=? WHERE id=?`,
 				relID, fin, fin, p.ID)
 			return nil

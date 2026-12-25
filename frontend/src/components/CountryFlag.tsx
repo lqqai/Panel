@@ -1,4 +1,5 @@
 import { StatusDot } from './UiPrimitives'
+import { useI18n } from '../lib/i18n'
 
 type HBand = [string, string, string]
 type VBand = [string, string, string]
@@ -405,6 +406,7 @@ export function NodeFlagIcon({
   name?: string
   online: boolean
 }) {
+  const { t } = useI18n()
   if (!code) {
     return <StatusDot ok={online} />
   }
@@ -413,7 +415,7 @@ export function NodeFlagIcon({
   return (
     <span
       className="relative inline-flex shrink-0 items-center"
-      title={`${online ? '在线 / Online' : '离线 / Offline'} · ${label}`}
+      title={`${online ? t('在线', 'Online') : t('离线', 'Offline')} · ${label}`}
     >
       <CountryFlag code={upper} className={online ? '' : 'opacity-45 grayscale'} />
       <span

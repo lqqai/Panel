@@ -203,9 +203,10 @@ function scoreColor(val: string): 'default' | 'success' | 'warning' | 'danger' {
 
 function mediaColor(status: string): 'default' | 'success' | 'warning' | 'danger' {
   const s = (status || '').toLowerCase()
+  // i18n-ignore: matches Chinese status strings returned by the NodeQuality script
   if (s.includes('yes') || s.includes('unlock') || s.includes('原生') || s.includes('解锁')) return 'success'
-  if (s.includes('org') || s.includes('仅自制') || s.includes('app')) return 'warning'
-  if (s.includes('no') || s.includes('fail') || s.includes('block') || s.includes('未解锁') || s.includes('屏蔽')) return 'danger'
+  if (s.includes('org') || s.includes('仅自制') || s.includes('app')) return 'warning' // i18n-ignore
+  if (s.includes('no') || s.includes('fail') || s.includes('block') || s.includes('未解锁') || s.includes('屏蔽')) return 'danger' // i18n-ignore
   return 'default'
 }
 
@@ -504,7 +505,7 @@ export function NodeQualityModal({
     : []
 
   return (
-    <Modal title="NodeQuality · 节点质量检测" onClose={onClose} widthClass="max-w-5xl">
+    <Modal title={`NodeQuality · ${t('节点质量检测', 'Node Quality Check')}`} onClose={onClose} widthClass="max-w-5xl">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <HeroTabs
@@ -789,7 +790,7 @@ export function NodeQualityModal({
                     <div className="pl-6 pt-1 flex items-center gap-2">
                       <Input
                         className="w-full h-7 mono text-[11px]"
-                        placeholder={t('指定省份（可选，如 广东 / 上海）', 'Province (optional, e.g. 广东)')}
+                        placeholder={t('指定省份（可选，如 广东 / 上海）', 'Province (optional, e.g. Guangdong)')}
                         value={optProvince}
                         onChange={(e) => setOptProvince(e.target.value)}
                       />
@@ -850,7 +851,7 @@ export function NodeQualityModal({
                     onChange={(v) => setOptLang(v as typeof optLang)}
                     className="w-full"
                     options={[
-                      { value: 'cn', label: '中文 (CN)' },
+                      { value: 'cn', label: '中文 (CN)' }, // i18n-ignore: language name
                       { value: 'en', label: 'English (EN)' },
                     ]}
                   />

@@ -71,23 +71,23 @@ type PublicMonitorView struct {
 // PublicNodeView exposes sanitized non-sensitive node probe telemetry.
 // Never add PublicIP, billing price, expiration, SSH info, or secrets here.
 type PublicNodeView struct {
-	ID                string  `json:"id"`
-	Name              string  `json:"name"`
-	NodeGroup         string  `json:"node_group,omitempty"`
-	Status            string  `json:"status"`
-	CountryCode       string  `json:"country_code,omitempty"`
-	CountryName       string  `json:"country_name,omitempty"`
-	OS                string  `json:"os,omitempty"`
-	Arch              string  `json:"arch,omitempty"`
-	CPUPct            float64 `json:"cpu_pct"`
-	MemPct            float64 `json:"mem_pct"`
-	DiskPct           float64 `json:"disk_pct"`
-	Load1             float64 `json:"load1"`
-	NetRxBps          int64   `json:"net_rx_bps"`
-	NetTxBps          int64   `json:"net_tx_bps"`
-	TrafficUsedBytes  int64   `json:"traffic_used_bytes"`
-	TrafficLimitBytes int64   `json:"traffic_limit_bytes"`
-	TrafficUsedPct    float64 `json:"traffic_used_pct"`
+	ID                string                `json:"id"`
+	Name              string                `json:"name"`
+	NodeGroup         string                `json:"node_group,omitempty"`
+	Status            string                `json:"status"`
+	CountryCode       string                `json:"country_code,omitempty"`
+	CountryName       string                `json:"country_name,omitempty"`
+	OS                string                `json:"os,omitempty"`
+	Arch              string                `json:"arch,omitempty"`
+	CPUPct            float64               `json:"cpu_pct"`
+	MemPct            float64               `json:"mem_pct"`
+	DiskPct           float64               `json:"disk_pct"`
+	Load1             float64               `json:"load1"`
+	NetRxBps          int64                 `json:"net_rx_bps"`
+	NetTxBps          int64                 `json:"net_tx_bps"`
+	TrafficUsedBytes  int64                 `json:"traffic_used_bytes"`
+	TrafficLimitBytes int64                 `json:"traffic_limit_bytes"`
+	TrafficUsedPct    float64               `json:"traffic_used_pct"`
 	UptimeText        string                `json:"uptime_text,omitempty"`
 	LatencyTargets    []PublicLatencyTarget `json:"latency_targets,omitempty"`
 	NetRxText         string                `json:"-"`
@@ -113,6 +113,7 @@ type PublicStatusPayload struct {
 	Monitors      []PublicMonitorView `json:"monitors"`
 	Dark          bool                `json:"-"`
 	ThemeQuery    string              `json:"-"`
+	Lang          string              `json:"-"` // zh | en (public page language)
 	GeneratedText string              `json:"-"`
 }
 
@@ -625,16 +626,18 @@ func clampBarPct(pct float64) float64 {
 }
 
 var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.FuncMap{
-	"barClass": barColorClass,
-	"clampPct": clampBarPct,
-	"upper":    strings.ToUpper,
+	"barClass":       barColorClass,
+	"clampPct":       clampBarPct,
+	"upper":          strings.ToUpper,
+	"t":              statusT,
+	"otherLangLabel": statusOtherLangLabel,
 }).Parse(`<!doctype html>
-<html lang="zh-CN"{{if .ThemeQuery}} data-theme="{{.ThemeQuery}}"{{end}}>
+<html lang="{{if eq .Lang "zh"}}zh-CN{{else}}en{{end}}"{{if .ThemeQuery}} data-theme="{{.ThemeQuery}}"{{end}}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta http-equiv="refresh" content="30" />
-  <title>{{.Title}} - Status</title>
+  <title>{{.Title}} - {{t .Lang "Status"}}</title>
   <style>
     :root {
       --bg: #f5f5f7;
@@ -889,36 +892,37 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
       </div>
       <div class="hero-right">
         <div class="kpis">
-          {{if .ShowNodes}}<span class="kpi">Nodes <b>{{.OnlineNodes}}/{{.TotalNodes}}</b></span>{{end}}
-          <span class="kpi">Monitors <b>{{.UpMonitors}}/{{.TotalMonitors}}</b></span>
+          {{if .ShowNodes}}<span class="kpi">{{t .Lang "Nodes"}} <b>{{.OnlineNodes}}/{{.TotalNodes}}</b></span>{{end}}
+          <span class="kpi">{{t .Lang "Monitors"}} <b>{{.UpMonitors}}/{{.TotalMonitors}}</b></span>
         </div>
-        <div class="badge {{.OverallStatus}}">{{.OverallStatus}}</div>
-        <a class="theme-btn" href="?theme={{if .Dark}}light{{else}}dark{{end}}">{{if .Dark}}Light{{else}}Dark{{end}}</a>
+        <div class="badge {{.OverallStatus}}">{{t .Lang .OverallStatus}}</div>
+        <a class="theme-btn" href="?theme={{if .Dark}}light{{else}}dark{{end}}&lang={{.Lang}}">{{if .Dark}}{{t .Lang "Light"}}{{else}}{{t .Lang "Dark"}}{{end}}</a>
+        <a class="theme-btn" href="?lang={{if eq .Lang "zh"}}en{{else}}zh{{end}}{{if .ThemeQuery}}&theme={{.ThemeQuery}}{{end}}">{{otherLangLabel .Lang}}</a>
       </div>
     </div>
 
     {{if and .ShowNodes (gt (len .Nodes) 0)}}
     <div class="kpi-strip">
       <div class="kpi-card">
-        <div class="kpi-label">Nodes Online</div>
+        <div class="kpi-label">{{t .Lang "Nodes Online"}}</div>
         <div class="kpi-val mono">{{.OnlineNodes}} / {{.TotalNodes}}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Cluster Bandwidth (RX)</div>
+        <div class="kpi-label">{{t .Lang "Cluster Bandwidth (RX)"}}</div>
         <div class="kpi-val mono">{{.TotalRxText}}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Cluster Bandwidth (TX)</div>
+        <div class="kpi-label">{{t .Lang "Cluster Bandwidth (TX)"}}</div>
         <div class="kpi-val mono">{{.TotalTxText}}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Service Monitors</div>
+        <div class="kpi-label">{{t .Lang "Service Monitors"}}</div>
         <div class="kpi-val mono">{{.UpMonitors}} / {{.TotalMonitors}}</div>
       </div>
     </div>
     <div class="sec-title">
-      <span>Node Probes</span>
-      <span class="mono">{{.OnlineNodes}} / {{.TotalNodes}} Online</span>
+      <span>{{t .Lang "Node Probes"}}</span>
+      <span class="mono">{{.OnlineNodes}} / {{.TotalNodes}} {{t .Lang "Online"}}</span>
     </div>
     <div class="grid">
       {{range .Nodes}}
@@ -935,7 +939,7 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
         </div>
         <div class="node-meta">
           <span>{{if .OS}}{{.OS}}{{else}}linux{{end}}{{if .Arch}} · {{.Arch}}{{end}}</span>
-          <span>{{if .UptimeText}}up {{.UptimeText}}{{else}}load {{printf "%.2f" .Load1}}{{end}}</span>
+          <span>{{if .UptimeText}}{{t $.Lang "up"}} {{.UptimeText}}{{else}}{{t $.Lang "load"}} {{printf "%.2f" .Load1}}{{end}}</span>
         </div>
         <div class="bars">
           <div class="bar-row">
@@ -961,7 +965,7 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
         {{if or (gt .TrafficLimitBytes 0) (gt .TrafficUsedBytes 0)}}
         <div class="traffic-box">
           <div class="traffic-meta">
-            <span>Monthly Traffic</span>
+            <span>{{t $.Lang "Monthly Traffic"}}</span>
             <span>{{.TrafficText}}{{if gt .TrafficLimitBytes 0}} ({{printf "%.1f" .TrafficUsedPct}}%){{end}}</span>
           </div>
           {{if gt .TrafficLimitBytes 0}}<div class="track"><div class="fill {{barClass .TrafficUsedPct}}" style="width:{{printf "%.1f" (clampPct .TrafficUsedPct)}}%"></div></div>{{end}}
@@ -988,8 +992,8 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
     {{end}}
 
     <div class="sec-title">
-      <span>Service Monitors</span>
-      <span class="mono">{{.UpMonitors}} / {{.TotalMonitors}} Up</span>
+      <span>{{t .Lang "Service Monitors"}}</span>
+      <span class="mono">{{.UpMonitors}} / {{.TotalMonitors}} {{t .Lang "Up"}}</span>
     </div>
     <div class="list">
       {{range .Monitors}}
@@ -1003,7 +1007,7 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
         </div>
         <div class="mon-right">
           {{if gt (len .RecentChecks) 0}}
-          <div class="ticks" aria-label="Recent checks">
+          <div class="ticks" aria-label="{{t $.Lang "Recent checks"}}">
             {{range .RecentChecks}}
             <span class="tick {{if eq .Status "up"}}up{{else if eq .Status "down"}}down{{end}}" title="{{.Status}} · {{.LatencyMs}}ms"></span>
             {{end}}
@@ -1011,18 +1015,18 @@ var publicStatusHTMLTmpl = template.Must(template.New("status").Funcs(template.F
           {{end}}
           <div class="mono" style="text-align:right;min-width:98px">
             <div>{{upper .LastStatus}} · {{.LastLatencyMs}}ms</div>
-            <div class="muted">{{printf "%.1f" .UptimePct}}% uptime</div>
+            <div class="muted">{{printf "%.1f" .UptimePct}}% {{t $.Lang "uptime"}}</div>
           </div>
         </div>
       </div>
       {{else}}
-      <div class="row muted">No monitors configured</div>
+      <div class="row muted">{{t $.Lang "No monitors configured"}}</div>
       {{end}}
     </div>
 
     <div class="foot mono">
-      <span>Powered by Panel · Auto-refresh 30s</span>
-      <span>Updated {{.GeneratedText}}</span>
+      <span>{{t .Lang "Powered by Panel"}} · {{t .Lang "Auto-refresh 30s"}}</span>
+      <span>{{t .Lang "Updated"}} {{.GeneratedText}}</span>
     </div>
   </div>
 </body>
@@ -1039,7 +1043,10 @@ func (s *Server) handlePublicStatusHTML(w http.ResponseWriter, r *http.Request) 
 		payload.ThemeQuery = tq
 		payload.Dark = tq == "dark"
 	}
+	payload.Lang = resolveStatusLang(w, r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Language", map[string]string{"zh": "zh-CN", "en": "en"}[payload.Lang])
+	w.Header().Add("Vary", "Accept-Language, Cookie")
 	w.WriteHeader(http.StatusOK)
 	_ = publicStatusHTMLTmpl.Execute(w, payload)
 }

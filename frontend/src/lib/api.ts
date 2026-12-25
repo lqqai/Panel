@@ -1,4 +1,4 @@
-import { translateErrorCode } from './i18n'
+import { detectLang, translateErrorCode } from './i18n'
 
 export interface ApiEnvelope<T = unknown> {
   code: number
@@ -156,13 +156,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
       }
 
       if (!res.ok || (parsed && parsed.code !== 0)) {
-        const activeLang = (() => {
-          try {
-            return localStorage.getItem('panel-lang') === 'en' ? 'en' : 'zh'
-          } catch {
-            return 'zh'
-          }
-        })()
+        const activeLang = detectLang()
         const errCode = parsed?.code ?? res.status
         const rawMsg = parsed?.message || res.statusText
         const displayMsg = activeLang === 'en' ? translateErrorCode('en', errCode, rawMsg) : rawMsg

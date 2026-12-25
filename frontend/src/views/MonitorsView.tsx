@@ -4,6 +4,7 @@ import { api, copyText, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashSubTab } from '../lib/nav'
 import { AlertsPresetSilencePanel } from '../components/monitors/AlertsPresetSilencePanel'
+import { ViewLogsButton } from '../components/logs/ViewLogsButton'
 import { ZstaticBatchModal, ZstaticInlineQuickFill } from '../components/monitors/ZstaticNodePicker'
 import {
   HeroCheckbox,
@@ -618,6 +619,7 @@ export function MonitorsView({
                 </div>
                 <div className="font-semibold">{ev.title}</div>
                 <div className="text-[11px] text-[var(--text-muted)] break-words">{ev.message}</div>
+                <ViewLogsButton event={ev} />
                 {ev.ai_analysis && (
                   <details className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-2">
                     <summary className="cursor-pointer font-medium text-[11px]">{t('AI 根因分析', 'AI Analysis')}</summary>
@@ -683,6 +685,7 @@ export function MonitorsView({
                           {ev.ai_analysis ? t('重新 AI 分析', 'Re-analyze') : t('AI 分析', 'AI Analyze')}
                         </Button>
                       )}
+                      <ViewLogsButton event={ev} />
                     </td>
                   </tr>
                 ))}
@@ -788,7 +791,7 @@ export function MonitorsView({
                       </td>
                       <td className="mono">{sp.show_targets ? t('是', 'Yes') : t('隐藏', 'Hidden')}</td>
                       <td className="mono">
-                        <StatusDot ok={sp.enabled} /> {sp.enabled ? t('已启用') : t('停用')}
+                        <StatusDot ok={sp.enabled} /> {sp.enabled ? t('已启用') : t('停用', 'Disabled')}
                       </td>
                       <td className="text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
@@ -984,8 +987,8 @@ export function MonitorsView({
                 value={mType}
                 onChange={(v) => setMType(v as typeof mType)}
                 options={[
-                  { value: 'http', label: 'HTTP / HTTPS (含证书检测)' },
-                  { value: 'tcp', label: 'TCP 端口连通' },
+                  { value: 'http', label: t('HTTP / HTTPS (含证书检测)', 'HTTP / HTTPS (with certificate check)') },
+                  { value: 'tcp', label: t('TCP 端口连通', 'TCP port reachability') },
                   { value: 'ping', label: 'ICMP Ping' },
                 ]}
               />

@@ -1,5 +1,7 @@
 # Panel 架构、数据库 Schema 与 API 接口规范
 
+English: [docs/en/ARCHITECTURE.md](en/ARCHITECTURE.md)
+
 > **定位**：极简黑白、零文案噪音、单二进制高性能运维面板。  
 > **技术栈**：前端 `React 19 + TypeScript + Vite + Tailwind CSS v4 + HeroUI v3`（默认 `:18888`）｜后端 `Go 1.26 + modernc.org/sqlite (CGO_ENABLED=0)`（默认 `:19999`）。  
 > **已锁定核心决策**：默认纯白（其次纯黑）极简交互；主控 + 轻量 Go Agent 多节点架构（支持独立 WebUI 与 `--web-port=0` / `-tags agent_lite` 纯受控轻量模式）；原生内核 WireGuard 自动组网 (`wg0`)；极简端口转发（无缝复用 `wg0` 内网）；纳入安全鉴权保险箱（P0）、防火墙闭环（P0）、异地备份存储源（P1）、10 大通知渠道 + 双向 Telegram Bot（P1）及 Prometheus 指标导出。
@@ -1034,3 +1036,9 @@ CREATE TABLE ai_providers (
 | **Prometheus 导出** | `GET /api/v1/metrics/prometheus` | 导出构建信息、节点指标、拨测状态、证书剩余天数与月流量（支持 API Token `read`/`*`） |
 | **10 大通知渠道 + TG Bot** | `internal/server/notify` & `tgbot` | 新增企业微信/钉钉/飞书/Server酱/PushPlus/ntfy 与双向 Telegram Bot 运维控制 |
 | **SSRF 防护** | `proxyhttp.SafeClient` / `block_private_outbound` | `DialContext` 建连前拦截云 Metadata/Link-Local/Unspecified/Multicast（防 DNS Rebinding） |
+| **统一日志中心** | `GET /api/v1/logs/{sources,search}`, `GET /api/v1/fleet/logs` | 多节点聚合检索 Docker 容器、systemd (`journalctl`)、Nginx 与 Agent 日志，支持关键字/级别/时间过滤及告警深链跳转 |
+| **服务器资产与成本报表** | `GET /api/v1/fleet/cost/*` | 月/年费用趋势、按商家与分组分摊、续费日历与 RFC 5545 `.ics` 导出/订阅、流量配额对比与浪费提示 |
+| **WAF 与访问防护** | `/api/v1/waf/*`, `internal/agentcore/waf` | 站点级 `limit_req`/`limit_conn`、全局/站点 IP 黑白名单、缓存国家 CIDR 屏蔽、fail2ban/CrowdSec/SSH Guard 统一封禁列表与 403/429/444 命中统计 |
+| **Cloudflare 集成深化** | `/api/v1/cloudflare/*`, `internal/server/cloudflare` | Tunnel 一键接入与节点部署（Docker/systemd）、DNS 搜索/代理/批量操作、精准清缓存与部署 Hook、Rulesets WAF 差异预览同步 |
+| **Podman / Swarm / K3s** | `/api/v1/runtime/*`, `/api/v1/swarm/*`, `/api/v1/k3s/*` | 容器运行时探测切换（Docker / Podman rootful/rootless）、Swarm 服务/节点/任务/Stack 管理、K3s 概览/日志/扩缩容/重启/安装/`dry-run=server` Apply |
+| **多语言、英文文档与 Wiki** | `scripts/i18n-audit.mjs`, `docs/en/*`, `docs/wiki/*` | 全站英文覆盖审计脚本、`README.en.md`、英文架构/发版说明、双语术语表与 Wiki 同步工作流 |

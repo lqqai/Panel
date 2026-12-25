@@ -15,6 +15,7 @@ import {
   DiscoverSitesModal,
   QuickHTTPSModal,
 } from '../components/websites/WebsiteHealthSyncModals'
+import { CloudflareExposeModal, CloudflarePurgeModal } from '../components/cloudflare/CloudflareSiteModals'
 import {
   EmptyBox,
   HeroCheckbox,
@@ -134,6 +135,8 @@ export function WebsitesView({
   const [sites, setSites] = useState<Site[]>(() => cachedWS?.items || [])
   const [certs, setCerts] = useState<CertItem[]>(() => cachedCerts || [])
   const [dnsAccounts, setDnsAccounts] = useState<DNSAcc[]>(() => cachedDNS || [])
+  const [cfExposeSite, setCfExposeSite] = useState<Site | null>(null)
+  const [cfPurgeSite, setCfPurgeSite] = useState<Site | null>(null)
 
   // Site security modal
   const [secSite, setSecSite] = useState<Site | null>(null)
@@ -832,6 +835,16 @@ export function WebsitesView({
                             }}
                           >
                             {t('防护', 'Guard')}
+                          </Button>
+                        )}
+                        {!isViewer && (
+                          <Button size="sm" variant="outline" onPress={() => setCfExposeSite(s)}>
+                            Tunnel
+                          </Button>
+                        )}
+                        {!isViewer && (
+                          <Button size="sm" variant="outline" onPress={() => setCfPurgeSite(s)}>
+                            {t('清缓存', 'Purge')}
                           </Button>
                         )}
                         <Button
@@ -1736,6 +1749,20 @@ export function WebsitesView({
           dnsAccounts={dnsAccounts}
           onClose={() => setQuickHttpsSite(null)}
           onDone={load}
+          toast={toast}
+        />
+      )}
+      {cfExposeSite && (
+        <CloudflareExposeModal
+          site={cfExposeSite}
+          onClose={() => setCfExposeSite(null)}
+          toast={toast}
+        />
+      )}
+      {cfPurgeSite && (
+        <CloudflarePurgeModal
+          site={cfPurgeSite}
+          onClose={() => setCfPurgeSite(null)}
           toast={toast}
         />
       )}

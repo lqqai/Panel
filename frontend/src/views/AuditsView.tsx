@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { api, fmtTime, getActiveNodeId, getCached } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { translateDynamic, useI18n } from '../lib/i18n'
 import { navigateTo, useHashSubTab } from '../lib/nav'
 import { TablePagination } from '../components/TablePagination'
 import { SshdGuardPanel } from '../components/ssh/SshdGuardPanel'
+import { BanListPanel } from '../components/waf/BanListPanel'
 import { HeroSelect, HeroSwitch, HeroTabs, LoadingCard, Modal, PageShell, PageToolbar, StatusDot, ViewportCard, useConfirmDialog } from '../components/UiPrimitives'
 
 interface CVEFinding {
@@ -18,6 +19,8 @@ interface CVEFinding {
   urgency?: string
   summary: string
   severity: string
+  published?: string
+  aliases?: string[]
 }
 
 interface SecurityUpdate {
@@ -33,6 +36,7 @@ interface ScanReport {
   panel_findings: CVEFinding[]
   os_package_count: number
   os_findings: CVEFinding[]
+  unpatched_findings?: CVEFinding[]
   security_updates?: SecurityUpdate[]
   upgradable_total?: number
   scanned_at: number
@@ -122,29 +126,30 @@ export function AuditsView({
   const cachedAudit = getCached<AuditPage | AuditLog[]>('/api/v1/audits?category=all&page=1&page_size=50')
   const initialLogs = Array.isArray(cachedAudit) ? cachedAudit : cachedAudit?.items || []
   const initialTotal = Array.isArray(cachedAudit) ? cachedAudit.length : cachedAudit?.total || 0
-  const [rawSub, setRawSub] = useHashSubTab<'cve' | 'baseline' | 'sshguard' | 'blacklist' | 'sshd' | 'defense' | 'logs'>('cve', [
+  const [rawSub, setRawSub] = useHashSubTab<'cve' | 'baseline' | 'sshguard' | 'blacklist' | 'sshd' | 'banlist' | 'defense' | 'logs'>('cve', [
     'cve',
     'baseline',
     'sshguard',
     'blacklist',
     'sshd',
+    'banlist',
     'defense',
     'logs',
   ])
   const section: 'vulns' | 'defense' | 'logs' =
     rawSub === 'logs'
       ? 'logs'
-      : rawSub === 'sshguard' || rawSub === 'blacklist' || rawSub === 'sshd' || rawSub === 'defense'
+      : rawSub === 'sshguard' || rawSub === 'blacklist' || rawSub === 'sshd' || rawSub === 'banlist' || rawSub === 'defense'
         ? 'defense'
         : 'vulns'
   const vulnSub: 'cve' | 'baseline' = rawSub === 'baseline' ? 'baseline' : 'cve'
-  const defenseSub: 'sshguard' | 'blacklist' | 'sshd' =
-    rawSub === 'blacklist' ? 'blacklist' : rawSub === 'sshd' || rawSub === 'defense' ? 'sshd' : 'sshguard'
+  const defenseSub: 'sshguard' | 'blacklist' | 'sshd' | 'banlist' =
+    rawSub === 'blacklist' ? 'blacklist' : rawSub === 'banlist' ? 'banlist' : rawSub === 'sshd' || rawSub === 'defense' ? 'sshd' : 'sshguard'
   const setSection = (s: 'vulns' | 'defense' | 'logs') => {
     setRawSub(s === 'logs' ? 'logs' : s === 'defense' ? 'sshguard' : 'cve')
   }
   const setVulnSub = (v: 'cve' | 'baseline') => setRawSub(v)
-  const setDefenseSub = (d: 'sshguard' | 'blacklist' | 'sshd') => setRawSub(d)
+  const setDefenseSub = (d: 'sshguard' | 'blacklist' | 'sshd' | 'banlist') => setRawSub(d)
   const tab: 'cve' | 'baseline' | 'sshguard' | 'blacklist' | 'logs' =
     section === 'logs'
       ? 'logs'
@@ -155,7 +160,7 @@ export function AuditsView({
         : vulnSub
   const [baseline, setBaseline] = useState<BaselineReport | null>(null)
   const [baselineLoading, setBaselineLoading] = useState(false)
-  const [severityFilter, setSeverityFilter] = useState<'actionable' | 'upgradable' | 'all'>('actionable')
+  const [severityFilter, setSeverityFilter] = useState<'actionable' | 'upgradable' | 'all' | 'unpatched'>('actionable')
   const [loaded, setLoaded] = useState(() => Boolean(cachedRep || cachedAudit))
   const [report, setReport] = useState<ScanReport | null>(() => cachedRep ?? null)
   const [scanning, setScanning] = useState(false)
@@ -263,11 +268,18 @@ export function AuditsView({
       setReport(rep)
       const pCount = (rep.panel_findings || []).filter((f) => f.upgradable || (f.fixed_version || '').trim()).length
       const oCount = (rep.os_findings || []).filter((f) => f.upgradable || (f.fixed_version || '').trim()).length
+      const uCount = (rep.unpatched_findings || []).length
       toast(
-        t('CVE 扫描完成: 面板 {p} 项, 系统 {o} 项', 'CVE scan complete: Panel {p}, OS {o}', {
-          p: pCount,
-          o: oCount,
-        }),
+        uCount > 0
+          ? t('CVE 扫描完成: 面板 {p} 项, 系统 {o} 项, 暂无补丁高危 {u} 项', 'CVE scan complete: Panel {p}, OS {o}, Unpatched high {u}', {
+              p: pCount,
+              o: oCount,
+              u: uCount,
+            })
+          : t('CVE 扫描完成: 面板 {p} 项, 系统 {o} 项', 'CVE scan complete: Panel {p}, OS {o}', {
+              p: pCount,
+              o: oCount,
+            }),
       )
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), true)
@@ -280,16 +292,19 @@ export function AuditsView({
   const secUpdates = report?.security_updates || []
   const patchedPanelFindings = (report?.panel_findings || []).filter(hasPatch)
   const patchedOSFindings = (report?.os_findings || []).filter(hasPatch)
+  const unpatchedFindings = report?.unpatched_findings || []
   const allFindings = [...patchedPanelFindings, ...patchedOSFindings]
   const actionableFindings = allFindings.filter((f) => f.upgradable || f.severity !== 'UNIMPORTANT')
   const upgradableFindings = allFindings.filter((f) => f.scope === 'os' && f.upgradable)
   const upgradableOSPkgs = Array.from(new Set(upgradableFindings.map((f) => f.package).filter(Boolean))).sort()
   const visibleFindings =
-    severityFilter === 'upgradable'
-      ? upgradableFindings
-      : severityFilter === 'all'
-        ? allFindings
-        : actionableFindings
+    severityFilter === 'unpatched'
+      ? unpatchedFindings
+      : severityFilter === 'upgradable'
+        ? upgradableFindings
+        : severityFilter === 'all'
+          ? allFindings
+          : actionableFindings
 
   const Wrapper = embedded ? 'div' : PageShell
   const wrapperProps = embedded ? { className: 'flex-1 min-h-0 flex flex-col gap-3' } : {}
@@ -327,6 +342,7 @@ export function AuditsView({
               items={[
                 { key: 'sshguard', label: t('SSH 防爆破', 'SSH Guard') },
                 { key: 'blacklist', label: t('登录黑名单', 'Blacklist') },
+                { key: 'banlist', label: t('封禁列表', 'Ban List') },
                 { key: 'sshd', label: t('sshd 安全', 'sshd Config') },
               ]}
             />
@@ -525,12 +541,15 @@ export function AuditsView({
               header={
                 <>
                   <HeroTabs
-                    value={severityFilter}
+                    value={severityFilter === 'unpatched' && unpatchedFindings.length === 0 ? 'actionable' : severityFilter}
                     onChange={(k) => setSeverityFilter(k as typeof severityFilter)}
                     items={[
                       { key: 'actionable', label: `${t('需关注', 'Actionable')} (${actionableFindings.length})` },
                       { key: 'upgradable', label: `${t('可升级', 'Upgradable')} (${upgradableFindings.length})` },
                       { key: 'all', label: `${t('全部', 'All')} (${allFindings.length})` },
+                      ...(unpatchedFindings.length > 0
+                        ? [{ key: 'unpatched', label: `${t('暂无补丁高危', 'Unpatched High')} (${unpatchedFindings.length})` }]
+                        : []),
                     ]}
                   />
                   {!isViewer && (
@@ -600,8 +619,17 @@ export function AuditsView({
                       </tr>
                     )}
                     {visibleFindings.map((f, i) => (
-                      <tr key={`${f.id}-${i}`}>
-                        <td className="mono font-semibold whitespace-nowrap">{f.id}</td>
+                      <tr key={`${f.id}-${f.package}-${i}`}>
+                        <td className="mono whitespace-nowrap">
+                          <div className="font-semibold">{f.id}</div>
+                          {(f.published || (f.aliases && f.aliases.length > 0)) && (
+                            <div className="text-[10px] text-[var(--text-subtle)] mt-0.5 max-w-[200px] truncate">
+                              {f.published ? <span>{f.published}</span> : null}
+                              {f.published && f.aliases && f.aliases.length > 0 ? <span> · </span> : null}
+                              {f.aliases && f.aliases.length > 0 ? <span>{f.aliases.slice(0, 2).join(', ')}</span> : null}
+                            </div>
+                          )}
+                        </td>
                         <td className="mono uppercase">{f.scope}</td>
                         <td className="mono">{f.package}</td>
                         <td className="mono text-[var(--text-muted)]">
@@ -706,8 +734,8 @@ export function AuditsView({
                           </div>
                         </td>
                         <td className="mono uppercase text-[11px] text-[var(--text-muted)]">{it.category}</td>
-                        <td className="font-medium">{it.title}</td>
-                        <td className="text-[12px] text-[var(--text-muted)]">{it.detail}</td>
+                        <td className="font-medium">{translateDynamic(lang, it.title)}</td>
+                        <td className="text-[12px] text-[var(--text-muted)]">{translateDynamic(lang, it.detail)}</td>
                         {!isViewer && (
                           <td className="text-right whitespace-nowrap">
                             <Button
@@ -732,6 +760,8 @@ export function AuditsView({
       {section === 'defense' && defenseSub === 'sshd' && !isViewer && (
         <SshdGuardPanel toast={toast} />
       )}
+
+      {section === 'defense' && defenseSub === 'banlist' && !isViewer && <BanListPanel toast={toast} />}
 
       {section === 'defense' && defenseSub === 'sshguard' && !isViewer && (
         <div className="flex-1 min-h-0 flex flex-col gap-3">

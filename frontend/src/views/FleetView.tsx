@@ -5,6 +5,7 @@ import { api, fmtTime } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { HeroCheckbox, HeroSelect, HeroTabs, LoadingCard, StatusDot, ViewportCard, useConfirmDialog } from '../components/UiPrimitives'
 import { FleetBillingTab, FleetLatencyTab } from './FleetLatencyBilling'
+import { CostReportTab } from '../components/cost/CostReportTab'
 
 interface FleetNodeOpt {
   id: string
@@ -85,7 +86,7 @@ export function FleetView({
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const [resSub, setResSub] = useState<'containers' | 'websites' | 'certs' | 'alerts'>('containers')
-  const [anaSub, setAnaSub] = useState<'latency' | 'billing'>('latency')
+  const [anaSub, setAnaSub] = useState<'latency' | 'billing' | 'cost'>('latency')
   const [loading, setLoading] = useState(false)
   const [q, setQ] = useState('')
   const [nodeFilter, setNodeFilter] = useState('__all__')
@@ -217,10 +218,12 @@ export function FleetView({
           items={[
             { key: 'latency', label: t('延迟曲线', 'Latency') },
             { key: 'billing', label: t('资产账单', 'Billing') },
+            { key: 'cost', label: t('成本报表', 'Cost Report') },
           ]}
         />
         {anaSub === 'latency' && <FleetLatencyTab toast={toast} isViewer={isViewer} />}
         {anaSub === 'billing' && <FleetBillingTab toast={toast} isViewer={isViewer} />}
+        {anaSub === 'cost' && <CostReportTab toast={toast} isViewer={isViewer} />}
       </div>
     )
   }

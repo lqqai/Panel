@@ -15,6 +15,7 @@ import {
 } from '../components/network/NetworkInspectTabs'
 
 const ToolsView = lazy(() => import('./ToolsView').then((m) => ({ default: m.ToolsView })))
+const CloudflareTab = lazy(() => import('../components/cloudflare/CloudflareTab').then((m) => ({ default: m.CloudflareTab })))
 import { QrCodeSvg } from '../components/QrCodeSvg'
 import {
   ConfirmDialog,
@@ -136,12 +137,13 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
   const cachedLP = getCached<ListeningPort[]>('/api/v1/firewall/listening-ports')
   const cachedNodes = getCached<NodeSummary[]>('/api/v1/nodes', 'local')
 
-  const [tab, setTab] = useHashTab<'overview' | 'tools' | 'forward' | 'wg' | 'firewall'>('overview', [
+  const [tab, setTab] = useHashTab<'overview' | 'tools' | 'forward' | 'wg' | 'firewall' | 'cloudflare'>('overview', [
     'overview',
     'tools',
     'forward',
     'wg',
     'firewall',
+    'cloudflare',
   ])
   const [rawOvSub, setOvSubTab] = useHashSubTab<'traffic' | 'routes' | 'interfaces'>('traffic', ['traffic', 'routes', 'interfaces'])
   const ovSubTab: 'traffic' | 'routes' = rawOvSub === 'routes' ? 'routes' : 'traffic'
@@ -378,6 +380,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
           items={[
             { key: 'overview', label: t('接口流量', 'Interfaces & Traffic') },
             { key: 'tools', label: t('穿透工具', 'Tools & Tunnels') },
+            { key: 'cloudflare', label: 'Cloudflare' },
             { key: 'forward', label: t('转发前置', 'Forwards') },
             { key: 'wg', label: 'WireGuard' },
             { key: 'firewall', label: t('防火墙', 'Firewall') },
@@ -809,7 +812,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
                             <td className="mono text-[11px]">
                               <Chip size="sm" variant="soft" className="mono text-[10px]">
                                 {p.bind_scope === 'loopback'
-                                  ? '127.0.0.1 (wg0桥接)'
+                                  ? t('127.0.0.1 (wg0桥接)', '127.0.0.1 (wg0 bridge)')
                                   : p.bind_scope === 'private'
                                     ? t('内网', 'Private')
                                     : t('公网', 'Public')}
@@ -1006,6 +1009,12 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
           </div>
         )
       })()}
+
+      {tab === 'cloudflare' && (
+        <Suspense fallback={<LoadingCard rows={4} />}>
+          <CloudflareTab toast={toast} isViewer={isViewer} />
+        </Suspense>
+      )}
 
       {tab === 'wg' && (
         <WireGuardTab

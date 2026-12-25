@@ -453,7 +453,7 @@ export function SettingsSystemModals({
             </div>
             {tlsMode === 'webroot' && (
               <div>
-                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">Webroot 路径</Label>
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('Webroot 路径', 'Webroot Path')}</Label>
                 <Input className="mono h-8 w-full" value={tlsWebroot} onChange={(e) => setTlsWebroot(e.target.value)} />
               </div>
             )}

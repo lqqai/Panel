@@ -8,6 +8,7 @@ const MonitorsView = lazy(() => import('./MonitorsView').then((m) => ({ default:
 const BackupsView = lazy(() => import('./BackupsView').then((m) => ({ default: m.BackupsView })))
 const CronsView = lazy(() => import('./CronsView').then((m) => ({ default: m.CronsView })))
 const AuditsView = lazy(() => import('./AuditsView').then((m) => ({ default: m.AuditsView })))
+const LogCenter = lazy(() => import('../components/logs/LogCenter').then((m) => ({ default: m.LogCenter })))
 
 export function OpsHubView({
   toast,
@@ -19,9 +20,10 @@ export function OpsHubView({
   onAskAI?: (prompt: string) => void
 }) {
   const { t } = useI18n()
-  const [tab, setTab] = useHashTab<'uptime' | 'alerts' | 'backups' | 'crons' | 'security'>('uptime', [
+  const [tab, setTab] = useHashTab<'uptime' | 'alerts' | 'logcenter' | 'backups' | 'crons' | 'security'>('uptime', [
     'uptime',
     'alerts',
+    'logcenter',
     'backups',
     'crons',
     'security',
@@ -43,6 +45,7 @@ export function OpsHubView({
           items={[
             { key: 'uptime', label: t('监控状态', 'Uptime') },
             { key: 'alerts', label: t('告警通知', 'Alerts') },
+            { key: 'logcenter', label: t('日志中心', 'Logs') },
             { key: 'backups', label: t('备份快照', 'Backups') },
             { key: 'crons', label: t('计划任务', 'Crons') },
             { key: 'security', label: t('安全审计', 'Security') },
@@ -53,6 +56,7 @@ export function OpsHubView({
       <Suspense fallback={fallback}>
         {tab === 'uptime' && <MonitorsView toast={toast} role={role} embeddedGroup="uptime" />}
         {tab === 'alerts' && <MonitorsView toast={toast} role={role} embeddedGroup="alerts" />}
+        {tab === 'logcenter' && <LogCenter toast={toast} role={role} />}
         {tab === 'backups' && <BackupsView toast={toast} role={role} embedded />}
         {tab === 'crons' && <CronsView toast={toast} role={role} embedded />}
         {tab === 'security' && <AuditsView toast={toast} role={role} onAskAI={onAskAI} embedded />}

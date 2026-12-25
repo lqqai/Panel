@@ -20,6 +20,7 @@ import (
 	"panel/internal/agentcore/files"
 	"panel/internal/agentcore/forward"
 	"panel/internal/agentcore/metrics"
+	"panel/internal/agentcore/podman"
 	rtmgr "panel/internal/agentcore/runtime"
 	sshmgr "panel/internal/agentcore/ssh"
 	"panel/internal/agentcore/sshguard"
@@ -132,7 +133,7 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 		authSvc:   auth.NewService(st),
 		prov:      prov,
 		mc:        metrics.NewCollector(prov, st),
-		dm:        docker.NewManager(prov, st),
+		dm:        docker.NewManager(podman.WrapProvider(prov, st), st),
 		fm:        files.NewManager(st),
 		wm:        website.NewManager(st),
 		dbm:       dbclient.NewManager(st),

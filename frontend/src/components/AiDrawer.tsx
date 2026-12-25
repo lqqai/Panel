@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { api, copyText, getActiveNodeId, getCached, streamAIChat } from '../lib/api'
 import { CLOUDFLARE_FREE_MODELS, isCloudflareAIBaseURL } from '../lib/aiPresets'
-import { useI18n } from '../lib/i18n'
+import { useI18n, type Lang } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { navigateTo } from '../lib/nav'
 import { AiMarkdown } from './ai/AiMarkdown'
@@ -74,8 +74,12 @@ function extractLastRunnableBash(markdown: string): string | null {
   return null
 }
 
-function buildExecPrompt(cmd: string, nodeId: string, exitCode: number, output: string): string {
-  const clipped = (output || '(无输出)').slice(-6000)
+function buildExecPrompt(cmd: string, nodeId: string, exitCode: number, output: string, lang: Lang): string {
+  if (lang === 'en') {
+    const clippedEn = (output || '(no output)').slice(-6000)
+    return `Executed on node ${nodeId}:\n\`\`\`bash\n${cmd}\n\`\`\`\nExit code: ${exitCode}\nOutput:\n\`\`\`\n${clippedEn}\n\`\`\`\nContinue the analysis based on this real output. If you already have enough information, give the conclusion and recommendations directly; only emit one concise read-only command if more information is still needed.`
+  }
+  const clipped = (output || '(无输出)').slice(-6000) // i18n-ignore: zh branch of the bilingual prompt
   return `已在节点 ${nodeId} 执行命令：\n\`\`\`bash\n${cmd}\n\`\`\`\n退出码: ${exitCode}\n输出:\n\`\`\`\n${clipped}\n\`\`\`\n请基于以上真实输出继续分析。若信息已充分请直接给出结论与建议；仅在仍需补充信息时再输出 1 条精简只读命令。`
 }
 
@@ -496,7 +500,9 @@ export function AiDrawer({
 
     await streamAIChat(
       navKey,
-      `当前导航页: ${navLabel} (${navKey}) / 当前节点: ${getActiveNodeId()} / 界面模式: ${isSimple ? '小白模式' : '极客模式'}`,
+      lang === 'en'
+        ? `Current page: ${navLabel} (${navKey}) / Active node: ${getActiveNodeId()} / UI mode: ${isSimple ? 'Simple' : 'Geek'}`
+        : `当前导航页: ${navLabel} (${navKey}) / 当前节点: ${getActiveNodeId()} / 界面模式: ${isSimple ? '小白模式' : '极客模式'}`,
       payloadMsgs,
       (delta) => {
         accAssistant += delta
@@ -599,7 +605,7 @@ export function AiDrawer({
         ...lastMsgsRef.current,
         {
           role: 'user',
-          content: buildExecPrompt(cmd, nodeId, res.exit_code, res.output || ''),
+          content: buildExecPrompt(cmd, nodeId, res.exit_code, res.output || '', lang),
           exec: execRec,
         },
       ]

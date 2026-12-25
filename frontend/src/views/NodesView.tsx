@@ -959,7 +959,7 @@ export function NodesView({
                 </div>
                 <div>
                   <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('分组', 'Group')}</Label>
-                  <Input className="w-full h-8" placeholder="香港 / 生产 / PT" value={eGroup} onChange={(e) => setEGroup(e.target.value)} />
+                  <Input className="w-full h-8" placeholder={t('香港 / 生产 / PT', 'e.g. HK / Prod / PT')} value={eGroup} onChange={(e) => setEGroup(e.target.value)} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">

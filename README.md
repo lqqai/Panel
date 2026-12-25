@@ -1,5 +1,7 @@
 # Panel
 
+**中文** | [English](README.en.md)
+
 面向**多台 VPS 玩家的集中运维面板** — 柔和护眼的深炭灰/极简浅色双主题，React 19 + HeroUI v3 + Go `CGO_ENABLED=0` 单二进制（Web UI `:18888` / Agent Hub `:19999`）。
 
 > **在线只读演示（Read-Only Sandbox）**  

@@ -89,6 +89,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("DELETE /api/v1/docker/stacks/{id}", s.handleDeleteStack)
 	s.registerAppStoreRoutes(reg)
 	s.registerDeployRoutes(reg)
+	s.registerOrchestratorRoutes(reg)
 
 	// Websites, Certs & DNS
 	reg("GET /api/v1/websites", s.handleListWebsites)
@@ -306,6 +307,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("POST /api/v1/security/cve/fix-all", s.handleCVEFixAll)
 	reg("POST /api/v1/security/cve/fix-security", s.handleCVEFixSecurity)
 	reg("GET /api/v1/security/baseline/node", s.handleSecurityBaselineNode)
+	s.registerWAFRoutes(reg)
 
 	reg("GET /api/v1/tasks", s.handleListTasks)
 	reg("POST /api/v1/tasks/{id}/cancel", s.handleCancelTask)
@@ -332,6 +334,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("POST /api/v1/security/ssh-guard/bans", s.handleBanSSHGuard)
 	reg("DELETE /api/v1/security/ssh-guard/bans/{ip}", s.handleUnbanSSHGuard)
 	reg("DELETE /api/v1/security/ssh-guard/bans", s.handleClearSSHGuard)
+	s.registerLogRoutes(reg)
 }
 
 func (s *Server) Router(withUI bool) http.Handler {
@@ -358,6 +361,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/agent/binary", s.handleAgentBinary)
 	mux.HandleFunc("GET /api/v1/public/status/{slug}", s.handlePublicStatusJSON)
 	mux.HandleFunc("GET /api/v1/public/demo-info", s.handlePublicDemoInfo)
+	s.registerCostReportPublicRoutes(mux)
 	mux.HandleFunc("POST /api/v1/public/deploy-webhook/{id}", s.authSvc.RateLimit(true, s.handleDeployWebhook))
 	if withUI {
 		mux.HandleFunc("GET /status/{slug}", s.handlePublicStatusHTML)
@@ -386,6 +390,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("PUT /api/v1/auth/users/{id}", s.handleUpdateUser)
 	reg("DELETE /api/v1/auth/users/{id}", s.handleDeleteUser)
 	s.registerRBACRoutes(reg)
+	s.registerCloudflareRoutes(reg)
 
 	// WebSocket streams (browser <-> master or master <-> remote agent)
 	mux.HandleFunc("GET /ws/v1/metrics/live", s.authSvc.RequireAuth(s.handleMetricsWS))
@@ -423,6 +428,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("GET /api/v1/nodes/overview", s.handleNodesOverview)
 	s.registerFleetRoutes(reg)
 	s.registerFleetExtraRoutes(reg)
+	s.registerCostReportRoutes(reg)
 	reg("GET /api/v1/forwards/exposed-ports", s.handleExposedPortsMatrix)
 	reg("POST /api/v1/forwards/sync-subscriptions", s.handleSyncForwardSubscriptions)
 	reg("POST /api/v1/forwards/probe", s.handleProbeForwards)

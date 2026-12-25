@@ -1243,7 +1243,7 @@ export function Shell({
                     value={lang}
                     onChange={(k) => setLang(k as 'zh' | 'en')}
                     items={[
-                      { key: 'zh', label: '中文' },
+                      { key: 'zh', label: '中文' }, // i18n-ignore: language name
                       { key: 'en', label: 'EN' },
                     ]}
                   />

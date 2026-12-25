@@ -76,8 +76,8 @@ export function NetDiagModal({
             items={[
               { key: 'ping', label: 'Ping (ICMP)' },
               { key: 'tcping', label: 'TCPing' },
-              { key: 'dns', label: 'DNS 查询' },
-              { key: 'mtr', label: 'MTR / 路由' },
+              { key: 'dns', label: t('DNS 查询', 'DNS Lookup') },
+              { key: 'mtr', label: t('MTR / 路由', 'MTR / Route') },
             ]}
           />
           <div className="flex flex-wrap items-center gap-1">

@@ -86,7 +86,7 @@ export function SimpleSettingsHub({
                   {tlsEnabled
                     ? tlsSelfSigned
                       ? t('当前使用自签安全证书（已加密传输）', 'Using self-signed certificate')
-                      : t('已启用正式 HTTPS 证书{d}', 'Trusted HTTPS active{d}', { d: tlsDaysLeft ? ` · 剩 ${tlsDaysLeft} 天` : '' })
+                      : t('已启用正式 HTTPS 证书{d}', 'Trusted HTTPS active{d}', { d: tlsDaysLeft ? t(' · 剩 {n} 天', ' · {n}d left', { n: tlsDaysLeft }) : '' })
                     : t('当前未启用 HTTPS', 'HTTPS disabled')}
                 </div>
               </div>

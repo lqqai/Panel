@@ -163,7 +163,7 @@ export function buildYamabikoClientConfig(
     '# Yamabiko 客户端配置 (https://github.com/AFK-in-RL/yamabiko)',
     `nodes    = ["${share.uri}"]`,
     `active   = "${nodeLabel}"`,
-    'tun-addr = "10.9.0.2/24" # 无管理员权限时可改为 socks-listen = "127.0.0.1:1080"',
+    'tun-addr = "10.9.0.2/24" # 无管理员权限时可改为 socks-listen = "127.0.0.1:1080"', // i18n-ignore: generated config comment
     'control  = "127.0.0.1:9301"',
     '',
     '[fec]',

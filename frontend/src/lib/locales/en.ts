@@ -1,3 +1,5 @@
+import { EN_EXTRA } from './en.extra'
+
 export const EN_DICT: Record<string, string> = {
   // Navigation & Chrome
   '概览': 'Overview',
@@ -77,6 +79,9 @@ export const EN_DICT: Record<string, string> = {
   '删除库': 'Drop Database',
   '删除编排': 'Delete Stack',
   '编辑仓库': 'Edit Registry',
+
+  // ===== i18n audit additions: see ./en.extra.ts (EN_EXTRA / EN_PATTERNS) =====
+  ...EN_EXTRA,
 }
 
 export const ERROR_CODE_EN: Record<number, string> = {
@@ -95,4 +100,7 @@ export const ERROR_CODE_EN: Record<number, string> = {
   50001: 'Internal server error',
   50201: 'Upstream or remote node unreachable',
   50401: 'Remote node response timeout',
+  // ===== i18n audit additions =====
+  40309: 'Not available in the public demo (read-only)',
+  40902: 'The config was modified manually. Confirm the overwrite and retry',
 }

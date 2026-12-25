@@ -242,10 +242,14 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 		{"/api/v1/nodes", "nodes"},
 		{"/api/v1/fleet", "nodes"},
 		{"/api/v1/docker", "containers"},
+		{"/api/v1/runtime", "containers"},
+		{"/api/v1/swarm", "containers"},
+		{"/api/v1/k3s", "containers"},
 		{"/api/v1/apps", "apps"},
 		{"/api/v1/websites", "websites"},
 		{"/api/v1/certs", "websites"},
 		{"/api/v1/dns", "websites"},
+		{"/api/v1/cloudflare", "network"},
 		{"/api/v1/ddns", "websites"},
 		{"/api/v1/databases", "databases"},
 		{"/api/v1/catalog", "runtimes"},
@@ -260,6 +264,7 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 		{"/api/v1/processes", "processes"},
 		{"/api/v1/services", "processes"},
 		{"/api/v1/journal", "processes"},
+		{"/api/v1/logs", "monitors"},
 		{"/api/v1/disks", "disks"},
 		{"/api/v1/ssh", "terminal"},
 		{"/api/v1/host", "hostsys"},
@@ -272,6 +277,7 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 		{"/api/v1/notifications", "monitors"},
 		{"/api/v1/monitors", "monitors"},
 		{"/api/v1/ai", "ai"},
+		{"/api/v1/waf", "security"},
 	}
 	for _, entry := range prefixTable {
 		if path == entry.prefix || strings.HasPrefix(path, entry.prefix+"/") {

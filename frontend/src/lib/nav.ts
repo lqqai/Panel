@@ -11,6 +11,10 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
   const tab = rawTab?.trim() || undefined
 
   switch (nav) {
+    case 'logs':
+      return { navKey: 'monitors', tab: 'logcenter', subTab: tab }
+    case 'cloudflare':
+      return { navKey: 'network', tab: 'cloudflare', subTab: tab }
     case 'tools':
       return { navKey: 'network', tab: 'tools', subTab: tab }
     case 'processes':

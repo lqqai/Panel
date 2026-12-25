@@ -495,7 +495,7 @@ export function CronsView({
                   <div className="flex justify-end">
                     <AiAnalyzeButton
                       scene="crons"
-                      prompt={`请诊断计划任务「${runsModal.title}」执行结果（状态: ${r.status}, exit ${r.exit_code}）的原因与修复建议。`}
+                      prompt={t('请诊断计划任务「{title}」执行结果（状态: {status}, exit {code}）的原因与修复建议。', 'Diagnose the result of cron job "{title}" (status: {status}, exit {code}) and suggest fixes.', { title: runsModal.title, status: r.status, code: r.exit_code })}
                       context={r.output_log}
                     />
                   </div>

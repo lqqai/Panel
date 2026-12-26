@@ -83,6 +83,10 @@ export function MobileAppShell({
   const [inSubPage, setInSubPage] = useState(false)
   const [bannerDismissed, setBannerDismissed] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
+  const [pullDist, setPullDist] = useState(0)
+  const [refreshTick, setRefreshTick] = useState(0)
+  const touchStartYRef = useRef<number | null>(null)
+  const mainRef = useRef<HTMLElement | null>(null)
   const [mobileTab, setMobileTab] = useState<MobileTab>(() => {
     if (activeNav === 'containers') return 'apps'
     if (activeNav === 'websites') return 'websites'
@@ -285,7 +289,42 @@ export function MobileAppShell({
       )}
 
       {/* Main Content */}
-      <main className={`flex-1 min-h-0 px-3.5 pt-3.5 ${inSubPage ? 'overflow-y-auto' : mobileTab === 'ops' ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'}`}>
+      <main
+        ref={mainRef}
+        onTouchStart={(e) => {
+          if ((mainRef.current?.scrollTop ?? 0) <= 0) {
+            touchStartYRef.current = e.touches[0]?.clientY ?? null
+          } else {
+            touchStartYRef.current = null
+          }
+        }}
+        onTouchMove={(e) => {
+          if (touchStartYRef.current === null) return
+          const dy = (e.touches[0]?.clientY ?? 0) - touchStartYRef.current
+          if (dy > 0 && (mainRef.current?.scrollTop ?? 0) <= 0) {
+            setPullDist(Math.min(72, dy * 0.55))
+          } else {
+            setPullDist(0)
+          }
+        }}
+        onTouchEnd={() => {
+          if (pullDist >= 48) {
+            setRefreshTick((n) => n + 1)
+            window.dispatchEvent(new CustomEvent('panel:mobile-refresh'))
+            toast(t('已刷新当前视图', 'View refreshed'))
+          }
+          setPullDist(0)
+          touchStartYRef.current = null
+        }}
+        className={`flex-1 min-h-0 px-3.5 pt-3.5 ${inSubPage ? 'overflow-y-auto' : mobileTab === 'ops' ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'}`}
+      >
+        {pullDist > 12 && (
+          <div className="flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-subtle)] pb-2">
+            <Spinner size="sm" color="current" />
+            <span>{pullDist >= 48 ? t('松开刷新', 'Release to refresh') : t('下拉刷新', 'Pull to refresh')}</span>
+          </div>
+        )}
+        <div key={refreshTick} className={inSubPage || mobileTab !== 'ops' ? 'min-h-full' : 'flex-1 min-h-0 flex flex-col'}>
         {inSubPage ? (
           <div className="min-h-full">{children}</div>
         ) : mobileTab === 'overview' ? (
@@ -325,6 +364,7 @@ export function MobileAppShell({
             toast={toast}
           />
         )}
+        </div>
       </main>
 
       {/* Native iOS 5-Tab Bar */}

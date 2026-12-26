@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from 'react'
 import { Button, Card, Input, Label, Spinner } from '@heroui/react'
-import { Languages, Lock, Moon, ShieldCheck, Sun } from 'lucide-react'
+import { Fingerprint, Languages, Lock, Moon, Server, ShieldCheck, Sun, Trash2 } from 'lucide-react'
 import { ApiError, api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { isPasskeySupported, loginWithPasskey } from '../lib/webauthn'
+import {
+  ServerProfile,
+  addServerProfile,
+  getActiveServerBase,
+  listServerProfiles,
+  removeServerProfile,
+  setActiveServerBase,
+} from '../lib/serverProfiles'
 import { PanelLogo } from './PanelLogo'
 
 export function AuthGate({
@@ -30,6 +39,12 @@ export function AuthGate({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [demoInfo, setDemoInfo] = useState<{ enabled: boolean; username?: string; password?: string; note?: string } | null>(null)
+  const [serverOpen, setServerOpen] = useState(false)
+  const [profiles, setProfiles] = useState<ServerProfile[]>(() => listServerProfiles())
+  const [activeServer, setActiveServer] = useState(() => getActiveServerBase())
+  const [srvName, setSrvName] = useState('')
+  const [srvUrl, setSrvUrl] = useState('')
+  const passkeyOK = isPasskeySupported()
 
   useEffect(() => {
     api<{ enabled: boolean; username?: string; password?: string; note?: string }>('/api/v1/public/demo-info', { silentError: true })
@@ -190,6 +205,96 @@ export function AuthGate({
                 {loading ? <Spinner size="sm" color="current" /> : <Lock className="w-3.5 h-3.5" />}
                 <span>{loading ? t('正在验证...', 'Authenticating...') : t('登录面板', 'Sign In')}</span>
               </Button>
+              {passkeyOK && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  fullWidth
+                  isDisabled={loading}
+                  className="h-9 rounded-xl text-[12.5px]"
+                  onPress={async () => {
+                    setError('')
+                    setLoading(true)
+                    try {
+                      await loginWithPasskey(username)
+                      onAuthenticated()
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : String(err))
+                    } finally {
+                      setLoading(false)
+                    }
+                  }}
+                >
+                  <Fingerprint className="w-4 h-4" />
+                  <span>{t('使用 Passkey / Face ID 登录', 'Sign in with Passkey')}</span>
+                </Button>
+              )}
+              <div className="pt-1 border-t border-[var(--border)]">
+                <button
+                  type="button"
+                  onClick={() => setServerOpen((v) => !v)}
+                  className="w-full flex items-center justify-between text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer py-1"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Server className="w-3.5 h-3.5" />
+                    {t('切换主控服务器', 'Switch Master Server')}
+                  </span>
+                  <span className="mono truncate max-w-[180px]">{activeServer || t('当前域名', 'Current origin')}</span>
+                </button>
+                {serverOpen && (
+                  <div className="mt-2 space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/50 p-2.5 text-[11px]">
+                    <div
+                      onClick={() => {
+                        setActiveServerBase('')
+                        setActiveServer('')
+                        window.location.reload()
+                      }}
+                      className={`px-2 py-1 rounded-lg cursor-pointer mono ${!activeServer ? 'bg-[var(--bg-elevated)] font-semibold' : 'hover:bg-[var(--surface-hover)]'}`}
+                    >
+                      {t('默认（当前站点）', 'Default (current origin)')}
+                    </div>
+                    {profiles.map((pr) => (
+                      <div key={pr.id} className="flex items-center justify-between gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveServerBase(pr.url)
+                            setActiveServer(pr.url)
+                            window.location.reload()
+                          }}
+                          className={`flex-1 text-left px-2 py-1 rounded-lg truncate cursor-pointer mono ${activeServer === pr.url ? 'bg-[var(--bg-elevated)] font-semibold' : 'hover:bg-[var(--surface-hover)]'}`}
+                        >
+                          {pr.name} ({pr.url})
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t('移除服务器', 'Remove server')}
+                          onClick={() => setProfiles(removeServerProfile(pr.id))}
+                          className="p-1 text-[var(--text-subtle)] hover:text-red-500 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="flex gap-1.5 pt-1">
+                      <Input className="h-7 flex-1 text-[11px]" placeholder={t('名称', 'Name')} value={srvName} onChange={(e) => setSrvName(e.target.value)} />
+                      <Input className="mono h-7 flex-[2] text-[11px]" placeholder="https://panel.example.com" value={srvUrl} onChange={(e) => setSrvUrl(e.target.value)} />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onPress={() => {
+                          if (!srvUrl.trim()) return
+                          setProfiles(addServerProfile(srvName, srvUrl))
+                          setSrvName('')
+                          setSrvUrl('')
+                        }}
+                      >
+                        {t('添加', 'Add')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </form>
           ) : (
             <form onSubmit={handleVerify2FA} className="space-y-4">

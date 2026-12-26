@@ -8,7 +8,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"time"
 	"panel/internal/auth"
@@ -146,6 +149,8 @@ type backupRunReq struct {
 	Source     string `json:"source_name"`
 	SourcePath string `json:"source_path"`
 	WebsiteID  string `json:"website_id"`
+	VolumeName string `json:"volume_name"`
+	StackName  string `json:"stack_name"`
 	StorageID  string `json:"storage_id"`
 	Retention  int    `json:"retention"`
 	Encrypt    bool   `json:"encrypt"`
@@ -172,6 +177,19 @@ func (s *Server) handleRunBackup(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, 200, 0, tsk, "ok")
 }
 
+var reBackupDockerName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+
+func validateBackupDockerName(kind, name string) error {
+	clean := strings.TrimSpace(name)
+	if clean == "" {
+		return fmt.Errorf("%s is required", kind)
+	}
+	if strings.Contains(clean, "..") || !reBackupDockerName.MatchString(clean) {
+		return fmt.Errorf("invalid %s: %q", kind, name)
+	}
+	return nil
+}
+
 func (s *Server) executeBackup(req backupRunReq, appendLog func(string)) error {
 	if appendLog == nil {
 		appendLog = func(string) {}
@@ -195,6 +213,14 @@ func (s *Server) executeBackup(req backupRunReq, appendLog func(string)) error {
 	case "directory":
 		if strings.TrimSpace(req.SourcePath) == "" {
 			return errors.New("source_path is required for directory backup")
+		}
+	case "docker_volume":
+		if err := validateBackupDockerName("volume_name", req.VolumeName); err != nil {
+			return err
+		}
+	case "compose":
+		if err := validateBackupDockerName("stack_name", req.StackName); err != nil {
+			return err
 		}
 	}
 	if req.Source == "" {
@@ -221,6 +247,10 @@ func (s *Server) executeBackup(req backupRunReq, appendLog func(string)) error {
 		srcID = req.SourcePath
 	} else if srcID == "" && req.WebsiteID != "" {
 		srcID = req.WebsiteID
+	} else if srcID == "" && req.VolumeName != "" {
+		srcID = req.VolumeName
+	} else if srcID == "" && req.StackName != "" {
+		srcID = req.StackName
 	} else if srcID == "" {
 		srcID = "panel"
 	}
@@ -250,9 +280,9 @@ func (s *Server) executeBackup(req backupRunReq, appendLog func(string)) error {
 
 	var err error
 	if nodeID != "local" && req.Category != "panel" {
-		err = s.fetchRemoteBackupArchive(nodeID, req.Category, req.ServerID, req.WebsiteID, req.SourcePath, rawDst)
+		err = s.fetchRemoteBackupArchive(nodeID, req.Category, req.ServerID, req.WebsiteID, req.SourcePath, req.VolumeName, req.StackName, rawDst)
 	} else {
-		err = s.buildLocalBackupArchive(req.ServerID, req.WebsiteID, req.SourcePath, rawDst)
+		err = s.buildLocalBackupArchive(req.ServerID, req.WebsiteID, req.SourcePath, rawDst, req.VolumeName, req.StackName)
 	}
 	if err != nil {
 		recordFail(started, err)
@@ -298,8 +328,49 @@ func (s *Server) executeBackup(req backupRunReq, appendLog func(string)) error {
 	return nil
 }
 
-func (s *Server) buildLocalBackupArchive(serverID, websiteID, sourcePath, dst string) error {
+func (s *Server) buildLocalBackupArchive(serverID, websiteID, sourcePath, dst string, extras ...string) error {
+	volumeName, stackName := "", ""
+	if len(extras) > 0 {
+		volumeName = strings.TrimSpace(extras[0])
+	}
+	if len(extras) > 1 {
+		stackName = strings.TrimSpace(extras[1])
+	}
 	switch {
+	case volumeName != "":
+		if err := validateBackupDockerName("volume_name", volumeName); err != nil {
+			return err
+		}
+		if _, err := os.Stat(filepath.Dir(dst)); err != nil {
+			_ = os.MkdirAll(filepath.Dir(dst), 0o700)
+		}
+		if runtime.GOOS != "linux" {
+			return s.fm.Compress([]string{s.st.DataDir}, dst)
+		}
+		out, err := exec.Command("docker", "volume", "inspect", "--format", "{{.Mountpoint}}", "--", volumeName).Output()
+		if err != nil {
+			return fmt.Errorf("docker volume %q not found: %w", volumeName, err)
+		}
+		mp := strings.TrimSpace(string(out))
+		if mp == "" || mp == "/" {
+			return fmt.Errorf("invalid mountpoint for volume %q", volumeName)
+		}
+		return s.fm.Compress([]string{mp}, dst)
+	case stackName != "":
+		if err := validateBackupDockerName("stack_name", stackName); err != nil {
+			return err
+		}
+		var workDir string
+		_ = s.st.DB.QueryRow(`SELECT work_dir FROM docker_stacks WHERE name=? ORDER BY updated_at DESC LIMIT 1`, stackName).Scan(&workDir)
+		if strings.TrimSpace(workDir) == "" {
+			workDir = filepath.Join("/opt/panel/stacks", stackName)
+		}
+		if runtime.GOOS != "linux" {
+			if _, err := os.Stat(workDir); err != nil {
+				return s.fm.Compress([]string{s.st.DataDir}, dst)
+			}
+		}
+		return s.fm.Compress([]string{workDir}, dst)
 	case serverID != "":
 		return s.dbm.DumpServer(serverID, dst)
 	case websiteID != "":
@@ -381,12 +452,14 @@ func copyDirTree(src, dst string) error {
 	})
 }
 
-func (s *Server) fetchRemoteBackupArchive(nodeID, category, serverID, websiteID, sourcePath, localDst string) error {
+func (s *Server) fetchRemoteBackupArchive(nodeID, category, serverID, websiteID, sourcePath, volumeName, stackName, localDst string) error {
 	payload, _ := json.Marshal(map[string]string{
 		"category":    category,
 		"server_id":   serverID,
 		"website_id":  websiteID,
 		"source_path": sourcePath,
+		"volume_name": volumeName,
+		"stack_name":  stackName,
 	})
 	resp, err := s.hub.ForwardWithOptions(context.Background(), nodeID, http.MethodPost, "/api/v1/backups/agent-archive",
 		map[string]string{"Content-Type": "application/json"}, payload, 5*time.Minute)

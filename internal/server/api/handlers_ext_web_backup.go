@@ -402,6 +402,8 @@ func (s *Server) handleAgentBackupArchive(w http.ResponseWriter, r *http.Request
 		ServerID   string `json:"server_id"`
 		WebsiteID  string `json:"website_id"`
 		SourcePath string `json:"source_path"`
+		VolumeName string `json:"volume_name"`
+		StackName  string `json:"stack_name"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -414,7 +416,7 @@ func (s *Server) handleAgentBackupArchive(w http.ResponseWriter, r *http.Request
 	}
 	tmp := tmpF.Name()
 	_ = tmpF.Close()
-	if err := s.buildLocalBackupArchive(req.ServerID, req.WebsiteID, req.SourcePath, tmp); err != nil {
+	if err := s.buildLocalBackupArchive(req.ServerID, req.WebsiteID, req.SourcePath, tmp, req.VolumeName, req.StackName); err != nil {
 		_ = os.Remove(tmp)
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return

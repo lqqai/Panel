@@ -125,10 +125,14 @@ func (e *Engine) isSilenced(nodeID string) bool {
 }
 
 func (e *Engine) notify(nodeID, event, title, body string) {
+	e.notifyWithActions(nodeID, event, title, body, nil)
+}
+
+func (e *Engine) notifyWithActions(nodeID, event, title, body string, actions []notify.ActionButton) {
 	if e.notifySvc == nil || e.isSilenced(nodeID) {
 		return
 	}
-	e.notifySvc.Broadcast(event, title, body)
+	e.notifySvc.BroadcastWithActions(event, title, body, actions)
 }
 
 func (e *Engine) shouldFire(ruleKey string) bool {
@@ -381,7 +385,23 @@ func (e *Engine) evaluate() {
 								title = fmt.Sprintf("[Panel Alert] 节点 %s 容器异常退出: %s", nLabel, c.Name)
 								body = fmt.Sprintf("节点 %s 上的容器 %s (%s) 状态变为 %s (%s)", nLabel, c.Name, c.ID, c.State, c.Status)
 							}
-							e.notify(nid, "alert", title, body)
+							var acts []notify.ActionButton
+							cbRef := c.Name
+							cbData := fmt.Sprintf("act:restart:%s:%s", nid, cbRef)
+							if len(cbData) > 64 && c.ID != "" {
+								shortID := c.ID
+								if len(shortID) > 12 {
+									shortID = shortID[:12]
+								}
+								cbData = fmt.Sprintf("act:restart:%s:%s", nid, shortID)
+							}
+							if len(cbData) <= 64 {
+								acts = append(acts, notify.ActionButton{
+									Text:         "重启容器 " + c.Name,
+									CallbackData: cbData,
+								})
+							}
+							e.notifyWithActions(nid, "alert", title, body, acts)
 							e.st.RecordAlertEvent(nid, "container", "critical", title, body)
 							e.st.WriteAudit("system", "alert-engine", "security", nid, "alerts", "container_exit", c.Name, "127.0.0.1", "alert-engine", 200, 0, "")
 						}

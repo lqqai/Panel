@@ -342,7 +342,7 @@ export function AuditsView({
               items={[
                 { key: 'sshguard', label: t('SSH 防爆破', 'SSH Guard') },
                 { key: 'blacklist', label: t('登录黑名单', 'Blacklist') },
-                { key: 'banlist', label: t('封禁列表', 'Ban List') },
+                { key: 'banlist', label: t('WAF 与封禁', 'WAF & Bans') },
                 { key: 'sshd', label: t('sshd 安全', 'sshd Config') },
               ]}
             />

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Button, Chip, Input, Label, TextArea } from '@heroui/react'
 import { Database } from 'lucide-react'
-import { api, copyText, fmtTime, getCached } from '../lib/api'
+import { api, copyText, downloadURL, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { navigateTo, useHashTab } from '../lib/nav'
 import { SimpleDatabasesHub } from '../components/databases/SimpleDatabasesHub'
+import { RedisKeyEditor } from '../components/databases/RedisKeyEditor'
 import {
   ConfirmDialog,
   EmptyBox,
@@ -70,6 +71,8 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
   const [revealedDbPw, setRevealedDbPw] = useState<Record<string, string>>({})
   const [redisData, setRedisData] = useState<{ dbsize: string; keys: string[]; memory: string } | null>(null)
   const [redisPattern, setRedisPattern] = useState('*')
+  const [sqlImportTarget, setSqlImportTarget] = useState<{ serverId: string; dbName: string } | null>(null)
+  const [sqlImporting, setSqlImporting] = useState(false)
 
   // SQL Console modal (PG / MySQL / MariaDB)
   const [sqlServer, setSqlServer] = useState<DBServer | null>(null)
@@ -995,17 +998,55 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                   {t('扫描 Keys', 'Scan Keys')}
                 </Button>
               </div>
-              <div className="max-h-60 overflow-y-auto panel-surface p-2.5 mono text-[11px] space-y-1">
-                {(!redisData?.keys || redisData.keys.length === 0) && <div className="text-[var(--text-subtle)]">(empty)</div>}
-                {(redisData?.keys || []).map((k, idx) => (
-                  <div key={idx} className="border-b border-[var(--border)] py-0.5 last:border-none">
-                    {k}
-                  </div>
-                ))}
-              </div>
+              <RedisKeyEditor
+                serverId={manageServer.id}
+                keys={redisData?.keys || []}
+                isViewer={isViewer}
+                toast={toast}
+                onReload={() => {
+                  void api<{ dbsize: string; keys: string[]; memory: string }>(
+                    `/api/v1/databases/servers/${manageServer.id}/redis?pattern=${encodeURIComponent(redisPattern)}`,
+                  ).then((r) => setRedisData(r))
+                }}
+              />
             </div>
           ) : (
             <div className="space-y-3">
+              {sqlImportTarget && !isViewer && (
+                <div className="p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="mono">
+                    {t('导入 .sql / .sql.gz 至库：{db}（会覆盖同名表/数据）', 'Import .sql / .sql.gz into {db}:', { db: sqlImportTarget.dbName })}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="file"
+                      accept=".sql,.gz"
+                      className="text-[11px] max-w-[200px]"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0]
+                        if (!file || !sqlImportTarget) return
+                        setSqlImporting(true)
+                        try {
+                          const fd = new FormData()
+                          fd.append('file', file)
+                          await api(
+                            `/api/v1/databases/servers/${sqlImportTarget.serverId}/dbs/${encodeURIComponent(sqlImportTarget.dbName)}/import`,
+                            { method: 'POST', confirm: true, body: fd },
+                          )
+                          toast(t('已导入 {f} 到 {db}', 'Imported {f} into {db}', { f: file.name, db: sqlImportTarget.dbName }))
+                          setSqlImportTarget(null)
+                        } finally {
+                          setSqlImporting(false)
+                          e.target.value = ''
+                        }
+                      }}
+                    />
+                    <Button size="sm" variant="outline" onPress={() => setSqlImportTarget(null)}>
+                      {t('取消', 'Cancel')}
+                    </Button>
+                  </div>
+                </div>
+              )}
               {!isViewer && (
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                   <Input className="mono h-8" placeholder={t('库名 db_name', 'DB Name')} value={newDbName} onChange={(e) => setNewDbName(e.target.value)} />
@@ -1123,6 +1164,28 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                                   }}
                                 >
                                   {t('复制密码', 'Copy')}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onPress={() => {
+                                    if (!manageServer) return
+                                    const url = downloadURL(`/api/v1/databases/servers/${manageServer.id}/dbs/${encodeURIComponent(d.db_name)}/export`)
+                                    window.open(url, '_blank', 'noopener')
+                                  }}
+                                >
+                                  {t('导出 SQL', 'Export')}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  isDisabled={sqlImporting}
+                                  onPress={() => {
+                                    if (!manageServer) return
+                                    setSqlImportTarget({ serverId: manageServer.id, dbName: d.db_name })
+                                  }}
+                                >
+                                  {t('导入 SQL', 'Import')}
                                 </Button>
                                 <Button
                                   size="sm"

@@ -9,6 +9,8 @@ import { SettingsUsersTab } from '../components/settings/SettingsUsersTab'
 import { SettingsAiTab } from '../components/settings/SettingsAiTab'
 import { SimpleSettingsHub } from '../components/settings/SimpleSettingsHub'
 import { AccessControl } from '../components/settings/AccessControl'
+import { APIKeyItem, ApiKeysCard } from '../components/settings/ApiKeysCard'
+import { isPasskeySupported, registerPasskey } from '../lib/webauthn'
 import {
   ACTIVE_UPDATE_STORAGE_KEY,
   PanelTLSStatus,
@@ -37,11 +39,12 @@ interface SessionItem {
   current: boolean
 }
 
-interface APIKeyItem {
+interface PasskeyItem {
   id: string
   name: string
-  token_prefix: string
+  alg: number
   created_at: number
+  last_used_at: number
 }
 
 interface AIProviderItem {
@@ -99,10 +102,9 @@ export function SettingsView({
   const [syncDockerMirrors, setSyncDockerMirrors] = useState(false)
   const [sessions, setSessions] = useState<SessionItem[]>(() => getCached<SessionItem[]>('/api/v1/auth/sessions') || [])
   const [apiKeys, setApiKeys] = useState<APIKeyItem[]>(() => getCached<APIKeyItem[]>('/api/v1/auth/api-keys') || [])
-  const [newApiToken, setNewApiToken] = useState('')
-  const [keyName, setKeyName] = useState('github-actions')
-  const [keyScope, setKeyScope] = useState('["*"]')
-  const [keyAllowedIPs, setKeyAllowedIPs] = useState('[]')
+  const [passkeys, setPasskeys] = useState<PasskeyItem[]>([])
+  const [pkName, setPkName] = useState('')
+  const [pkBusy, setPkBusy] = useState(false)
 
   const [aiProviders, setAiProviders] = useState<AIProviderItem[]>(() => getCached<AIProviderItem[]>('/api/v1/ai/providers') || [])
 
@@ -148,7 +150,7 @@ export function SettingsView({
       return
     }
     try {
-      const [sMap, sList, kList, aiList, certList, sv, tlsRes, uList] = await Promise.all([
+      const [sMap, sList, kList, aiList, certList, sv, tlsRes, uList, pkList] = await Promise.all([
         api<Record<string, string>>('/api/v1/settings'),
         api<SessionItem[]>('/api/v1/auth/sessions'),
         api<APIKeyItem[]>('/api/v1/auth/api-keys'),
@@ -175,6 +177,7 @@ export function SettingsView({
         }>('/api/v1/system/version').catch(() => null),
         api<PanelTLSStatus>('/api/v1/settings/tls', { nodeId: 'local' }).catch(() => null),
         api<UserAccount[]>('/api/v1/auth/users', { nodeId: 'local' }).catch(() => []),
+        api<PasskeyItem[]>('/api/v1/auth/passkeys', { nodeId: 'local', silentError: true }).catch(() => []),
       ])
       setSettings(sMap || {})
       setSessions(sList || [])
@@ -183,6 +186,7 @@ export function SettingsView({
       setCerts(certList || [])
       setTlsStatus(tlsRes)
       setUsers(uList || [])
+      setPasskeys(pkList || [])
       if (sv) {
         setSysVer(sv)
         setUpdRepo(sv.update_repo || 'lqqai/Panel')
@@ -1133,74 +1137,78 @@ export function SettingsView({
                   {t('停用 2FA', 'Disable 2FA')}
                 </Button>
               )}
-            </Card>
-
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
-              <div className="font-semibold text-[13px]">{t('个人 API Key / CI/CD Token', 'Personal API Key / CI/CD Token')}</div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <Input className="mono h-8" placeholder={t('Token 备注名 e.g. github-actions', 'Token name e.g. github-actions')} value={keyName} onChange={(e) => setKeyName(e.target.value)} />
-                <HeroSelect
-                  size="sm"
-                  value={keyScope}
-                  onChange={setKeyScope}
-                  options={[
-                    { value: '["*"]', label: t('全部权限 (*)', 'Full Access (*)') },
-                    { value: '["read"]', label: t('只读 (read)', 'Read-only (read)') },
-                    { value: '["docker"]', label: t('仅容器 (docker)', 'Docker Only (docker)') },
-                    { value: '["tools"]', label: t('仅工具 (tools)', 'Tools Only (tools)') },
-                  ]}
-                />
-                <Input className="mono h-8" placeholder={t('允许 IP JSON []', 'Allowed IPs JSON []')} value={keyAllowedIPs} onChange={(e) => setKeyAllowedIPs(e.target.value)} />
-              </div>
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onPress={async () => {
-                    const res = await api<{ token: string }>('/api/v1/auth/api-keys', {
-                      method: 'POST',
-                      body: JSON.stringify({ name: keyName, scopes: keyScope, allowed_ips: keyAllowedIPs }),
-                    })
-                    setNewApiToken(res.token)
-                    toast(t('API Key 已签发 (仅展示一次)', 'API Key issued (shown once)'))
-                    load()
-                  }}
-                >
-                  {t('签发 Token', 'Issue Token')}
-                </Button>
-              </div>
-              {newApiToken && (
-                <div className="panel-surface p-2 mono text-[11px] break-all">
-                  {t('新 Token (请立即复制):', 'New Token (copy now):')} <strong>{newApiToken}</strong>
+              <div className="pt-3 border-t border-[var(--border)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[12.5px]">{t('Passkey / Face ID / Touch ID', 'Passkeys / WebAuthn')}</span>
+                  <Chip size="sm" variant="soft" className="mono text-[10px]">{passkeys.length}</Chip>
                 </div>
-              )}
-              <div className="space-y-1">
-                {apiKeys.map((k) => (
-                  <div key={k.id} className="flex items-center justify-between mono text-[11px] border-b border-[var(--border)] py-1">
-                    <span>
-                      {k.name} ({k.token_prefix})
-                    </span>
+                {isPasskeySupported() ? (
+                  <div className="flex gap-2">
+                    <Input className="h-8 flex-1" placeholder={t('设备名称，如 iPhone 16 Pro', 'Device name')} value={pkName} onChange={(e) => setPkName(e.target.value)} />
                     <Button
                       size="sm"
                       variant="outline"
-                      onPress={() => {
-                        confirm({
-                          title: t('吊销 API Key', 'Revoke API Key'),
-                          message: t('确认吊销 API Key「{name}」？使用该密钥的外部调用将立即失效。', 'Revoke API Key "{name}"?', { name: k.name }),
-                          danger: true,
-                          onConfirm: async () => {
-                            await api(`/api/v1/auth/api-keys/${k.id}`, { method: 'DELETE' })
-                            load()
-                          },
-                        })
+                      isDisabled={pkBusy}
+                      onPress={async () => {
+                        setPkBusy(true)
+                        try {
+                          await registerPasskey(pkName)
+                          toast(t('Passkey 绑定成功', 'Passkey registered'))
+                          setPkName('')
+                          load()
+                        } finally {
+                          setPkBusy(false)
+                        }
                       }}
                     >
-                      {t('吊销', 'Revoke')}
+                      {t('添加 Passkey', 'Add Passkey')}
                     </Button>
                   </div>
-                ))}
+                ) : (
+                  <div className="text-[11px] text-[var(--text-subtle)]">{t('当前环境不支持 WebAuthn（需 HTTPS 访问）', 'WebAuthn requires HTTPS')}</div>
+                )}
+                {passkeys.length > 0 && (
+                  <div className="space-y-1">
+                    {passkeys.map((pk) => (
+                      <div key={pk.id} className="flex items-center justify-between text-[11px] border-b border-[var(--border)] py-1 last:border-none">
+                        <span className="mono truncate">{pk.name}</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={() => {
+                            confirm({
+                              title: t('移除 Passkey', 'Remove Passkey'),
+                              message: t('确认移除「{n}」？', 'Remove "{n}"?', { n: pk.name }),
+                              danger: true,
+                              onConfirm: async () => {
+                                await api(`/api/v1/auth/passkeys/${pk.id}`, { method: 'DELETE', nodeId: 'local' })
+                                load()
+                              },
+                            })
+                          }}
+                        >
+                          {t('移除', 'Remove')}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-[var(--border)] space-y-2">
+                <HeroCheckbox
+                  checked={settings.login_notify_enabled !== 'false'}
+                  onChange={(checked) => {
+                    const next = checked ? 'true' : 'false'
+                    setSettings({ ...settings, login_notify_enabled: next })
+                    void saveSettings({ login_notify_enabled: next })
+                  }}
+                  label={t('新 IP / 异地登录与爆破封禁自动推送告警', 'Push alerts on new IP logins & brute-force bans')}
+                />
               </div>
             </Card>
+
+            <ApiKeysCard apiKeys={apiKeys} toast={toast} onReload={load} />
           </div>
 
           <ViewportCard

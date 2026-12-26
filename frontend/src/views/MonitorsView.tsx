@@ -1236,6 +1236,16 @@ export function MonitorsView({
               <>
                 <Input className="mono w-full h-8" placeholder="Bark Server (https://api.day.app)" value={chCfg.server || chCfg.server_url || ''} onChange={(e) => setChCfg({ ...chCfg, server: e.target.value })} />
                 <Input className="mono w-full h-8" placeholder="Device Key" value={chCfg.device_key || ''} onChange={(e) => setChCfg({ ...chCfg, device_key: e.target.value })} />
+                <HeroSelect
+                  size="sm"
+                  value={chCfg.level || 'active'}
+                  onChange={(v) => setChCfg({ ...chCfg, level: v })}
+                  options={[
+                    { value: 'active', label: t('默认提醒 (active)', 'Active') },
+                    { value: 'timeSensitive', label: t('时效性重要通知 (timeSensitive)', 'Time Sensitive') },
+                    { value: 'passive', label: t('静默通知 (passive)', 'Passive') },
+                  ]}
+                />
               </>
             )}
             {chType === 'email' && (

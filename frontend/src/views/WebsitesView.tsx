@@ -177,6 +177,20 @@ export function WebsitesView({
   const [logGrep, setLogGrep] = useState('')
   const [logText, setLogText] = useState('')
   const [logPath, setLogPath] = useState('')
+  const [logStats, setLogStats] = useState<{
+    total_requests: number
+    status_2xx: number
+    status_3xx: number
+    status_4xx: number
+    status_5xx: number
+    total_bytes: number
+    top_ips: { key: string; count: number }[]
+    top_paths: { key: string; count: number }[]
+  } | null>(null)
+  const [zipSite, setZipSite] = useState<Site | null>(null)
+  const [zipFile, setZipFile] = useState<File | null>(null)
+  const [zipClean, setZipClean] = useState(true)
+  const [zipUploading, setZipUploading] = useState(false)
 
   // DNS records management state
   const [selDnsId, setSelDnsId] = useState('')
@@ -847,15 +861,32 @@ export function WebsitesView({
                             {t('清缓存', 'Purge')}
                           </Button>
                         )}
+                        {!isViewer && s.site_type === 'static' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onPress={() => {
+                              setZipSite(s)
+                              setZipFile(null)
+                              setZipClean(true)
+                            }}
+                          >
+                            {t('部署 ZIP', 'Deploy ZIP')}
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="outline"
                           onPress={async () => {
                             setLogSiteId(s.id)
                             setTab('logs')
-                            const res = await api<{ path: string; logs: string }>(`/api/v1/websites/${s.id}/logs?kind=access&lines=200`)
+                            const [res, st] = await Promise.all([
+                              api<{ path: string; logs: string }>(`/api/v1/websites/${s.id}/logs?kind=access&lines=200`),
+                              api<NonNullable<typeof logStats>>(`/api/v1/websites/${s.id}/logs/stats`, { silentError: true }).catch(() => null),
+                            ])
                             setLogPath(res.path)
                             setLogText(res.logs)
+                            setLogStats(st)
                           }}
                         >
                           {t('日志', 'Logs')}
@@ -960,6 +991,10 @@ export function WebsitesView({
                   )
                   setLogPath(res.path)
                   setLogText(res.logs)
+                  if (logKind === 'access') {
+                    const st = await api<NonNullable<typeof logStats>>(`/api/v1/websites/${logSiteId}/logs/stats`, { silentError: true }).catch(() => null)
+                    setLogStats(st)
+                  }
                 }}
               >
                 {t('查询日志', 'Load Logs')}
@@ -988,6 +1023,46 @@ export function WebsitesView({
             </div>
           }
         >
+          {logKind === 'access' && logStats && logStats.total_requests > 0 && (
+            <div className="shrink-0 space-y-2 pb-1">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mono text-[11px]">
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
+                  <div className="text-[10px] text-[var(--text-subtle)]">{t('总请求', 'Total')}</div>
+                  <div className="font-semibold text-[13px]">{logStats.total_requests}</div>
+                </div>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
+                  <div className="text-[10px] text-emerald-600 dark:text-emerald-400">2xx</div>
+                  <div className="font-semibold text-[13px]">{logStats.status_2xx}</div>
+                </div>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
+                  <div className="text-[10px] text-sky-600 dark:text-sky-400">3xx</div>
+                  <div className="font-semibold text-[13px]">{logStats.status_3xx}</div>
+                </div>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
+                  <div className="text-[10px] text-amber-600 dark:text-amber-400">4xx</div>
+                  <div className="font-semibold text-[13px]">{logStats.status_4xx}</div>
+                </div>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
+                  <div className="text-[10px] text-red-600 dark:text-red-400">5xx</div>
+                  <div className="font-semibold text-[13px]">{logStats.status_5xx}</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] mono">
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/40 px-3 py-2 space-y-0.5">
+                  <div className="text-[10px] text-[var(--text-subtle)]">{t('Top 5 IP', 'Top 5 IPs')}</div>
+                  {logStats.top_ips.map((it) => (
+                    <div key={it.key} className="flex justify-between gap-2"><span className="truncate">{it.key}</span><span className="text-[var(--text-muted)]">{it.count}</span></div>
+                  ))}
+                </div>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/40 px-3 py-2 space-y-0.5">
+                  <div className="text-[10px] text-[var(--text-subtle)]">{t('Top 5 URL', 'Top 5 Paths')}</div>
+                  {logStats.top_paths.map((it) => (
+                    <div key={it.key} className="flex justify-between gap-2"><span className="truncate">{it.key}</span><span className="text-[var(--text-muted)]">{it.count}</span></div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
           {logPath && <div className="mono text-[11px] text-[var(--text-subtle)]">{logPath}</div>}
           <pre className="term-log-box flex-1 min-h-[280px] p-3 overflow-auto text-[11px] whitespace-pre-wrap">
             {logText || t('点击「查询日志」拉取当前站点运行日志', 'Click Load Logs to fetch site logs')}
@@ -1751,6 +1826,70 @@ export function WebsitesView({
           onDone={load}
           toast={toast}
         />
+      )}
+      {zipSite && (
+        <Modal
+          title={`${t('上传静态站点 ZIP 包', 'Deploy Static ZIP')} · ${zipSite.name}`}
+          onClose={() => setZipSite(null)}
+          widthClass="max-w-md"
+        >
+          <div className="space-y-3">
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                const f = e.dataTransfer.files?.[0]
+                if (f) setZipFile(f)
+              }}
+              className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-2)]/50 p-6 text-center space-y-2"
+            >
+              <div className="text-[12px] text-[var(--text-muted)]">
+                {zipFile ? zipFile.name : t('拖拽 dist.zip 到此处，或点击下方选择文件', 'Drop dist.zip here or choose file')}
+              </div>
+              <input
+                type="file"
+                accept=".zip"
+                className="text-[11px] mx-auto"
+                onChange={(e) => setZipFile(e.target.files?.[0] || null)}
+              />
+              <div className="text-[10.5px] text-[var(--text-subtle)]">
+                {t('自动剥离单层 dist/ 顶级目录，内置防 ZipSlip 与软链接校验', 'Automatically unwraps a single top-level folder like dist/')}
+              </div>
+            </div>
+            <HeroCheckbox
+              checked={zipClean}
+              onChange={setZipClean}
+              label={t('解压前清空站点旧文件', 'Clear existing files before extract')}
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <Button size="sm" variant="outline" onPress={() => setZipSite(null)}>{t('取消', 'Cancel')}</Button>
+              <Button
+                size="sm"
+                variant="primary"
+                isDisabled={!zipFile || zipUploading}
+                onPress={async () => {
+                  if (!zipFile) return
+                  setZipUploading(true)
+                  try {
+                    const fd = new FormData()
+                    fd.append('file', zipFile)
+                    fd.append('clean', zipClean ? '1' : '0')
+                    const res = await api<{ files: number }>(`/api/v1/websites/${zipSite.id}/deploy-zip`, {
+                      method: 'POST',
+                      body: fd,
+                    })
+                    toast(t('已部署 {n} 个静态文件', 'Deployed {n} static files', { n: res.files }))
+                    setZipSite(null)
+                  } finally {
+                    setZipUploading(false)
+                  }
+                }}
+              >
+                {zipUploading ? t('解压部署中...', 'Deploying...') : t('上传并部署', 'Upload & Deploy')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
       {cfExposeSite && (
         <CloudflareExposeModal

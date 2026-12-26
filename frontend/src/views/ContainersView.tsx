@@ -28,6 +28,7 @@ import { AppStore } from './AppStore'
 
 const SwarmTab = lazy(() => import('../components/orchestrators/SwarmTab').then((m) => ({ default: m.SwarmTab })))
 const K3sTab = lazy(() => import('../components/orchestrators/K3sTab').then((m) => ({ default: m.K3sTab })))
+const GitDeployTab = lazy(() => import('../components/containers/GitDeployTab').then((m) => ({ default: m.GitDeployTab })))
 import {
   ConfirmDialog,
   EmptyBox,
@@ -85,14 +86,19 @@ export function ContainersView({
   type ContainersResp = { installed: boolean; items: ContainerItem[] }
   const cachedC = getCached<ContainersResp>('/api/v1/docker/containers')
 
-  const [tab, setTab] = useHashTab<'containers' | 'apps' | 'compose' | 'resources' | 'swarm' | 'k3s'>('containers', [
+  const [tab, setTab] = useHashTab<'containers' | 'apps' | 'compose' | 'resources' | 'deploy' | 'swarm' | 'k3s'>('containers', [
     'containers',
     'apps',
     'compose',
     'resources',
+    'deploy',
     'swarm',
     'k3s',
   ])
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [quotaTarget, setQuotaTarget] = useState<ContainerItem | null>(null)
+  const [quotaCPUs, setQuotaCPUs] = useState('0')
+  const [quotaMemMB, setQuotaMemMB] = useState('0')
   const { info: rtInfo, reload: reloadRtInfo } = useRuntimeInfo()
   const [rtModalOpen, setRtModalOpen] = useState(false)
   const orchTabs = visibleOrchestratorTabs(rtInfo)
@@ -864,6 +870,7 @@ export function ContainersView({
             { key: 'apps', label: t('应用商店', 'App Store') },
             { key: 'compose', label: 'Compose' },
             { key: 'resources', label: t('镜像与资源', 'Resources') },
+            { key: 'deploy', label: t('Git 部署', 'Git Deploy') },
             ...(orchTabs.swarm ? [{ key: 'swarm', label: 'Swarm' }] : []),
             ...(orchTabs.k3s ? [{ key: 'k3s', label: 'K3s' }] : []),
           ]}
@@ -1010,11 +1017,85 @@ export function ContainersView({
       )}
 
       {loaded && installed && tab === 'containers' && (
-        <ViewportCard>
+        <ViewportCard
+          header={
+            !isViewer && selectedIds.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                <span className="text-[12px] font-medium">
+                  {t('已选 {n} 个容器', '{n} selected', { n: selectedIds.length })}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['start', 'stop', 'restart'] as const).map((act) => (
+                    <Button
+                      key={act}
+                      size="sm"
+                      variant="outline"
+                      onPress={async () => {
+                        const res = await api<{ ok_count: number; errors?: string[] }>('/api/v1/docker/containers/batch', {
+                          method: 'POST',
+                          body: JSON.stringify({ ids: selectedIds, action: act }),
+                        })
+                        toast(
+                          res?.errors?.length
+                            ? t('已完成 {ok} 项，失败 {e} 项', '{ok} done, {e} failed', { ok: res.ok_count, e: res.errors.length })
+                            : t('批量 {a} 完成 ({ok})', 'Batch {a} done ({ok})', { a: act, ok: res?.ok_count || selectedIds.length }),
+                          Boolean(res?.errors?.length),
+                        )
+                        setSelectedIds([])
+                        load()
+                        scheduleBurstRefresh()
+                      }}
+                    >
+                      {act === 'start' ? t('批量启动', 'Start') : act === 'stop' ? t('批量停止', 'Stop') : t('批量重启', 'Restart')}
+                    </Button>
+                  ))}
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onPress={() => {
+                      confirm({
+                        title: t('批量删除容器', 'Batch Delete Containers'),
+                        message: t('确认强制删除选中的 {n} 个容器？', 'Force remove {n} selected containers?', { n: selectedIds.length }),
+                        danger: true,
+                        onConfirm: async () => {
+                          await api('/api/v1/docker/containers/batch', {
+                            method: 'POST',
+                            confirm: true,
+                            body: JSON.stringify({ ids: selectedIds, action: 'remove', force: true }),
+                          })
+                          toast(t('已批量删除', 'Batch removed'))
+                          setSelectedIds([])
+                          load()
+                          scheduleBurstRefresh()
+                        },
+                      })
+                    }}
+                  >
+                    {t('批量删除', 'Delete')}
+                  </Button>
+                  <Button size="sm" variant="ghost" onPress={() => setSelectedIds([])}>
+                    {t('取消', 'Clear')}
+                  </Button>
+                </div>
+              </div>
+            ) : undefined
+          }
+        >
           <div className="table-wrap">
             <table className="panel-table">
               <thead>
                 <tr>
+                  {!isViewer && (
+                    <th className="w-8">
+                      <input
+                        type="checkbox"
+                        aria-label={t('全选容器', 'Select all')}
+                        className="w-3.5 h-3.5 cursor-pointer"
+                        checked={containers.length > 0 && selectedIds.length === containers.length}
+                        onChange={(e) => setSelectedIds(e.target.checked ? containers.map((x) => x.id) : [])}
+                      />
+                    </th>
+                  )}
                   <th>{t('容器名称', 'Name')}</th>
                   <th>{t('镜像', 'Image')}</th>
                   <th>{t('状态', 'Status')}</th>
@@ -1025,7 +1106,7 @@ export function ContainersView({
               <tbody>
                 {containers.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="text-center text-[var(--text-subtle)] py-12">
+                    <td colSpan={isViewer ? 5 : 6} className="text-center text-[var(--text-subtle)] py-12">
                       {t('暂无容器', 'No containers')}
                     </td>
                   </tr>
@@ -1040,6 +1121,21 @@ export function ContainersView({
                     : []
                   return (
                   <tr key={c.id}>
+                    {!isViewer && (
+                      <td className="w-8">
+                        <input
+                          type="checkbox"
+                          aria-label={c.name}
+                          className="w-3.5 h-3.5 cursor-pointer"
+                          checked={selectedIds.includes(c.id)}
+                          onChange={(e) =>
+                            setSelectedIds((prev) =>
+                              e.target.checked ? Array.from(new Set([...prev, c.id])) : prev.filter((id) => id !== c.id),
+                            )
+                          }
+                        />
+                      </td>
+                    )}
                     <td className="mono font-medium">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -1255,6 +1351,17 @@ export function ContainersView({
                             >
                               {inspectingKey === `${c.id}:edit` && <Spinner size="sm" color="current" />}
                               {t('编辑', 'Edit')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onPress={() => {
+                                setQuotaTarget(c)
+                                setQuotaCPUs('0')
+                                setQuotaMemMB('0')
+                              }}
+                            >
+                              {t('配额', 'Quota')}
                             </Button>
                             <Button
                               size="sm"
@@ -1946,6 +2053,52 @@ export function ContainersView({
       {execTarget && (
         <Modal title={`${t('容器交互终端', 'Container Shell')} · ${execTarget.name}`} onClose={() => setExecTarget(null)} widthClass="max-w-4xl">
           <div ref={execTermRef} className="h-[420px] w-full border border-[var(--border)] rounded p-1" />
+        </Modal>
+      )}
+
+      {tab === 'deploy' && (
+        <Suspense fallback={<LoadingCard rows={5} />}>
+          <GitDeployTab toast={toast} isViewer={isViewer} />
+        </Suspense>
+      )}
+
+      {quotaTarget && (
+        <Modal
+          title={`${t('实时调整资源配额', 'Live Resource Quota')} · ${quotaTarget.name}`}
+          onClose={() => setQuotaTarget(null)}
+          widthClass="max-w-sm"
+        >
+          <div className="space-y-3">
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('CPU 核数上限（0 = 不限制）', 'CPU Limit (cores, 0 = unlimited)')}</Label>
+              <Input type="number" step="0.5" min={0} className="mono h-8 w-full" value={quotaCPUs} onChange={(e) => setQuotaCPUs(e.target.value)} />
+            </div>
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('内存上限 MB（0 = 不限制）', 'Memory Limit (MB, 0 = unlimited)')}</Label>
+              <Input type="number" min={0} className="mono h-8 w-full" value={quotaMemMB} onChange={(e) => setQuotaMemMB(e.target.value)} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button size="sm" variant="outline" onPress={() => setQuotaTarget(null)}>{t('取消')}</Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onPress={async () => {
+                  await api(`/api/v1/docker/containers/${encodeURIComponent(quotaTarget.id)}/resources`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      cpus: Math.max(0, Number(quotaCPUs) || 0),
+                      memory_mb: Math.max(0, Math.trunc(Number(quotaMemMB) || 0)),
+                    }),
+                  })
+                  toast(t('已更新容器 {n} 资源配额', 'Updated quota for {n}', { n: quotaTarget.name }))
+                  setQuotaTarget(null)
+                  load()
+                }}
+              >
+                {t('应用', 'Apply')}
+              </Button>
+            </div>
+          </div>
         </Modal>
       )}
 

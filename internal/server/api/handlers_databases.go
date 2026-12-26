@@ -3,8 +3,12 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+
 	"panel/internal/agentcore/dbclient"
 	"panel/internal/auth"
 )
@@ -170,5 +174,138 @@ func (s *Server) handleDBRedisInspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth.WriteJSON(w, 200, 0, res, "ok")
+}
+
+func (s *Server) handleDBExportDatabase(w http.ResponseWriter, r *http.Request) {
+	if p, ok := auth.GetPrincipal(r); (ok && p.IsViewer()) || strings.EqualFold(r.Header.Get("X-Panel-Role"), "viewer") {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "read-only role does not permit exporting databases")
+		return
+	}
+	serverID := r.PathValue("id")
+	dbName := strings.TrimSpace(r.PathValue("name"))
+	if err := dbclient.ValidateDBName(dbName); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	tmp, err := os.CreateTemp("", "panel-db-exp-*.sql.gz")
+	if err != nil {
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	tmpPath := tmp.Name()
+	_ = tmp.Close()
+	defer os.Remove(tmpPath)
+
+	if err := s.dbm.DumpDatabase(serverID, dbName, tmpPath); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	f, err := os.Open(tmpPath)
+	if err != nil {
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	defer f.Close()
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "operation", "local", "databases", "db_export", serverID+"/"+dbName, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.sql.gz"`, dbName))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = io.Copy(w, f)
+}
+
+func (s *Server) handleDBImportDatabase(w http.ResponseWriter, r *http.Request) {
+	if !auth.RequireConfirm(w, r) {
+		return
+	}
+	serverID := r.PathValue("id")
+	dbName := strings.TrimSpace(r.PathValue("name"))
+	if err := dbclient.ValidateDBName(dbName); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	const maxUpload = 128 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1024*1024)
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, "invalid upload: "+err.Error())
+		return
+	}
+	file, hdr, err := r.FormFile("file")
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, "file field is required")
+		return
+	}
+	defer file.Close()
+	ext := strings.ToLower(filepath.Ext(hdr.Filename))
+	isGzip := ext == ".gz"
+	if !isGzip && ext != ".sql" {
+		auth.WriteJSON(w, 400, 40001, nil, "only .sql and .sql.gz files are supported")
+		return
+	}
+	tmp, err := os.CreateTemp("", "panel-db-imp-*"+ext)
+	if err != nil {
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if _, err := io.Copy(tmp, io.LimitReader(file, maxUpload)); err != nil {
+		_ = tmp.Close()
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	_ = tmp.Close()
+	if err := s.dbm.ImportDatabase(serverID, dbName, tmpPath, isGzip); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "operation", "local", "databases", "db_import", serverID+"/"+dbName, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, hdr.Filename)
+	auth.WriteJSON(w, 200, 0, map[string]any{"database": dbName, "file": hdr.Filename}, "ok")
+}
+
+func (s *Server) handleDBRedisGetKey(w http.ResponseWriter, r *http.Request) {
+	if p, ok := auth.GetPrincipal(r); (ok && p.IsViewer()) || strings.EqualFold(r.Header.Get("X-Panel-Role"), "viewer") {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "read-only role does not permit reading Redis key values")
+		return
+	}
+	res, err := s.dbm.RedisGetKey(r.PathValue("id"), r.URL.Query().Get("key"))
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, res, "ok")
+}
+
+func (s *Server) handleDBRedisSetKey(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Key        string `json:"key"`
+		Value      string `json:"value"`
+		TTL        int64  `json:"ttl"`
+		ExpireOnly bool   `json:"expire_only"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	var err error
+	if req.ExpireOnly {
+		err = s.dbm.RedisExpireKey(r.PathValue("id"), req.Key, req.TTL)
+	} else {
+		err = s.dbm.RedisSetKey(r.PathValue("id"), req.Key, req.Value, req.TTL)
+	}
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]any{"key": req.Key, "ttl": req.TTL}, "ok")
+}
+
+func (s *Server) handleDBRedisDeleteKey(w http.ResponseWriter, r *http.Request) {
+	if err := s.dbm.RedisDeleteKey(r.PathValue("id"), r.URL.Query().Get("key")); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, nil, "ok")
 }
 

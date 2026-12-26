@@ -23,6 +23,11 @@ import (
 	"panel/internal/vault"
 )
 
+type ActionButton struct {
+	Text         string `json:"text"`
+	CallbackData string `json:"callback_data"`
+}
+
 type Channel struct {
 	ID      string            `json:"id"`
 	Name    string            `json:"name"`
@@ -168,6 +173,10 @@ func (s *Service) TelegramBotChannels() ([]TelegramBotChannel, error) {
 }
 
 func (s *Service) SendTest(id, title, body string) error {
+	return s.sendWithActions(id, title, body, nil)
+}
+
+func (s *Service) sendWithActions(id, title, body string, actions []ActionButton) error {
 	var ctype, cfgEnc string
 	if err := s.st.DB.QueryRow(`SELECT channel_type, config_enc FROM notify_channels WHERE id=?`, id).Scan(&ctype, &cfgEnc); err != nil {
 		return err
@@ -178,7 +187,7 @@ func (s *Service) SendTest(id, title, body string) error {
 	}
 	var cfg map[string]string
 	_ = json.Unmarshal([]byte(dec), &cfg)
-	return s.dispatch(ctype, cfg, title, body)
+	return s.dispatch(ctype, cfg, title, body, actions)
 }
 
 // CanonicalEvents lists the primary event categories emitted by Panel.
@@ -220,6 +229,11 @@ func MatchEvent(subscribed []string, event string) bool {
 
 // Broadcast sends an event alert asynchronously to all enabled matching channels.
 func (s *Service) Broadcast(event, title, body string) {
+	s.BroadcastWithActions(event, title, body, nil)
+}
+
+// BroadcastWithActions sends an alert with optional Telegram inline action buttons.
+func (s *Service) BroadcastWithActions(event, title, body string, actions []ActionButton) {
 	chans, err := s.ListChannels()
 	if err != nil {
 		return
@@ -230,8 +244,9 @@ func (s *Service) Broadcast(event, title, body string) {
 		}
 		if MatchEvent(ch.Events, event) {
 			chID := ch.ID
+			acts := actions
 			go func() {
-				if err := s.SendTest(chID, title, body); err != nil {
+				if err := s.sendWithActions(chID, title, body, acts); err != nil {
 					log.Printf("notify broadcast channel=%s event=%s failed: %v", chID, event, err)
 				}
 			}()
@@ -248,7 +263,7 @@ func firstNonEmpty(m map[string]string, keys ...string) string {
 	return ""
 }
 
-func (s *Service) dispatch(ctype string, cfg map[string]string, title, body string) error {
+func (s *Service) dispatch(ctype string, cfg map[string]string, title, body string, actions []ActionButton) error {
 	client := proxyhttp.SafeClient(s.st, 12*time.Second)
 	if handled, err := dispatchCN(client, ctype, cfg, title, body); handled {
 		return err
@@ -265,7 +280,19 @@ func (s *Service) dispatch(ctype string, cfg map[string]string, title, body stri
 			return errors.New("telegram token and chat_id required")
 		}
 		u := fmt.Sprintf("%s/bot%s/sendMessage", base, tok)
-		payload, _ := json.Marshal(map[string]string{"chat_id": chatID, "text": title + "\n" + body})
+		msgBody := map[string]any{"chat_id": chatID, "text": title + "\n" + body}
+		if len(actions) > 0 {
+			row := make([]map[string]string, 0, len(actions))
+			for _, a := range actions {
+				if a.Text != "" && a.CallbackData != "" && len(a.CallbackData) <= 64 {
+					row = append(row, map[string]string{"text": a.Text, "callback_data": a.CallbackData})
+				}
+			}
+			if len(row) > 0 {
+				msgBody["reply_markup"] = map[string]any{"inline_keyboard": [][]map[string]string{row}}
+			}
+		}
+		payload, _ := json.Marshal(msgBody)
 		resp, err := client.Post(u, "application/json", bytes.NewReader(payload))
 		if err != nil {
 			return err

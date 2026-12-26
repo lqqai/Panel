@@ -1,5 +1,5 @@
-import React from 'react'
-import { Chip } from '@heroui/react'
+import { useState } from 'react'
+import { Button, Chip, Input } from '@heroui/react'
 import {
   Archive,
   CalendarClock,
@@ -11,16 +11,27 @@ import {
   LogOut,
   Moon,
   Network,
+  Server,
   Settings,
   ShieldCheck,
   Sparkles,
   Store,
+  TerminalSquare,
+  Trash2,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { navigateTo } from '../../lib/nav'
+import {
+  ServerProfile,
+  addServerProfile,
+  getActiveServerBase,
+  listServerProfiles,
+  removeServerProfile,
+  setActiveServerBase,
+} from '../../lib/serverProfiles'
 import { NavKey } from '../Shell'
-import { HeroSwitch } from '../UiPrimitives'
+import { HeroSwitch, Modal } from '../UiPrimitives'
 
 function GroupRow({
   icon,
@@ -84,6 +95,11 @@ export function MobileMoreScreen({
   toast: (m: string, err?: boolean) => void
 }) {
   const { lang, setLang, t } = useI18n()
+  const [srvModal, setSrvModal] = useState(false)
+  const [profiles, setProfiles] = useState<ServerProfile[]>(() => listServerProfiles())
+  const [activeServer, setActiveServer] = useState(() => getActiveServerBase())
+  const [srvName, setSrvName] = useState('')
+  const [srvUrl, setSrvUrl] = useState('')
 
   return (
     <div className="space-y-5 pb-6">
@@ -126,11 +142,18 @@ export function MobileMoreScreen({
             onClick={() => onOpenSubNav('databases')}
           />
           {!isViewer && (
-            <GroupRow
-              icon={<Folder className="w-4 h-4" />}
-              label={t('文件与图片预览', 'Files & Preview')}
-              onClick={() => onOpenSubNav('files')}
-            />
+            <>
+              <GroupRow
+                icon={<TerminalSquare className="w-4 h-4" />}
+                label={t('WebSSH 终端', 'WebSSH Terminal')}
+                onClick={() => onOpenSubNav('ssh')}
+              />
+              <GroupRow
+                icon={<Folder className="w-4 h-4" />}
+                label={t('文件与图片预览', 'Files & Preview')}
+                onClick={() => onOpenSubNav('files')}
+              />
+            </>
           )}
           <GroupRow
             icon={<Network className="w-4 h-4" />}
@@ -212,6 +235,20 @@ export function MobileMoreScreen({
         </div>
         <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border)] divide-y divide-[var(--border)] overflow-hidden">
           <GroupRow
+            icon={<Server className="w-4 h-4" />}
+            label={t('多主控服务器', 'Master Servers')}
+            trailing={<span className="mono text-[11px] truncate max-w-[110px]">{activeServer || t('当前', 'Current')}</span>}
+            onClick={() => setSrvModal(true)}
+          />
+          <GroupRow
+            icon={<ShieldCheck className="w-4 h-4" />}
+            label={t('Passkey 与安全设置', 'Passkey & Security')}
+            onClick={() => {
+              navigateTo('settings', 'sec')
+              onOpenSubNav('settings')
+            }}
+          />
+          <GroupRow
             icon={<ShieldCheck className="w-4 h-4" />}
             label={t('AI 接口与安全设置', 'AI & Security Settings')}
             onClick={() => {
@@ -248,6 +285,59 @@ export function MobileMoreScreen({
           />
         </div>
       </section>
+
+      {srvModal && (
+        <Modal title={t('切换 Panel 主控服务器', 'Switch Panel Master')} onClose={() => setSrvModal(false)} widthClass="max-w-md">
+          <div className="space-y-3 text-[12px]">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveServerBase('')
+                setActiveServer('')
+                window.location.reload()
+              }}
+              className={`w-full text-left px-3 py-2 rounded-xl border mono cursor-pointer ${!activeServer ? 'border-[var(--text)] bg-[var(--surface-2)] font-semibold' : 'border-[var(--border)]'}`}
+            >
+              {t('默认（当前域名）', 'Default (current origin)')}
+            </button>
+            {profiles.map((pr) => (
+              <div key={pr.id} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveServerBase(pr.url)
+                    setActiveServer(pr.url)
+                    window.location.reload()
+                  }}
+                  className={`flex-1 text-left px-3 py-2 rounded-xl border truncate mono cursor-pointer ${activeServer === pr.url ? 'border-[var(--text)] bg-[var(--surface-2)] font-semibold' : 'border-[var(--border)]'}`}
+                >
+                  {pr.name} · {pr.url}
+                </button>
+                <Button size="sm" variant="outline" isIconOnly aria-label={t('删除', 'Delete')} onPress={() => setProfiles(removeServerProfile(pr.id))}>
+                  <Trash2 className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            ))}
+            <div className="space-y-2 pt-2 border-t border-[var(--border)]">
+              <Input className="w-full h-8" placeholder={t('备注名称', 'Server name')} value={srvName} onChange={(e) => setSrvName(e.target.value)} />
+              <Input className="mono w-full h-8" placeholder="https://panel.example.com" value={srvUrl} onChange={(e) => setSrvUrl(e.target.value)} />
+              <Button
+                size="sm"
+                variant="primary"
+                fullWidth
+                isDisabled={!srvUrl.trim()}
+                onPress={() => {
+                  setProfiles(addServerProfile(srvName, srvUrl))
+                  setSrvName('')
+                  setSrvUrl('')
+                }}
+              >
+                {t('添加主控地址', 'Add Server')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

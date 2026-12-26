@@ -19,7 +19,7 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
       return { navKey: 'network', tab: 'tools', subTab: tab }
     case 'processes':
       if (tab === 'journal' || tab === 'logs') {
-        return { navKey: 'hostsys', tab: 'logs', subTab: tab }
+        return { navKey: 'monitors', tab: 'logcenter', subTab: tab }
       }
       return { navKey: 'hostsys', tab: 'procs', subTab: tab }
     case 'disks':
@@ -31,7 +31,9 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
     case 'audits':
       return { navKey: 'monitors', tab: 'security', subTab: tab }
     case 'runtimes':
-      return { navKey: 'dashboard' }
+      return { navKey: 'hostsys', tab: 'runtimes' }
+    case 'deploys':
+      return { navKey: 'containers', tab: 'deploy' }
     case 'ssh':
       if (tab === 'sshd') {
         return { navKey: 'monitors', tab: 'security', subTab: 'defense' }
@@ -92,6 +94,9 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
       }
       return { navKey: 'monitors', tab }
     case 'hostsys':
+      if (tab === 'logs' || tab === 'journal') {
+        return { navKey: 'monitors', tab: 'logcenter', subTab: tab }
+      }
       if (tab === 'tuning' || tab === 'identity' || tab === 'netfiles' || tab === 'packages' || tab === 'users' || tab === 'power') {
         return { navKey: 'hostsys', tab: 'system', subTab: tab }
       }

@@ -778,4 +778,19 @@ CREATE TABLE IF NOT EXISTS node_ping_points (
     ts          INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_node_ping_ts ON node_ping_points(node_id, target_name, ts DESC);
+
+-- WebAuthn / Passkey credentials (Face ID / Touch ID / Security Keys)
+CREATE TABLE IF NOT EXISTS webauthn_credentials (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name            TEXT NOT NULL,
+    credential_id   TEXT NOT NULL UNIQUE,
+    public_key_pem  TEXT NOT NULL,
+    alg             INTEGER NOT NULL DEFAULT -7,
+    sign_count      INTEGER NOT NULL DEFAULT 0,
+    transports_json TEXT NOT NULL DEFAULT '[]',
+    created_at      INTEGER NOT NULL,
+    last_used_at    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_webauthn_user ON webauthn_credentials(user_id);
 `

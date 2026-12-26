@@ -48,6 +48,17 @@ interface SnapshotRec {
   created_at: number
 }
 
+interface BackupCron {
+  id: string
+  name: string
+  schedule: string
+  job_type: string
+  retention_count: number
+  enabled: boolean
+  last_run_at: number
+  last_status: string
+}
+
 export function BackupsView({
   toast,
   role = 'admin',
@@ -73,16 +84,26 @@ export function BackupsView({
   const [snapshots, setSnapshots] = useState<SnapshotRec[]>([])
   const [dbServers, setDbServers] = useState<{ id: string; name: string; engine: string }[]>([])
   const [websites, setWebsites] = useState<{ id: string; name: string }[]>([])
+  const [volumes, setVolumes] = useState<{ name: string }[]>([])
+  const [stacks, setStacks] = useState<{ name: string }[]>([])
+  const [backupCrons, setBackupCrons] = useState<BackupCron[]>([])
   const [loaded, setLoaded] = useState(false)
   const [catFilter, setCatFilter] = useState('all')
 
   const [createModal, setCreateModal] = useState(false)
-  const [bakCat, setBakCat] = useState<'panel' | 'database' | 'website' | 'directory'>('panel')
+  const [bakCat, setBakCat] = useState<'panel' | 'database' | 'website' | 'directory' | 'docker_volume' | 'compose'>('panel')
   const [bakServerId, setBakServerId] = useState('')
   const [bakSiteId, setBakSiteId] = useState('')
+  const [bakVolume, setBakVolume] = useState('')
+  const [bakStack, setBakStack] = useState('')
   const [bakPath, setBakPath] = useState('/opt/panel/data')
   const [bakStorageId, setBakStorageId] = useState('__default__')
+  const [bakRetention, setBakRetention] = useState(7)
   const [bakEncrypt, setBakEncrypt] = useState(false)
+  const [schedModal, setSchedModal] = useState(false)
+  const [schedName, setSchedName] = useState('每日面板备份')
+  const [schedExpr, setSchedExpr] = useState('0 3 * * *')
+  const [schedRetention, setSchedRetention] = useState(7)
 
   const [restoreTarget, setRestoreTarget] = useState<BackupRec | null>(null)
   const [delBackup, setDelBackup] = useState<BackupRec | null>(null)
@@ -103,20 +124,28 @@ export function BackupsView({
 
   const load = async () => {
     try {
-      const [bList, sList, snList, dbs, ws] = await Promise.all([
+      const [bList, sList, snList, dbs, ws, vols, stks, cronList] = await Promise.all([
         api<BackupRec[]>('/api/v1/backups'),
         api<StorageTarget[]>('/api/v1/storages', { silentError: true }).catch(() => []),
         api<SnapshotRec[]>('/api/v1/snapshots/all', { silentError: true }).catch(() => []),
         api<{ id: string; name: string; engine: string }[]>('/api/v1/databases/servers', { silentError: true }).catch(() => []),
         api<{ items?: { id: string; name: string }[] }>('/api/v1/websites', { silentError: true }).catch(() => ({ items: [] })),
+        api<{ name: string }[]>('/api/v1/docker/volumes', { silentError: true }).catch(() => []),
+        api<{ name: string }[]>('/api/v1/docker/stacks', { silentError: true }).catch(() => []),
+        api<BackupCron[]>('/api/v1/crons', { silentError: true }).catch(() => []),
       ])
       setBackups(bList || [])
       setStorages(sList || [])
       setSnapshots(snList || [])
       setDbServers(dbs || [])
       setWebsites(ws?.items || [])
+      setVolumes(vols || [])
+      setStacks(stks || [])
+      setBackupCrons((cronList || []).filter((c) => c.job_type === 'backup'))
       if (dbs && dbs.length > 0 && !bakServerId) setBakServerId(dbs[0].id)
       if (ws?.items && ws.items.length > 0 && !bakSiteId) setBakSiteId(ws.items[0].id)
+      if (vols && vols.length > 0 && !bakVolume) setBakVolume(vols[0].name)
+      if (stks && stks.length > 0 && !bakStack) setBakStack(stks[0].name)
       setLoaded(true)
     } catch {
       setLoaded(true)
@@ -200,6 +229,8 @@ export function BackupsView({
                 { value: 'mariadb', label: 'mariadb' },
                 { value: 'redis', label: 'redis' },
                 { value: 'website', label: 'website' },
+                { value: 'docker_volume', label: 'docker_volume' },
+                { value: 'compose', label: 'compose' },
                 { value: 'directory', label: 'directory' },
               ]}
             />
@@ -229,6 +260,43 @@ export function BackupsView({
       </PageToolbar>
 
       {tab === 'backups' && (!loaded ? <LoadingCard rows={5} /> : (
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          {!isViewer && (
+            <div className="shrink-0 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border)] p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold">{t('定时备份策略', 'Scheduled Backup Policies')} ({backupCrons.length})</span>
+                <Button size="sm" variant="outline" onPress={() => setSchedModal(true)}>
+                  {t('+ 新建定时备份', '+ Schedule Backup')}
+                </Button>
+              </div>
+              {backupCrons.length === 0 ? (
+                <div className="text-[11px] text-[var(--text-subtle)]">
+                  {t('暂未配置自动备份计划，点击右侧按钮可快速添加每日定时备份。', 'No scheduled backup jobs yet.')}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {backupCrons.map((cr) => (
+                    <div key={cr.id} className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-2.5 py-1.5 text-[11px]">
+                      <StatusDot ok={cr.enabled} />
+                      <span className="font-medium">{cr.name}</span>
+                      <span className="mono text-[var(--text-muted)]">{cr.schedule}</span>
+                      <span className="text-[var(--text-subtle)]">{t('保留 {n} 份', 'keep {n}', { n: cr.retention_count || 7 })}</span>
+                      <button
+                        type="button"
+                        className="underline text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+                        onClick={async () => {
+                          await api(`/api/v1/crons/${cr.id}/run`, { method: 'POST' })
+                          toast(t('已触发 {n}', 'Triggered {n}', { n: cr.name }))
+                        }}
+                      >
+                        {t('立即执行', 'Run')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         <ViewportCard>
           <div className="table-wrap">
             <table className="panel-table">
@@ -282,6 +350,7 @@ export function BackupsView({
             </table>
           </div>
         </ViewportCard>
+        </div>
       ))}
 
       {tab === 'storages' && !isViewer && (
@@ -536,10 +605,34 @@ export function BackupsView({
                   { value: 'panel', label: t('面板核心数据 (panel.db + 证书)', 'Panel Core (panel.db + Certs)') },
                   { value: 'database', label: t('数据库实例 (PG/MySQL/Redis)', 'Database Server') },
                   { value: 'website', label: t('网站站点目录与配置', 'Website Files & Vhost') },
-                  { value: 'directory', label: t('指定宿主机目录 / Docker 卷路径', 'Custom Directory / Volume') },
+                  { value: 'docker_volume', label: t('Docker 数据卷 (Volume)', 'Docker Volume') },
+                  { value: 'compose', label: t('Docker Compose 项目', 'Compose Stack') },
+                  { value: 'directory', label: t('指定宿主机目录', 'Custom Directory') },
                 ]}
               />
             </div>
+
+            {bakCat === 'docker_volume' && (
+              <div>
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('选择 Docker 数据卷', 'Docker Volume')}</Label>
+                <HeroSelect
+                  value={bakVolume}
+                  onChange={setBakVolume}
+                  options={volumes.map((v) => ({ value: v.name, label: v.name }))}
+                />
+              </div>
+            )}
+
+            {bakCat === 'compose' && (
+              <div>
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('选择 Compose 项目', 'Compose Stack')}</Label>
+                <HeroSelect
+                  value={bakStack}
+                  onChange={setBakStack}
+                  options={stacks.map((s) => ({ value: s.name, label: s.name }))}
+                />
+              </div>
+            )}
 
             {bakCat === 'database' && (
               <div>
@@ -582,6 +675,20 @@ export function BackupsView({
               />
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('保留份数 (自动清理旧备份)', 'Retention Count')}</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={365}
+                  className="mono w-full h-8"
+                  value={String(bakRetention)}
+                  onChange={(e) => setBakRetention(Math.max(1, Number(e.target.value) || 7))}
+                />
+              </div>
+            </div>
+
             <HeroCheckbox
               checked={bakEncrypt}
               onChange={setBakEncrypt}
@@ -597,6 +704,7 @@ export function BackupsView({
                   const payload: Record<string, unknown> = {
                     category: bakCat,
                     storage_id: bakStorageId === '__default__' ? '' : bakStorageId,
+                    retention: bakRetention,
                     encrypt: bakEncrypt,
                   }
                   if (bakCat === 'database') {
@@ -608,6 +716,12 @@ export function BackupsView({
                     const ws = websites.find((w) => w.id === bakSiteId)
                     payload.website_id = bakSiteId
                     payload.source_name = ws?.name || 'website'
+                  } else if (bakCat === 'docker_volume') {
+                    payload.volume_name = bakVolume
+                    payload.source_name = bakVolume || 'volume'
+                  } else if (bakCat === 'compose') {
+                    payload.stack_name = bakStack
+                    payload.source_name = bakStack || 'compose'
                   } else if (bakCat === 'directory') {
                     payload.source_path = bakPath.trim()
                     payload.source_name = bakPath.trim().split('/').filter(Boolean).pop() || 'dir'
@@ -620,6 +734,51 @@ export function BackupsView({
                 }}
               >
                 {t('开始备份', 'Start Backup')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {schedModal && (
+        <Modal title={t('新建定时备份策略', 'New Scheduled Backup')} onClose={() => setSchedModal(false)} widthClass="max-w-md">
+          <div className="space-y-3">
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('策略名称', 'Policy Name')}</Label>
+              <Input className="w-full h-8" value={schedName} onChange={(e) => setSchedName(e.target.value)} />
+            </div>
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('Cron 表达式 (如 0 3 * * * 每天凌晨 3 点)', 'Cron Expression')}</Label>
+              <Input className="mono w-full h-8" value={schedExpr} onChange={(e) => setSchedExpr(e.target.value)} />
+            </div>
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('保留份数', 'Retention Count')}</Label>
+              <Input type="number" min={1} max={365} className="mono w-full h-8" value={String(schedRetention)} onChange={(e) => setSchedRetention(Math.max(1, Number(e.target.value) || 7))} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button size="sm" variant="outline" onPress={() => setSchedModal(false)}>{t('取消')}</Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onPress={async () => {
+                  await api('/api/v1/crons', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      name: schedName.trim() || '每日面板备份',
+                      schedule: schedExpr.trim() || '0 3 * * *',
+                      job_type: 'backup',
+                      command: '',
+                      backup_category: 'panel',
+                      retention_count: schedRetention,
+                      enabled: true,
+                    }),
+                  })
+                  toast(t('定时备份策略已创建', 'Scheduled backup created'))
+                  setSchedModal(false)
+                  void load()
+                }}
+              >
+                {t('创建', 'Create')}
               </Button>
             </div>
           </div>

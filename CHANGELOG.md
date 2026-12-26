@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## v1.0.11 (2026-12-26)
+
+- **CVE 漏洞扫描全面重构**：移除 11 关键字包白名单与 Go 40 模块上限，按 `${Status}` 仅扫描已安装软件并按 `(源包名, 源版本)` 去重；接入 OSV `next_page_token` 分页（每批 500、最多 10 页）与混合详情拉取（普通包并发走 `POST /v1/query`，超大包如内核优先拉取全部发行版公告与最新 120 条并校验 `modified` 缓存）；归一化 `linux-signed-*` → `linux`、精确匹配 `Ubuntu:24.04:LTS` 与 Go 分支修复版本；内置 FIRST CVSS v3.0/v3.1 基础分计算与 CVSS v4/Ubuntu 严重度解析；扫描前 best-effort 刷新包索引，扩展 `dnf`/`apk` 安全更新并合并零时差 `SEC-UPDATE-*`；独立「暂无补丁高危」Tab 展示未修补 `CRITICAL`/`HIGH` 漏洞。
+- **日常高频运维补齐**：
+  - 数据库：单库一键导出 `.sql.gz` / 上传 `.sql(.gz)` 导入（支持远程流式代理），Redis 键值浏览、字符串新增/编辑、TTL 修改与删除。
+  - 备份：手动备份弹窗暴露保留份数与 Docker 数据卷 / Compose 项目备份（严格名称校验防路径穿越与注入），首页新增「定时备份策略」面板与快捷创建。
+  - 网站：静态站点支持拖拽上传 `dist.zip` 自动剥离单层顶级目录部署（防 ZipSlip 与软链接）；`access.log` 增加 2xx/3xx/4xx/5xx 状态码与 Top 5 IP / URL 统计条。
+  - 容器：列表支持多选批量启动/停止/重启/删除，以及实时调整 CPU 核数与内存上限配额。
+- **入口整理与多 VPS / 安全 / iOS 铺路**：
+  - 去重「日志中心」（旧深链统一跳转新版 `monitors?tab=logcenter`），将「WAF 与封禁」页签显式命名，接回「主机 → 运行环境（Node/Python/Go）」与「容器 → Git 部署」。
+  - 安全与 API Key：新增新 IP / 异地登录与爆破封禁自动告警推送（携带 GeoIP）；API Key 签发器升级为权限勾选、IP/CIDR 列表、有效期下拉与最近使用时间展示。
+  - Telegram Bot 升级：容器异常退出告警附带「重启容器」Inline 一键操作按钮，新增 `/cve`、`/certs`、`/backup`、`/ai` 命令。
+  - SSH 终端增强：支持 `1` / `1×2` / `2×2` 多机分屏、群发同步命令条（含 Ctrl+C）与侧边轻量 SFTP 文件抽屉。
+  - Passkey 与移动端：内置纯 Go WebAuthn Passkey（Face ID / Touch ID，演示模式自动拦截）、多主控服务器切换、移动端 WebSSH 与 Passkey 入口、下拉刷新以及 Bark 推送级别选择。
 
 - **统一日志中心（多节点聚合检索）**：覆盖容器（Docker）、systemd（`journalctl`）、Nginx 与 Agent 自身日志；支持来源、级别、关键字与时间窗口过滤，并提供跨节点扇出聚合（`GET /api/v1/fleet/logs`）及告警一键跳转深链；非 Linux 与只读角色安全降级/脱敏。
 - **服务器资产与成本报表**：在「节点 → 成本报表」新增月度/年度费用趋势、按商家与分组分摊、续费日历与 RFC 5545 `.ics` 导出/只读订阅链接、月流量配额对比与可配置规则的浪费提示。

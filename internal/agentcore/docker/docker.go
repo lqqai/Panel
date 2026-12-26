@@ -491,6 +491,37 @@ func (m *Manager) WriteDaemonMirrors(mirrors []string) error {
 	return err
 }
 
+// UpdateContainerResources applies live CPU and memory limits via `docker update`.
+func (m *Manager) UpdateContainerResources(id string, nanoCPUs, memoryBytes int64) error {
+	cleanID, err := ValidateContainerRef(id)
+	if err != nil {
+		return err
+	}
+	if nanoCPUs < 0 || memoryBytes < 0 {
+		return errors.New("resource limits must be non-negative")
+	}
+	if !m.Available() || runtime.GOOS != "linux" {
+		return nil
+	}
+	args := []string{"update"}
+	if nanoCPUs > 0 {
+		cpus := float64(nanoCPUs) / 1e9
+		args = append(args, "--cpus", strconv.FormatFloat(cpus, 'f', 2, 64))
+	} else {
+		args = append(args, "--cpus", "0")
+	}
+	if memoryBytes > 0 {
+		args = append(args, "--memory", strconv.FormatInt(memoryBytes, 10), "--memory-swap", "-1")
+	} else {
+		args = append(args, "--memory", "0", "--memory-swap", "0")
+	}
+	args = append(args, cleanID)
+	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("docker update failed: %s (%w)", strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
 func (m *Manager) WriteDaemonMirrorsOpt(mirrors []string, reload bool) (bool, error) {
 	if runtime.GOOS != "linux" {
 		return false, nil

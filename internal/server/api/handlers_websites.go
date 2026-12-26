@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -144,6 +145,53 @@ func (s *Server) handleNginxReload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth.WriteJSON(w, 200, 0, map[string]string{"output": out}, "ok")
+}
+
+func (s *Server) handleWebsiteLogStats(w http.ResponseWriter, r *http.Request) {
+	st, err := s.wm.AnalyzeAccessLogs(r.PathValue("id"), 2000)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, st, "ok")
+}
+
+func (s *Server) handleWebsiteDeployZip(w http.ResponseWriter, r *http.Request) {
+	siteID := r.PathValue("id")
+	const maxZip = 100 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxZip+1024*1024)
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, "invalid upload: "+err.Error())
+		return
+	}
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, "file field is required")
+		return
+	}
+	defer file.Close()
+	tmp, err := os.CreateTemp("", "panel-site-*.zip")
+	if err != nil {
+		auth.WriteJSON(w, 500, 50001, nil, err.Error())
+		return
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if _, err := io.Copy(tmp, io.LimitReader(file, maxZip)); err != nil {
+		_ = tmp.Close()
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	_ = tmp.Close()
+	cleanFirst := r.FormValue("clean") == "1" || r.FormValue("clean") == "true"
+	count, err := s.wm.DeployStaticZip(siteID, tmpPath, cleanFirst)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "operation", "local", "websites", "deploy_zip", siteID, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, fmt.Sprintf("%d files", count))
+	auth.WriteJSON(w, 200, 0, map[string]any{"files": count}, "ok")
 }
 
 func (s *Server) handleListCerts(w http.ResponseWriter, r *http.Request) {

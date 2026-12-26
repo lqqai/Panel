@@ -73,9 +73,10 @@ type AuditFunc func(c Caller, command string, args []string, ok bool, detail str
 
 // Manager owns one poller per distinct bot token and reconciles them on Reload.
 type Manager struct {
-	ClientFn func(timeout time.Duration) *http.Client
-	LoadFn   func() []BotConfig
-	Audit    AuditFunc
+	ClientFn      func(timeout time.Duration) *http.Client
+	LoadFn        func() []BotConfig
+	Audit         AuditFunc
+	ActionHandler func(ctx context.Context, c Caller, data string) (string, error)
 
 	mu      sync.Mutex
 	cmds    map[string]Command
@@ -538,6 +539,35 @@ func (p *poller) handleCallback(cb *tgCallback) {
 	chatID := cb.Message.Chat.ID
 	if !p.authorized(chatID, cb.From.ID) {
 		p.answer(cb.ID, "未授权")
+		return
+	}
+	if strings.HasPrefix(cb.Data, "act:") {
+		if !p.cfg.AllowWrite {
+			p.answer(cb.ID, "只读模式，请在推送通道中开启允许写操作")
+			return
+		}
+		if p.m.ActionHandler == nil {
+			p.answer(cb.ID, "暂不支持该快捷操作")
+			return
+		}
+		caller := Caller{ChatID: chatID, UserID: cb.From.ID, Username: displayName(&cb.From)}
+		p.answer(cb.ID, "执行中…")
+		go func() {
+			ctx, cancel := context.WithTimeout(p.ctx, 30*time.Second)
+			defer cancel()
+			res, err := p.m.ActionHandler(ctx, caller, cb.Data)
+			if err != nil {
+				p.send(chatID, "❌ "+err.Error(), nil)
+				if p.m.Audit != nil {
+					p.m.Audit(caller, "action", []string{cb.Data}, false, err.Error())
+				}
+				return
+			}
+			p.send(chatID, res, nil)
+			if p.m.Audit != nil {
+				p.m.Audit(caller, "action", []string{cb.Data}, true, "")
+			}
+		}()
 		return
 	}
 	action, nonce, ok := strings.Cut(cb.Data, ":")

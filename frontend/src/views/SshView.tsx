@@ -448,6 +448,14 @@ export function SshView({
             onSocketReady={(key, send) => {
               sendersRef.current[key] = send
             }}
+            onBroadcast={(data) => {
+              termSessions.forEach((s) => {
+                if (s.status === 'open' && sendersRef.current[s.key]) {
+                  sendersRef.current[s.key](data)
+                }
+              })
+            }}
+            toast={toast}
           />
         </div>
       )}

@@ -227,6 +227,86 @@ func (s *Server) handleDeleteContainer(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, 200, 0, nil, "ok")
 }
 
+func (s *Server) handleBatchContainers(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs    []string `json:"ids"`
+		Action string   `json:"action"`
+		Force  bool     `json:"force"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	action := strings.ToLower(strings.TrimSpace(req.Action))
+	if action != "start" && action != "stop" && action != "restart" && action != "remove" {
+		auth.WriteJSON(w, 400, 40001, nil, "invalid action (expected start|stop|restart|remove)")
+		return
+	}
+	if action == "remove" && !auth.RequireConfirm(w, r) {
+		return
+	}
+	if len(req.IDs) == 0 || len(req.IDs) > 100 {
+		auth.WriteJSON(w, 400, 40001, nil, "ids must contain 1..100 items")
+		return
+	}
+	scope := requestAllowedContainers(r)
+	okCount := 0
+	var errs []string
+	for _, rawID := range req.IDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		if len(scope) > 0 && !containerAllowedByScope(scope, id) {
+			errs = append(errs, id+": forbidden")
+			continue
+		}
+		var err error
+		if action == "remove" {
+			err = s.dm.RemoveContainer(id, req.Force, false)
+		} else {
+			err = s.dm.ContainerAction(id, action)
+		}
+		if err != nil {
+			errs = append(errs, id+": "+err.Error())
+		} else {
+			okCount++
+		}
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "operation", "local", "docker", "container_batch_"+action, strings.Join(req.IDs, ","), s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	auth.WriteJSON(w, 200, 0, map[string]any{"ok_count": okCount, "errors": errs}, "ok")
+}
+
+func (s *Server) handleUpdateContainerResources(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, id) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
+	var req struct {
+		CPUs     float64 `json:"cpus"`
+		MemoryMB int64   `json:"memory_mb"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	if req.CPUs < 0 || req.CPUs > 256 || req.MemoryMB < 0 || req.MemoryMB > 1024*1024 {
+		auth.WriteJSON(w, 400, 40001, nil, "resource limits out of range")
+		return
+	}
+	nanoCPUs := int64(req.CPUs * 1e9)
+	memBytes := req.MemoryMB * 1024 * 1024
+	if err := s.dm.UpdateContainerResources(id, nanoCPUs, memBytes); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "operation", "local", "docker", "container_resources", id, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	auth.WriteJSON(w, 200, 0, map[string]any{"id": id, "cpus": req.CPUs, "memory_mb": req.MemoryMB}, "ok")
+}
+
 func (s *Server) handleParseDockerRun(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Command string `json:"command"`

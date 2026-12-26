@@ -105,10 +105,19 @@ func isNodeProxyBypass(path string) bool {
 }
 
 func isStreamProxyPath(path string) bool {
-	return path == "/api/v1/files/upload" ||
+	if path == "/api/v1/files/upload" ||
 		path == "/api/v1/files/download" ||
 		path == "/api/v1/docker/images/import" ||
-		path == "/api/v1/docker/images/export"
+		path == "/api/v1/docker/images/export" {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/v1/databases/servers/") && (strings.HasSuffix(path, "/export") || strings.HasSuffix(path, "/import")) {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/v1/websites/") && strings.HasSuffix(path, "/deploy-zip") {
+		return true
+	}
+	return false
 }
 
 func rpcTimeoutForPath(path string) time.Duration {

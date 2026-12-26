@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -79,6 +80,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	res, err := s.authSvc.Login(req.Username, req.Password, s.authSvc.ClientIP(r), r.UserAgent())
 	if err != nil {
 		if errors.Is(err, auth.ErrIPBanned) {
+			go s.notifyLoginEvent(req.Username, s.authSvc.ClientIP(r), r.UserAgent(), "", true)
 			auth.WriteJSON(w, 403, 40302, nil, err.Error())
 			return
 		}
@@ -95,6 +97,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			SameSite: http.SameSiteStrictMode,
 			MaxAge:   int(auth.SessionTTL.Seconds()),
 		})
+		go s.notifyLoginSuccess(req.Username, s.authSvc.ClientIP(r), r.UserAgent())
 	}
 	auth.WriteJSON(w, 200, 0, res, "ok")
 }
@@ -127,6 +130,7 @@ func (s *Server) handleVerify2FA(w http.ResponseWriter, r *http.Request) {
 	res, err := s.authSvc.Verify2FALogin(req.MFATicket, req.Code, s.authSvc.ClientIP(r), r.UserAgent())
 	if err != nil {
 		if errors.Is(err, auth.ErrIPBanned) {
+			go s.notifyLoginEvent("", s.authSvc.ClientIP(r), r.UserAgent(), "", true)
 			auth.WriteJSON(w, 403, 40302, nil, err.Error())
 			return
 		}
@@ -142,6 +146,7 @@ func (s *Server) handleVerify2FA(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(auth.SessionTTL.Seconds()),
 	})
+	go s.notifyLoginSuccess(res.Username, s.authSvc.ClientIP(r), r.UserAgent())
 	auth.WriteJSON(w, 200, 0, res, "ok")
 }
 
@@ -443,6 +448,57 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth.WriteJSON(w, 200, 0, map[string]any{"id": id, "token": raw, "prefix": prefix, "expires_at": expAt}, "ok")
+}
+
+func (s *Server) notifyLoginSuccess(username, ip, ua string) {
+	if username == "" {
+		return
+	}
+	var prevIP string
+	_ = s.st.DB.QueryRow(`SELECT ip FROM sessions WHERE user_id=(SELECT id FROM users WHERE username=? LIMIT 1) AND ip != ? ORDER BY created_at DESC LIMIT 1`, username, ip).Scan(&prevIP)
+	s.notifyLoginEvent(username, ip, ua, prevIP, false)
+}
+
+func (s *Server) notifyLoginEvent(username, ip, ua, prevIP string, banned bool) {
+	if s.st == nil || s.notifySvc == nil {
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(s.st.GetSetting("login_notify_enabled")), "false") {
+		return
+	}
+	if !banned {
+		// Notify only when logging in from a different IP than previous session, or non-loopback IP if no prior record
+		if prevIP == "" {
+			if parsed := net.ParseIP(strings.TrimSpace(ip)); parsed == nil || parsed.IsLoopback() || parsed.IsPrivate() {
+				return
+			}
+		} else if prevIP == ip {
+			return
+		}
+	}
+	geo := ""
+	if code, name := s.lookupNodeGeo(ip); name != "" || code != "" {
+		if name != "" {
+			geo = " (" + name + ")"
+		} else {
+			geo = " (" + code + ")"
+		}
+	}
+	ts := time.Now().Format("2006-01-02 15:04:05")
+	if banned {
+		title := "[Panel 安全] 登录爆破 IP 已被封禁"
+		body := fmt.Sprintf("IP: %s%s\n时间: %s\nUA: %s\n说明: 连续失败达到阈值，已自动拉黑 24 小时。", ip, geo, ts, ua)
+		s.notifySvc.Broadcast("security", title, body)
+		s.st.RecordAlertEvent("local", "security", "critical", title, body)
+		return
+	}
+	title := "[Panel 安全] 新 IP 登录提醒: " + username
+	body := fmt.Sprintf("账号: %s\nIP: %s%s\n时间: %s\nUA: %s", username, ip, geo, ts, ua)
+	if prevIP != "" {
+		body += "\n上次 IP: " + prevIP
+	}
+	s.notifySvc.Broadcast("security", title, body)
+	s.st.RecordAlertEvent("local", "security", "warn", title, body)
 }
 
 func (s *Server) handleDeleteAPIKey(w http.ResponseWriter, r *http.Request) {

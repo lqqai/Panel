@@ -37,8 +37,33 @@ func (s *Server) initTGBot() {
 			s.st.WriteAudit("tg:"+strconv.FormatInt(c.UserID, 10), "telegram "+c.Username, "ops", node, "telegram_bot", "tg_"+command, strings.Join(args, " "), "telegram", "telegram-bot", status, 0, string(d))
 		},
 	)
+	s.tgBot.ActionHandler = s.handleTGAction
 	s.tgBot.Register(s.tgCommands()...)
 	s.tgBot.Reload()
+}
+
+func (s *Server) handleTGAction(ctx context.Context, _ tgbot.Caller, data string) (string, error) {
+	parts := strings.SplitN(data, ":", 4)
+	if len(parts) != 4 || parts[0] != "act" {
+		return "", errors.New("无效的快捷操作指令")
+	}
+	act, nodeID, target := parts[1], parts[2], parts[3]
+	if act != "restart" {
+		return "", fmt.Errorf("不支持的操作: %s", act)
+	}
+	n, err := s.resolveTGNode(nodeID)
+	if err != nil {
+		return "", err
+	}
+	if n.IsLocal {
+		err = s.dm.ContainerAction(target, "restart")
+	} else {
+		err = s.tgForward(ctx, n.ID, http.MethodPost, "/api/v1/docker/containers/"+url.PathEscape(target)+"/restart", nil)
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("✅ 已在节点「%s」重启容器 %s", n.Name, target), nil
 }
 
 func (s *Server) reloadTGBot() {
@@ -434,6 +459,132 @@ func (s *Server) tgCommands() []tgbot.Command {
 					return "", err
 				}
 				return fmt.Sprintf("✅ 节点「%s」服务 %s 已 %s", n.Name, unit, act), nil
+			},
+		},
+		{
+			Name:  "cve",
+			Desc:  "查询/触发 CVE 漏洞扫描",
+			Usage: "[scan] [@节点]",
+			Run: func(ctx context.Context, _ tgbot.Caller, args []string) (string, error) {
+				pos, nodeSel := tgSplitArgs(args)
+				doScan := len(pos) > 0 && strings.EqualFold(pos[0], "scan")
+				n, err := s.resolveTGNode(nodeSel)
+				if err != nil {
+					return "", err
+				}
+				type cveSummary struct {
+					PanelFindings     []any `json:"panel_findings"`
+					OSFindings        []any `json:"os_findings"`
+					UnpatchedFindings []any `json:"unpatched_findings"`
+					SecurityUpdates   []any `json:"security_updates"`
+					ScannedAt         int64 `json:"scanned_at"`
+				}
+				var sum cveSummary
+				if n.IsLocal {
+					var raw any
+					if doScan {
+						raw, err = s.cveSvc.ScanNow()
+					} else {
+						raw = s.cveSvc.Latest()
+					}
+					if err != nil {
+						return "", err
+					}
+					b, _ := json.Marshal(raw)
+					_ = json.Unmarshal(b, &sum)
+				} else {
+					method, path := http.MethodGet, "/api/v1/security/cve/latest"
+					if doScan {
+						method, path = http.MethodPost, "/api/v1/security/cve/scan"
+					}
+					if err := s.tgForward(ctx, n.ID, method, path, &sum); err != nil {
+						return "", err
+					}
+				}
+				when := "未扫描"
+				if sum.ScannedAt > 0 {
+					when = time.Unix(sum.ScannedAt, 0).Format("2006-01-02 15:04")
+				}
+				return fmt.Sprintf("🛡 %s CVE 汇总（%s）\n面板可修补: %d\n系统可修补: %d\n安全源待更新: %d\n暂无补丁高危: %d",
+					n.Name, when, len(sum.PanelFindings), len(sum.OSFindings), len(sum.SecurityUpdates), len(sum.UnpatchedFindings)), nil
+			},
+		},
+		{
+			Name: "certs",
+			Desc: "证书列表与到期倒计时",
+			Run: func(ctx context.Context, _ tgbot.Caller, _ []string) (string, error) {
+				rows, err := s.st.DB.QueryContext(ctx, `SELECT primary_domain, not_after, auto_renew FROM certificates ORDER BY not_after ASC LIMIT 20`)
+				if err != nil {
+					return "", err
+				}
+				defer rows.Close()
+				now := time.Now().Unix()
+				var b strings.Builder
+				cnt := 0
+				for rows.Next() {
+					var dom string
+					var na int64
+					var ar int
+					if rows.Scan(&dom, &na, &ar) != nil {
+						continue
+					}
+					cnt++
+					icon := "🟢"
+					days := int((na - now) / 86400)
+					if na == 0 {
+						fmt.Fprintf(&b, "⚪ %s · 未知到期时间\n", dom)
+						continue
+					}
+					if days <= 7 {
+						icon = "🔴"
+					} else if days <= 14 {
+						icon = "🟡"
+					}
+					renewTag := ""
+					if ar == 1 {
+						renewTag = " · 自动续签"
+					}
+					fmt.Fprintf(&b, "%s %s · 剩 %d 天%s\n", icon, dom, days, renewTag)
+				}
+				if cnt == 0 {
+					return "暂无 SSL 证书记录", nil
+				}
+				return fmt.Sprintf("🔐 SSL 证书 (%d)\n\n", cnt) + b.String(), nil
+			},
+		},
+		{
+			Name:  "backup",
+			Desc:  "一键备份面板核心数据",
+			Usage: "[panel]",
+			Write: true,
+			Prepare: func(_ []string) (string, error) {
+				return "确认立即执行面板核心数据备份（panel.db + 证书）?", nil
+			},
+			Run: func(_ context.Context, _ tgbot.Caller, _ []string) (string, error) {
+				err := s.executeBackup(backupRunReq{
+					NodeID:    "local",
+					Category:  "panel",
+					Source:    "panel.db",
+					Retention: 7,
+				}, nil)
+				if err != nil {
+					return "", err
+				}
+				return "✅ 面板核心数据备份已完成并上传默认存储", nil
+			},
+		},
+		{
+			Name:  "ai",
+			Desc:  "直接向 Panel AI 提问",
+			Usage: "<问题>",
+			Run: func(ctx context.Context, _ tgbot.Caller, args []string) (string, error) {
+				q := strings.TrimSpace(strings.Join(args, " "))
+				if q == "" {
+					return "", errors.New("请输入问题，例如 /ai 帮我看下当前节点状态")
+				}
+				snap := s.buildInspectionSnapshot()
+				sysPrompt := "你是 Panel 运维助手，正在通过 Telegram 回复。请基于实时快照用简洁中文回答用户问题。"
+				return s.aiSvc.Complete(ctx, "", sysPrompt, snap+"\n用户问题: "+q)
 			},
 		},
 	}

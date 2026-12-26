@@ -1,4 +1,11 @@
 import { detectLang, translateErrorCode } from './i18n'
+import { getActiveServerBase } from './serverProfiles'
+
+function resolveApiUrl(path: string): string {
+  const base = getActiveServerBase()
+  if (!base || /^https?:\/\//i.test(path)) return path
+  return `${base}${path.startsWith('/') ? '' : '/'}${path}`
+}
 
 export interface ApiEnvelope<T = unknown> {
   code: number
@@ -118,7 +125,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
     const isAuthEndpoint = path.startsWith('/api/v1/auth/login') || path.startsWith('/api/v1/auth/2fa')
 
     try {
-      const res = await fetch(path, {
+      const res = await fetch(resolveApiUrl(path), {
         cache: 'no-store',
         ...opts,
         headers,
@@ -201,20 +208,32 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
 }
 
 export function wsURL(path: string, nodeId?: string): string {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const base = getActiveServerBase()
+  let host = window.location.host
+  let proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  if (base) {
+    try {
+      const u = new URL(base)
+      host = u.host
+      proto = u.protocol === 'https:' ? 'wss:' : 'ws:'
+    } catch {
+      // fall back to current origin
+    }
+  }
   const sep = path.includes('?') ? '&' : '?'
   const nid = nodeId ?? activeNodeId
   const nodeParam = nid && nid !== 'local' ? `${sep}node_id=${encodeURIComponent(nid)}` : ''
-  return `${proto}//${window.location.host}${path}${nodeParam}`
+  return `${proto}//${host}${path}${nodeParam}`
 }
 
 export function downloadURL(path: string, nodeId?: string): string {
   const nid = nodeId ?? activeNodeId
-  if (!nid || nid === 'local' || path.includes('node_id=')) {
-    return path
+  const full = resolveApiUrl(path)
+  if (!nid || nid === 'local' || full.includes('node_id=')) {
+    return full
   }
-  const sep = path.includes('?') ? '&' : '?'
-  return `${path}${sep}node_id=${encodeURIComponent(nid)}`
+  const sep = full.includes('?') ? '&' : '?'
+  return `${full}${sep}node_id=${encodeURIComponent(nid)}`
 }
 
 export async function copyText(text: string): Promise<boolean> {

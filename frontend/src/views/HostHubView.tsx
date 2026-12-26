@@ -7,6 +7,7 @@ import { HeroTabs, PageShell, PageToolbar } from '../components/UiPrimitives'
 const ProcessesView = lazy(() => import('./ProcessesView').then((m) => ({ default: m.ProcessesView })))
 const DisksView = lazy(() => import('./DisksView').then((m) => ({ default: m.DisksView })))
 const HostSystemView = lazy(() => import('./HostSystemView').then((m) => ({ default: m.HostSystemView })))
+const RuntimesTab = lazy(() => import('../components/host/RuntimesTab').then((m) => ({ default: m.RuntimesTab })))
 
 export function HostHubView({
   toast,
@@ -17,11 +18,11 @@ export function HostHubView({
 }) {
   const { t } = useI18n()
   const isViewer = role === 'viewer'
-  const [tab, setTab] = useHashTab<'procs' | 'disks' | 'system' | 'logs'>('procs', [
+  const [tab, setTab] = useHashTab<'procs' | 'disks' | 'runtimes' | 'system'>('procs', [
     'procs',
     'disks',
+    'runtimes',
     'system',
-    'logs',
   ])
 
   useEffect(() => {
@@ -47,8 +48,8 @@ export function HostHubView({
           items={[
             { key: 'procs', label: t('进程与服务', 'Processes') },
             { key: 'disks', label: t('磁盘与挂载', 'Disks') },
+            { key: 'runtimes', label: t('运行环境', 'Runtimes') },
             ...(!isViewer ? [{ key: 'system', label: t('系统与内核', 'System') }] : []),
-            { key: 'logs', label: t('日志中心', 'Logs') },
           ]}
         />
       </PageToolbar>
@@ -56,8 +57,8 @@ export function HostHubView({
       <Suspense fallback={fallback}>
         {tab === 'procs' && <ProcessesView toast={toast} role={role} embeddedMode="procs" />}
         {tab === 'disks' && <DisksView toast={toast} role={role} embedded />}
+        {tab === 'runtimes' && <RuntimesTab toast={toast} isViewer={isViewer} />}
         {tab === 'system' && !isViewer && <HostSystemView toast={toast} embedded />}
-        {tab === 'logs' && <ProcessesView toast={toast} role={role} embeddedMode="logs" />}
       </Suspense>
     </PageShell>
   )

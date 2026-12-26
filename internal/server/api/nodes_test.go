@@ -35,6 +35,7 @@ func TestUpdateNode(t *testing.T) {
 	defer st.Close()
 
 	srv := NewServer(st, provider.New(dir))
+	defer srv.Close()
 	h := srv.Router(false)
 
 	loginRes, err := srv.authSvc.Login("admin", "TestPass123!", "127.0.0.1", "test")

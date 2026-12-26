@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -279,11 +280,14 @@ type call struct {
 
 func fakeService(t *testing.T, calls *[]call, handler func(name string, args []string) ([]byte, error)) *Service {
 	t.Helper()
+	var mu sync.Mutex
 	return &Service{
 		GOOS: "linux",
 		Run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
 			if calls != nil {
+				mu.Lock()
 				*calls = append(*calls, call{name, args})
+				mu.Unlock()
 			}
 			return handler(name, args)
 		},

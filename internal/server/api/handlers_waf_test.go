@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 )
 
 type wafFakeRunner struct {
+	mu    sync.Mutex
 	bins  map[string]bool
 	out   map[string]string
 	calls []string
@@ -38,8 +40,11 @@ func (f *wafFakeRunner) LookPath(name string) (string, error) {
 
 func (f *wafFakeRunner) Run(_ context.Context, name string, args ...string) ([]byte, error) {
 	key := strings.Join(append([]string{name}, args...), " ")
+	f.mu.Lock()
 	f.calls = append(f.calls, key)
-	return []byte(f.out[key]), nil
+	out := f.out[key]
+	f.mu.Unlock()
+	return []byte(out), nil
 }
 
 type wafEnv struct {

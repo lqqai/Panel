@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"panel/internal/agentcore/hostsys"
 	"panel/internal/agentcore/waf"
 	"panel/internal/agentcore/website"
 	"panel/internal/auth"
@@ -550,6 +551,8 @@ func TestCloudflareRegisteredRuleSourceIsScoped(t *testing.T) {
 }
 
 func TestCloudflarePanelWAFSourceExportAndDiff(t *testing.T) {
+	hostsys.ForceMock = true
+	t.Cleanup(func() { hostsys.ForceMock = false })
 	e := newCFEnv(t)
 	id := e.addAccount()
 	if _, err := waf.SaveGlobal(e.srv.st, waf.GlobalConfig{Deny: []string{"198.51.100.7"}}); err != nil {

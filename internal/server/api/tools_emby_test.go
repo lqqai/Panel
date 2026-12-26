@@ -29,6 +29,7 @@ func TestEmbyStackAPIEndpoints(t *testing.T) {
 	defer st.Close()
 
 	srv := NewServer(st, provider.New(dir))
+	defer srv.Close()
 	h := srv.Router(true)
 
 	login := func(user, pass string) *http.Cookie {

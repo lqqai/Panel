@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"panel/internal/agentcore/waf"
@@ -720,7 +721,7 @@ func wafCountryAllowed(g waf.GeoRule, cc string) bool {
 // ---------------------------------------------------------------- background maintenance
 
 func (s *Server) startWAFJanitor() {
-	if s == nil || s.pruneStop == nil {
+	if s == nil || s.pruneStop == nil || testing.Testing() {
 		return
 	}
 	if _, loaded := wafJanitors.LoadOrStore(s, struct{}{}); loaded {

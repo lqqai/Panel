@@ -508,7 +508,7 @@ func TestEnsureTunnelCNAME(t *testing.T) {
 	if _, err = c.EnsureTunnelCNAME(ctx, "z1", "app.example.com", "tun-1", false); err == nil {
 		t.Fatal("expected conflict")
 	}
-	m, c = dnsMock(t, []map[string]any{{"id": "r1", "type": "CNAME", "name": "app.example.com", "content": "old.example.net", "proxied": false}})
+	_, c = dnsMock(t, []map[string]any{{"id": "r1", "type": "CNAME", "name": "app.example.com", "content": "old.example.net", "proxied": false}})
 	if res, err = c.EnsureTunnelCNAME(ctx, "z1", "app.example.com", "tun-1", true); err != nil || res.Action != "updated" {
 		t.Fatalf("%+v %v", res, err)
 	}

@@ -190,9 +190,7 @@ func (s *Server) collectWAFBans(ctx context.Context, now time.Time) ([]waf.BanEn
 	for _, m := range waf.ActiveManual(waf.LoadManual(s.st), now) {
 		list = append(list, waf.BanEntry{Source: waf.SourceManual, IP: m.IP, Reason: m.Reason, CreatedAt: m.CreatedAt, ExpiresAt: m.ExpiresAt, Removable: true})
 	}
-	for _, g := range s.wafGlobalDenyAsBans() {
-		list = append(list, g)
-	}
+	list = append(list, s.wafGlobalDenyAsBans()...)
 
 	run := wafRunnerFactory()
 	var wg sync.WaitGroup

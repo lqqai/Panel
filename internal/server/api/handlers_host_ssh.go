@@ -416,7 +416,11 @@ func (s *Server) handlePutSSHDConfig(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, 200, 0, nil, "ok")
 }
 
-func bridgeAgentStreamWS(conn *websocket.Conn, st *nodehub.AgentStream, binary bool) {
+func bridgeAgentStreamWS(conn *websocket.Conn, st *nodehub.AgentStream, binary bool, rec ...*sshRecorder) {
+	var r *sshRecorder
+	if len(rec) > 0 {
+		r = rec[0]
+	}
 	defer st.Close()
 	go func() {
 		mt := websocket.TextMessage
@@ -424,6 +428,9 @@ func bridgeAgentStreamWS(conn *websocket.Conn, st *nodehub.AgentStream, binary b
 			mt = websocket.BinaryMessage
 		}
 		for chunk := range st.Recv() {
+			if r != nil {
+				r.RecordOutput(chunk)
+			}
 			if conn.WriteMessage(mt, chunk) != nil {
 				_ = st.Close()
 				return
@@ -444,11 +451,17 @@ func bridgeAgentStreamWS(conn *websocket.Conn, st *nodehub.AgentStream, binary b
 				Rows int    `json:"rows"`
 			}
 			if json.Unmarshal(msg, &ctrl) == nil && ctrl.Type == "resize" && ctrl.Rows > 0 && ctrl.Cols > 0 {
+				if r != nil {
+					r.RecordResize(ctrl.Cols, ctrl.Rows)
+				}
 				_ = st.Resize(ctrl.Cols, ctrl.Rows)
 				continue
 			}
 		}
 		if binary {
+			if r != nil {
+				r.RecordInput(msg)
+			}
 			_ = st.Send(msg)
 		}
 	}
@@ -461,7 +474,12 @@ func (s *Server) handleSSHTerminalWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
+	_, uname := s.actor(r)
+	clientIP := s.authSvc.ClientIP(r)
+
 	if hostID := strings.TrimSpace(r.URL.Query().Get("host_id")); hostID != "" {
+		rec := s.newSSHRecorder("local", uname, "ssh:"+hostID, clientIP)
+		defer rec.Close()
 		client, derr := s.sshm.DialHost(hostID)
 		if derr != nil {
 			_ = conn.WriteMessage(websocket.TextMessage, []byte("SSH dial error: "+derr.Error()+"\r\n"))
@@ -488,6 +506,7 @@ func (s *Server) handleSSHTerminalWS(w http.ResponseWriter, r *http.Request) {
 			for {
 				n, rerr := stdout.Read(buf)
 				if n > 0 {
+					rec.RecordOutput(buf[:n])
 					_ = conn.WriteMessage(websocket.BinaryMessage, buf[:n])
 				}
 				if rerr != nil {
@@ -508,39 +527,52 @@ func (s *Server) handleSSHTerminalWS(w http.ResponseWriter, r *http.Request) {
 					Rows int    `json:"rows"`
 				}
 				if json.Unmarshal(msg, &ctrl) == nil && ctrl.Type == "resize" && ctrl.Rows > 0 && ctrl.Cols > 0 {
+					rec.RecordResize(ctrl.Cols, ctrl.Rows)
 					_ = sess.WindowChange(ctrl.Rows, ctrl.Cols)
 					continue
 				}
 			}
+			rec.RecordInput(msg)
 			_, _ = stdin.Write(msg)
 		}
 	}
 
 	if nodeID := strings.TrimSpace(r.URL.Query().Get("node_id")); nodeID != "" && nodeID != "local" {
+		rec := s.newSSHRecorder(nodeID, uname, "node:"+nodeID, clientIP)
+		defer rec.Close()
 		st, oerr := s.hub.OpenStream(nodeID, "pty", r.URL.Query().Get("cwd"))
 		if oerr != nil {
 			_ = conn.WriteMessage(websocket.TextMessage, []byte("remote PTY error: "+oerr.Error()+"\r\n"))
 			return
 		}
-		bridgeAgentStreamWS(conn, st, true)
+		bridgeAgentStreamWS(conn, st, true, rec)
 		return
 	}
 
+	rec := s.newSSHRecorder("local", uname, "local-pty", clientIP)
+	defer rec.Close()
 	ptySess, err := s.prov.SpawnPTYInDir(r.URL.Query().Get("cwd"))
 	if err != nil {
 		_ = conn.WriteMessage(websocket.TextMessage, []byte("PTY error: "+err.Error()+"\r\n"))
 		return
 	}
 	defer ptySess.Close()
-	bridgePTYWS(conn, ptySess)
+	bridgePTYWS(conn, ptySess, rec)
 }
 
-func bridgePTYWS(conn *websocket.Conn, ptySess provider.PTYSession) {
+func bridgePTYWS(conn *websocket.Conn, ptySess provider.PTYSession, rec ...*sshRecorder) {
+	var r *sshRecorder
+	if len(rec) > 0 {
+		r = rec[0]
+	}
 	go func() {
 		buf := make([]byte, 4096)
 		for {
 			n, rerr := ptySess.Read(buf)
 			if n > 0 {
+				if r != nil {
+					r.RecordOutput(buf[:n])
+				}
 				_ = conn.WriteMessage(websocket.BinaryMessage, buf[:n])
 			}
 			if rerr != nil {
@@ -562,9 +594,15 @@ func bridgePTYWS(conn *websocket.Conn, ptySess provider.PTYSession) {
 				Rows uint16 `json:"rows"`
 			}
 			if json.Unmarshal(msg, &ctrl) == nil && ctrl.Type == "resize" {
+				if r != nil {
+					r.RecordResize(int(ctrl.Cols), int(ctrl.Rows))
+				}
 				_ = ptySess.Resize(ctrl.Cols, ctrl.Rows)
 				continue
 			}
+		}
+		if r != nil {
+			r.RecordInput(msg)
 		}
 		_, _ = ptySess.Write(msg)
 	}

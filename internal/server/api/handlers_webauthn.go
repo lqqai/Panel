@@ -151,5 +151,13 @@ func (s *Server) handlePasskeyLoginFinish(w http.ResponseWriter, r *http.Request
 		MaxAge:   int(auth.SessionTTL.Seconds()),
 	})
 	go s.notifyLoginSuccess(res.Username, s.authSvc.ClientIP(r), r.UserAgent())
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Panel-Client")), "mobile-app") {
+		auth.WriteJSON(w, 200, 0, map[string]any{
+			"require_2fa":   false,
+			"username":      res.Username,
+			"session_token": res.Token,
+		}, "ok")
+		return
+	}
 	auth.WriteJSON(w, 200, 0, res, "ok")
 }

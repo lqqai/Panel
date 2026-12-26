@@ -56,6 +56,11 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("GET /api/v1/docker/containers/{id}", s.handleInspectContainer)
 	reg("PUT /api/v1/docker/containers/{id}", s.handleUpdateContainer)
 	reg("POST /api/v1/docker/containers/{id}/resources", s.handleUpdateContainerResources)
+	reg("GET /api/v1/docker/containers/{id}/files", s.handleListContainerFiles)
+	reg("GET /api/v1/docker/containers/{id}/files/content", s.handleReadContainerFile)
+	reg("PUT /api/v1/docker/containers/{id}/files/content", s.handleWriteContainerFile)
+	reg("GET /api/v1/docker/containers/{id}/files/download", s.handleDownloadContainerFile)
+	reg("POST /api/v1/docker/containers/{id}/files/upload", s.handleUploadContainerFile)
 	reg("POST /api/v1/docker/containers/{id}/upgrade", s.handleUpgradeContainer)
 	reg("POST /api/v1/docker/containers/{id}/rollback", s.handleRollbackContainer)
 	reg("GET /api/v1/docker/watch-policies", s.handleListContainerWatchPolicies)
@@ -372,11 +377,16 @@ func (s *Server) Router(withUI bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/agent/binary", s.handleAgentBinary)
 	mux.HandleFunc("GET /api/v1/public/status/{slug}", s.handlePublicStatusJSON)
 	mux.HandleFunc("GET /api/v1/public/demo-info", s.handlePublicDemoInfo)
+	mux.HandleFunc("GET /api/v1/public/share/{token}/info", s.authSvc.RateLimit(false, s.handlePublicShareInfo))
+	mux.HandleFunc("GET /api/v1/public/share/{token}/download", s.authSvc.RateLimit(false, s.handlePublicShareDownload))
+	mux.HandleFunc("POST /api/v1/public/share/{token}/download", s.authSvc.RateLimit(true, s.handlePublicShareDownload))
 	s.registerCostReportPublicRoutes(mux)
 	mux.HandleFunc("POST /api/v1/public/deploy-webhook/{id}", s.authSvc.RateLimit(true, s.handleDeployWebhook))
 	if withUI {
 		mux.HandleFunc("GET /status/{slug}", s.handlePublicStatusHTML)
 		mux.HandleFunc("GET /status/{slug}/", s.handlePublicStatusHTML)
+		mux.HandleFunc("GET /share/{token}", s.authSvc.RateLimit(false, s.handlePublicShareHTML))
+		mux.HandleFunc("GET /share/{token}/", s.authSvc.RateLimit(false, s.handlePublicShareHTML))
 	}
 
 	// Authenticated routes
@@ -509,6 +519,13 @@ func (s *Server) Router(withUI bool) http.Handler {
 
 	reg("GET /api/v1/audits", s.handleListAudits)
 	reg("DELETE /api/v1/audits", s.handleClearAudits)
+	reg("GET /api/v1/files/shares", s.handleListFileShares)
+	reg("POST /api/v1/files/shares", s.handleCreateFileShare)
+	reg("DELETE /api/v1/files/shares/{id}", s.handleDeleteFileShare)
+	reg("GET /api/v1/security/ssh-recordings", s.handleListSSHRecordings)
+	reg("GET /api/v1/security/ssh-recordings/{id}", s.handleGetSSHRecording)
+	reg("DELETE /api/v1/security/ssh-recordings/{id}", s.handleDeleteSSHRecording)
+	reg("GET /api/v1/mobile/widget-summary", s.handleMobileWidgetSummary)
 	reg("GET /api/v1/settings", s.handleGetSettings)
 	reg("PUT /api/v1/settings", s.handlePutSettings)
 	reg("PUT /api/v1/settings/password", s.handleChangePassword)
@@ -566,5 +583,5 @@ func (s *Server) Router(withUI bool) http.Handler {
 		})
 	}
 
-	return s.securityHeaders(s.demoModeGuard(gzipMiddleware(mux)))
+	return s.mobileCORS(s.securityHeaders(s.demoModeGuard(gzipMiddleware(mux))))
 }

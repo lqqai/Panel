@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"path"
 	"runtime"
 	"strings"
 	"time"
@@ -305,6 +308,120 @@ func (s *Server) handleUpdateContainerResources(w http.ResponseWriter, r *http.R
 	uid, uname := s.actor(r)
 	s.st.WriteAudit(uid, uname, "operation", "local", "docker", "container_resources", id, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
 	auth.WriteJSON(w, 200, 0, map[string]any{"id": id, "cpus": req.CPUs, "memory_mb": req.MemoryMB}, "ok")
+}
+
+func (s *Server) handleListContainerFiles(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, id) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
+	dir := r.URL.Query().Get("path")
+	if dir == "" {
+		dir = "/"
+	}
+	cleanDir, err := docker.CleanContainerPath(dir)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	items, err := s.dm.ListContainerFiles(id, cleanDir)
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]any{"path": cleanDir, "items": items}, "ok")
+}
+
+func (s *Server) handleReadContainerFile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, id) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
+	txt, size, truncated, err := s.dm.ReadContainerFile(id, r.URL.Query().Get("path"))
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]any{"content": txt, "size": size, "truncated": truncated}, "ok")
+}
+
+func (s *Server) handleWriteContainerFile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, id) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
+	var req struct {
+		Path    string `json:"path"`
+		Content string `json:"content"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	if err := s.dm.WriteContainerFile(id, req.Path, []byte(req.Content)); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	uid, uname := s.actor(r)
+	s.st.WriteAudit(uid, uname, "operation", "local", "docker", "container_file_write", id+":"+req.Path, s.authSvc.ClientIP(r), r.UserAgent(), 200, 0, "")
+	auth.WriteJSON(w, 200, 0, nil, "ok")
+}
+
+func (s *Server) handleDownloadContainerFile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, id) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
+	fp := r.URL.Query().Get("path")
+	base := path.Base(fp)
+	safe := strings.NewReplacer(`"`, "_", "\r", "", "\n", "").Replace(base)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, safe))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if _, err := s.dm.DownloadContainerFile(id, fp, w); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+}
+
+func (s *Server) handleUploadContainerFile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if scope := requestAllowedContainers(r); len(scope) > 0 && !containerAllowedByScope(scope, id) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "container not permitted by grant scope")
+		return
+	}
+	const maxUpload = 50 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1024*1024)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, "invalid upload: "+err.Error())
+		return
+	}
+	file, hdr, err := r.FormFile("file")
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, "file field required")
+		return
+	}
+	defer file.Close()
+	dir, err := docker.CleanContainerPath(r.FormValue("dir"))
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxUpload))
+	if err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	target := path.Join(dir, path.Base(strings.ReplaceAll(hdr.Filename, "\\", "/")))
+	if err := s.dm.WriteContainerFile(id, target, data); err != nil {
+		auth.WriteJSON(w, 400, 40001, nil, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, map[string]any{"path": target, "bytes": len(data)}, "ok")
 }
 
 func (s *Server) handleParseDockerRun(w http.ResponseWriter, r *http.Request) {

@@ -30,6 +30,7 @@ type Site struct {
 	CertID           string             `json:"cert_id"`
 	HTTPSEnabled     bool               `json:"https_enabled"`
 	ForceHTTPS       bool               `json:"force_https"`
+	HTTP3Enabled     bool               `json:"http3_enabled"`
 	Enabled          bool               `json:"enabled"`
 	Status           string             `json:"status"`
 	Conf             string             `json:"conf,omitempty"`
@@ -299,21 +300,26 @@ func (m *Manager) CertPaths(certID string) (certPath, keyPath string) {
 	return "", ""
 }
 
-func (m *Manager) BindCert(siteID, certID string, httpsEnabled, forceHTTPS bool) error {
+func (m *Manager) BindCert(siteID, certID string, httpsEnabled, forceHTTPS bool, http3Opt ...bool) error {
 	var s Site
 	var domJSON, vp, optJSON string
-	var ws, en int
-	err := m.st.DB.QueryRow(`SELECT id, node_id, name, domains_json, engine, site_type, root_dir, proxy_target, websocket_enabled, vhost_path, COALESCE(extra_conf,''), COALESCE(extra_conf_path,''), COALESCE(options_json,'{}'), enabled FROM websites WHERE id=?`, siteID).
-		Scan(&s.ID, &s.NodeID, &s.Name, &domJSON, &s.Engine, &s.SiteType, &s.RootDir, &s.ProxyTarget, &ws, &vp, &s.ExtraConf, &s.ExtraConfPath, &optJSON, &en)
+	var ws, h3, en int
+	err := m.st.DB.QueryRow(`SELECT id, node_id, name, domains_json, engine, site_type, root_dir, proxy_target, websocket_enabled, COALESCE(http3_enabled,0), vhost_path, COALESCE(extra_conf,''), COALESCE(extra_conf_path,''), COALESCE(options_json,'{}'), enabled FROM websites WHERE id=?`, siteID).
+		Scan(&s.ID, &s.NodeID, &s.Name, &domJSON, &s.Engine, &s.SiteType, &s.RootDir, &s.ProxyTarget, &ws, &h3, &vp, &s.ExtraConf, &s.ExtraConfPath, &optJSON, &en)
 	if err != nil {
 		return err
 	}
 	_ = json.Unmarshal([]byte(domJSON), &s.Domains)
 	s.WebsocketEnabled = ws == 1
+	s.HTTP3Enabled = h3 == 1
+	if len(http3Opt) > 0 {
+		s.HTTP3Enabled = http3Opt[0]
+	}
 	s.Enabled = en == 1
 	s.CertID = certID
 	s.HTTPSEnabled = httpsEnabled && certID != ""
 	s.ForceHTTPS = forceHTTPS && s.HTTPSEnabled
+	s.HTTP3Enabled = s.HTTP3Enabled && s.HTTPSEnabled
 	s.Options = decodeSiteOptions(optJSON)
 	cp, kp := m.CertPaths(certID)
 	if s.HTTPSEnabled && cp == "" {
@@ -344,15 +350,18 @@ func (m *Manager) BindCert(siteID, certID string, httpsEnabled, forceHTTPS bool)
 	if certID != "" {
 		cRef = certID
 	}
-	httpsInt, forceInt := 0, 0
+	httpsInt, forceInt, h3Int := 0, 0, 0
 	if s.HTTPSEnabled {
 		httpsInt = 1
 	}
 	if s.ForceHTTPS {
 		forceInt = 1
 	}
-	_, _ = m.st.DB.Exec(`UPDATE websites SET cert_id=?, https_enabled=?, force_https=?, custom_conf=?, updated_at=? WHERE id=?`,
-		cRef, httpsInt, forceInt, conf, time.Now().Unix(), siteID)
+	if s.HTTP3Enabled {
+		h3Int = 1
+	}
+	_, _ = m.st.DB.Exec(`UPDATE websites SET cert_id=?, https_enabled=?, force_https=?, http3_enabled=?, custom_conf=?, updated_at=? WHERE id=?`,
+		cRef, httpsInt, forceInt, h3Int, conf, time.Now().Unix(), siteID)
 	if s.Enabled {
 		_, _ = m.Reload()
 	}
@@ -480,7 +489,7 @@ func (m *Manager) SaveConfWithExtra(siteID, content string, extraContent *string
 }
 
 func (m *Manager) List() ([]Site, error) {
-	rows, err := m.st.DB.Query(`SELECT id, node_id, name, domains_json, engine, site_type, root_dir, proxy_target, websocket_enabled, COALESCE(cert_id,''), https_enabled, force_https, enabled, status, custom_conf, vhost_path, COALESCE(extra_conf,''), COALESCE(extra_conf_path,''), COALESCE(options_json,'{}'), COALESCE(security_json,'{}') FROM websites ORDER BY created_at DESC`)
+	rows, err := m.st.DB.Query(`SELECT id, node_id, name, domains_json, engine, site_type, root_dir, proxy_target, websocket_enabled, COALESCE(cert_id,''), https_enabled, force_https, COALESCE(http3_enabled,0), enabled, status, custom_conf, vhost_path, COALESCE(extra_conf,''), COALESCE(extra_conf_path,''), COALESCE(options_json,'{}'), COALESCE(security_json,'{}') FROM websites ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -489,12 +498,13 @@ func (m *Manager) List() ([]Site, error) {
 	for rows.Next() {
 		var s Site
 		var domJSON, secJSON, optJSON string
-		var ws, https, fhttps, en int
-		if rows.Scan(&s.ID, &s.NodeID, &s.Name, &domJSON, &s.Engine, &s.SiteType, &s.RootDir, &s.ProxyTarget, &ws, &s.CertID, &https, &fhttps, &en, &s.Status, &s.Conf, &s.VhostPath, &s.ExtraConf, &s.ExtraConfPath, &optJSON, &secJSON) == nil {
+		var ws, https, fhttps, h3, en int
+		if rows.Scan(&s.ID, &s.NodeID, &s.Name, &domJSON, &s.Engine, &s.SiteType, &s.RootDir, &s.ProxyTarget, &ws, &s.CertID, &https, &fhttps, &h3, &en, &s.Status, &s.Conf, &s.VhostPath, &s.ExtraConf, &s.ExtraConfPath, &optJSON, &secJSON) == nil {
 			_ = json.Unmarshal([]byte(domJSON), &s.Domains)
 			s.WebsocketEnabled = ws == 1
 			s.HTTPSEnabled = https == 1
 			s.ForceHTTPS = fhttps == 1
+			s.HTTP3Enabled = h3 == 1
 			s.Enabled = en == 1
 			s.Options = decodeSiteOptions(optJSON)
 			s.Security = decodeSiteSecurity(m.st, secJSON, true)
@@ -604,15 +614,19 @@ func (m *Manager) Create(s Site) (Site, error) {
 	if s.ForceHTTPS {
 		fhttpsInt = 1
 	}
+	h3Int := 0
+	if s.HTTP3Enabled && s.HTTPSEnabled {
+		h3Int = 1
+	}
 	var cRef any
 	if s.CertID != "" {
 		cRef = s.CertID
 	}
 
 	now := time.Now().Unix()
-	_, err := m.st.DB.Exec(`INSERT INTO websites(id, node_id, name, domains_json, engine, site_type, listen_ports_json, root_dir, proxy_target, websocket_enabled, cert_id, https_enabled, force_https, custom_conf, vhost_path, extra_conf, extra_conf_path, options_json, enabled, status, created_at, updated_at)
-		VALUES (?, 'local', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, ?)`,
-		s.ID, s.Name, string(domJSON), s.Engine, s.SiteType, string(portsJSON), s.RootDir, s.ProxyTarget, wsInt, cRef, httpsInt, fhttpsInt, s.Conf, vhostPath, s.ExtraConf, extraPath, string(optJSON), now, now)
+	_, err := m.st.DB.Exec(`INSERT INTO websites(id, node_id, name, domains_json, engine, site_type, listen_ports_json, root_dir, proxy_target, websocket_enabled, cert_id, https_enabled, force_https, http3_enabled, custom_conf, vhost_path, extra_conf, extra_conf_path, options_json, enabled, status, created_at, updated_at)
+		VALUES (?, 'local', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, ?)`,
+		s.ID, s.Name, string(domJSON), s.Engine, s.SiteType, string(portsJSON), s.RootDir, s.ProxyTarget, wsInt, cRef, httpsInt, fhttpsInt, h3Int, s.Conf, vhostPath, s.ExtraConf, extraPath, string(optJSON), now, now)
 	if err != nil {
 		_ = os.Remove(vhostPath)
 		if wroteExtra {

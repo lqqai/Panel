@@ -42,6 +42,7 @@ interface Site {
   websocket_enabled: boolean
   https_enabled: boolean
   force_https: boolean
+  http3_enabled?: boolean
   enabled: boolean
   status: string
   vhost_path?: string
@@ -926,7 +927,7 @@ export function WebsitesView({
                                 setSslForce(true)
                               }}
                             >
-                              {s.https_enabled ? 'HTTPS ✓' : 'SSL'}
+                              {s.https_enabled ? (s.http3_enabled ? 'HTTPS · H3 ✓' : 'HTTPS ✓') : 'SSL'}
                             </Button>
                             <Button
                               size="sm"

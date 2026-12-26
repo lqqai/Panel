@@ -798,6 +798,7 @@ func (s *Server) handleWebsiteSSL(w http.ResponseWriter, r *http.Request) {
 		CertID       string `json:"cert_id"`
 		HTTPSEnabled bool   `json:"https_enabled"`
 		ForceHTTPS   bool   `json:"force_https"`
+		HTTP3Enabled *bool  `json:"http3_enabled,omitempty"`
 		CertPEM      string `json:"cert_pem,omitempty"`
 		KeyPEM       string `json:"key_pem,omitempty"`
 	}
@@ -835,7 +836,11 @@ func (s *Server) handleWebsiteSSL(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.wm.BindCert(r.PathValue("id"), req.CertID, req.HTTPSEnabled, req.ForceHTTPS); err != nil {
+	var h3Opts []bool
+	if req.HTTP3Enabled != nil {
+		h3Opts = []bool{*req.HTTP3Enabled}
+	}
+	if err := s.wm.BindCert(r.PathValue("id"), req.CertID, req.HTTPSEnabled, req.ForceHTTPS, h3Opts...); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return
 	}

@@ -1,5 +1,5 @@
 import { detectLang, translateErrorCode } from './i18n'
-import { getActiveServerBase } from './serverProfiles'
+import { clearActiveProfileToken, getActiveProfile, getActiveServerBase, isNativeAppHost } from './serverProfiles'
 
 function resolveApiUrl(path: string): string {
   const base = getActiveServerBase()
@@ -119,6 +119,17 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
     }
     headers.set('X-Node-ID', opts.nodeId ?? activeNodeId)
     headers.set('X-Requested-With', 'Panel')
+    const activeProf = getActiveProfile()
+    const mobileClient = isNativeAppHost() || Boolean(activeProf?.url)
+    if (mobileClient) {
+      headers.set('X-Panel-Client', 'mobile-app')
+    }
+    if (activeProf?.token && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${activeProf.token}`)
+    }
+    if (activeProf?.entranceCode && !headers.has('X-Entrance-Code')) {
+      headers.set('X-Entrance-Code', activeProf.entranceCode)
+    }
     if (opts.confirm) {
       headers.set('X-Confirm-Action', 'true')
     }
@@ -133,6 +144,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
       })
 
       if (res.status === 401 && !isAuthEndpoint) {
+        clearActiveProfileToken()
         window.dispatchEvent(new CustomEvent('panel:unauthorized'))
         throw new ApiError('登录状态已过期，请重新登录', 40101, 401)
       }
@@ -220,20 +232,23 @@ export function wsURL(path: string, nodeId?: string): string {
       // fall back to current origin
     }
   }
-  const sep = path.includes('?') ? '&' : '?'
   const nid = nodeId ?? activeNodeId
-  const nodeParam = nid && nid !== 'local' ? `${sep}node_id=${encodeURIComponent(nid)}` : ''
-  return `${proto}//${host}${path}${nodeParam}`
+  const params: string[] = []
+  if (nid && nid !== 'local') params.push(`node_id=${encodeURIComponent(nid)}`)
+  const tok = getActiveProfile()?.token
+  if (tok) params.push(`token=${encodeURIComponent(tok)}`)
+  if (params.length === 0) return `${proto}//${host}${path}`
+  const sep = path.includes('?') ? '&' : '?'
+  return `${proto}//${host}${path}${sep}${params.join('&')}`
 }
 
 export function downloadURL(path: string, nodeId?: string): string {
   const nid = nodeId ?? activeNodeId
-  const full = resolveApiUrl(path)
-  if (!nid || nid === 'local' || full.includes('node_id=')) {
-    return full
+  let full = resolveApiUrl(path)
+  if (nid && nid !== 'local' && !full.includes('node_id=')) {
+    full = `${full}${full.includes('?') ? '&' : '?'}node_id=${encodeURIComponent(nid)}`
   }
-  const sep = full.includes('?') ? '&' : '?'
-  return `${full}${sep}node_id=${encodeURIComponent(nid)}`
+  return full
 }
 
 export async function copyText(text: string): Promise<boolean> {

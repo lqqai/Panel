@@ -40,6 +40,7 @@ type Principal struct {
 	Role            string // "admin" | "viewer" | custom role name
 	SessionID       string
 	ViaAPITok       bool
+	ViaBearer       bool
 	TokenScope      string
 	Permissions     map[string][]string
 	NodeGrants      []string
@@ -486,10 +487,17 @@ func (a *Service) createSession(userID, ip, ua string) (string, error) {
 
 func (a *Service) AuthenticateRequest(r *http.Request) (*Principal, bool) {
 	tok := ""
+	viaBearer := false
 	if authHdr := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(strings.ToLower(authHdr), "bearer ") {
 		tok = strings.TrimSpace(authHdr[7:])
+		viaBearer = tok != ""
 	} else if c, err := r.Cookie(SessionCookieName); err == nil {
 		tok = strings.TrimSpace(c.Value)
+	} else if strings.HasPrefix(r.URL.Path, "/ws/") {
+		if qt := strings.TrimSpace(r.URL.Query().Get("token")); qt != "" {
+			tok = qt
+			viaBearer = true
+		}
 	}
 	if tok == "" {
 		return nil, false
@@ -544,6 +552,7 @@ func (a *Service) AuthenticateRequest(r *http.Request) (*Principal, bool) {
 		Username:        username,
 		Role:            NormalizeRoleKey(role),
 		SessionID:       sid,
+		ViaBearer:       viaBearer,
 		Permissions:     parsePermissionsMap(permsRaw),
 		NodeGrants:      parseJSONStringList(nodeGrantsRaw),
 		ContainerGrants: parseContainerGrants(contGrantsRaw),

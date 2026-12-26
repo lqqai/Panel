@@ -235,6 +235,11 @@ func checkCSRF(r *http.Request, isHTTPS bool) bool {
 		}
 	}
 	if strings.TrimSpace(r.Header.Get("Origin")) != "" {
+		orig := strings.ToLower(strings.TrimSpace(r.Header.Get("Origin")))
+		if strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Panel-Client")), "mobile-app") &&
+			(orig == "capacitor://localhost" || orig == "ionic://localhost") {
+			return true
+		}
 		return checkSameOrigin(r, isHTTPS)
 	}
 	if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
@@ -338,6 +343,11 @@ func (a *Service) CheckEntrance(r *http.Request) bool {
 	if code == "" {
 		return true
 	}
+	if hdr := strings.Trim(strings.TrimSpace(r.Header.Get("X-Entrance-Code")), "/"); hdr != "" {
+		if subtle.ConstantTimeCompare([]byte(hdr), []byte(code)) == 1 {
+			return true
+		}
+	}
 	c, err := r.Cookie(EntranceCookieName)
 	if err != nil {
 		return false
@@ -370,7 +380,7 @@ func (a *Service) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 			WriteJSON(w, http.StatusUnauthorized, 40101, nil, "authentication required")
 			return
 		}
-		if !p.ViaAPITok && !a.CheckCSRF(r) {
+		if !p.ViaAPITok && !p.ViaBearer && !a.CheckCSRF(r) {
 			WriteJSON(w, http.StatusForbidden, 40305, nil, "CSRF validation failed: cross-origin request blocked")
 			return
 		}

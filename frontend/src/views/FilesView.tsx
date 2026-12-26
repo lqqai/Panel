@@ -40,6 +40,7 @@ import {
 import { CodeEditor, detectCodeLang } from '../components/CodeEditor'
 import { NodeSummary } from '../components/Shell'
 import { FileModals } from '../components/files/FileModals'
+import { FileShareModal } from '../components/files/FileShareModal'
 
 interface FileEntry {
   name: string
@@ -241,6 +242,8 @@ export function FilesView({
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; pane: 'left' | 'right'; entry: FileEntry } | null>(null)
 
   const [trashMode, setTrashMode] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [sharePath, setSharePath] = useState('')
   const [trashItems, setTrashItems] = useState<TrashItem[]>([])
   const [openTabs, setOpenTabs] = useState<{ path: string; name: string; content: string; dirty: boolean; nodeId: string; readOnly?: boolean }[]>([])
   const [activeTabKey, setActiveTabKey] = useState('')
@@ -910,15 +913,29 @@ export function FilesView({
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         {!en.is_dir && (
-                          <a
-                            title={t('下载', 'Download')}
-                            aria-label={t('下载', 'Download')}
-                            className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
-                            href={downloadURL(`/api/v1/files/download?path=${encodeURIComponent(en.path)}`, panes[paneKey].nodeId)}
-                            download={en.name}
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                          </a>
+                          <>
+                            <button
+                              type="button"
+                              title={t('生成外链分享', 'Share Link')}
+                              aria-label={t('生成外链分享', 'Share Link')}
+                              className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                              onClick={() => {
+                                setSharePath(en.path)
+                                setShareOpen(true)
+                              }}
+                            >
+                              <Link2 className="w-3.5 h-3.5" />
+                            </button>
+                            <a
+                              title={t('下载', 'Download')}
+                              aria-label={t('下载', 'Download')}
+                              className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
+                              href={downloadURL(`/api/v1/files/download?path=${encodeURIComponent(en.path)}`, panes[paneKey].nodeId)}
+                              download={en.name}
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </a>
+                          </>
                         )}
                         <button
                           type="button"
@@ -1024,6 +1041,16 @@ export function FilesView({
               {t('远程拉取', 'Remote Fetch')}
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            onPress={() => {
+              setSharePath('')
+              setShareOpen(true)
+            }}
+          >
+            <Link2 className="w-3 h-3" /> {t('外链分享', 'Shares')}
+          </Button>
           <Button
             size="sm"
             variant={trashMode ? 'primary' : 'outline'}
@@ -1354,6 +1381,16 @@ export function FilesView({
         </div>
       )}
 
+      {shareOpen && (
+        <FileShareModal
+          initialPath={sharePath}
+          onClose={() => {
+            setShareOpen(false)
+            setSharePath('')
+          }}
+          toast={toast}
+        />
+      )}
       <FileModals
         activeCwd={panes[activePane].cwd}
         activeNodeId={panes[activePane].nodeId}

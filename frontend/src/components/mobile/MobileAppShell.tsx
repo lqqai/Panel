@@ -14,6 +14,8 @@ import {
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
+import { isMobileAppLockEnabled } from '../../lib/serverProfiles'
+import { isPasskeySupported, loginWithPasskey } from '../../lib/webauthn'
 import { CountryFlag } from '../CountryFlag'
 import { NavKey, NodeSummary } from '../Shell'
 import { MobileAppsScreen } from './MobileAppsScreen'
@@ -83,6 +85,7 @@ export function MobileAppShell({
   const [inSubPage, setInSubPage] = useState(false)
   const [bannerDismissed, setBannerDismissed] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
+  const [locked, setLocked] = useState(() => isMobileAppLockEnabled() && isPasskeySupported())
   const [pullDist, setPullDist] = useState(0)
   const [refreshTick, setRefreshTick] = useState(0)
   const touchStartYRef = useRef<number | null>(null)
@@ -150,6 +153,30 @@ export function MobileAppShell({
 
   return (
     <div className="h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden">
+      {locked && (
+        <div className="fixed inset-0 z-50 bg-[var(--bg)] flex flex-col items-center justify-center p-6 gap-4 text-center">
+          <div className="text-[18px] font-semibold">{t('Panel 已锁定', 'Panel Locked')}</div>
+          <div className="text-[12.5px] text-[var(--text-muted)]">{t('请使用 Face ID / Touch ID / Passkey 解锁继续操作', 'Authenticate with Passkey to unlock')}</div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="primary"
+              onPress={async () => {
+                try {
+                  await loginWithPasskey(username)
+                  setLocked(false)
+                } catch (err) {
+                  toast(err instanceof Error ? err.message : String(err), true)
+                }
+              }}
+            >
+              {t('Passkey 解锁', 'Unlock with Passkey')}
+            </Button>
+            <Button variant="outline" onPress={onLogout}>
+              {t('退出登录', 'Sign Out')}
+            </Button>
+          </div>
+        </div>
+      )}
       {/* iOS Top Navigation Bar */}
       <header className="relative z-30 shrink-0 pt-safe bg-[var(--bg-elevated)] border-b border-[var(--border)]">
         <div className="h-14 px-3.5 flex items-center justify-between gap-2">

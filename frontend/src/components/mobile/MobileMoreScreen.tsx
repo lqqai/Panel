@@ -25,10 +25,13 @@ import { navigateTo } from '../../lib/nav'
 import {
   ServerProfile,
   addServerProfile,
+  getActiveProfile,
   getActiveServerBase,
+  isMobileAppLockEnabled,
   listServerProfiles,
   removeServerProfile,
   setActiveServerBase,
+  setMobileAppLockEnabled,
 } from '../../lib/serverProfiles'
 import { NavKey } from '../Shell'
 import { HeroSwitch, Modal } from '../UiPrimitives'
@@ -100,6 +103,9 @@ export function MobileMoreScreen({
   const [activeServer, setActiveServer] = useState(() => getActiveServerBase())
   const [srvName, setSrvName] = useState('')
   const [srvUrl, setSrvUrl] = useState('')
+  const [srvEnt, setSrvEnt] = useState('')
+  const [appLock, setAppLock] = useState(() => isMobileAppLockEnabled())
+  const activeProf = getActiveProfile()
 
   return (
     <div className="space-y-5 pb-6">
@@ -237,8 +243,23 @@ export function MobileMoreScreen({
           <GroupRow
             icon={<Server className="w-4 h-4" />}
             label={t('多主控服务器', 'Master Servers')}
-            trailing={<span className="mono text-[11px] truncate max-w-[110px]">{activeServer || t('当前', 'Current')}</span>}
+            trailing={<span className="mono text-[11px] truncate max-w-[110px]">{activeProf?.token ? t('Token 会话', 'Token') : activeServer || t('当前', 'Current')}</span>}
             onClick={() => setSrvModal(true)}
+          />
+          <GroupRow
+            icon={<ShieldCheck className="w-4 h-4" />}
+            label={t('Face ID / Passkey 应用锁', 'App Privacy Lock')}
+            trailing={
+              <HeroSwitch
+                ariaLabel={t('切换应用锁', 'Toggle app lock')}
+                checked={appLock}
+                onChange={(v) => {
+                  setAppLock(v)
+                  setMobileAppLockEnabled(v)
+                  toast(v ? t('已启用应用隐私锁', 'App lock enabled') : t('已关闭应用隐私锁', 'App lock disabled'))
+                }}
+              />
+            }
           />
           <GroupRow
             icon={<ShieldCheck className="w-4 h-4" />}
@@ -321,15 +342,17 @@ export function MobileMoreScreen({
             <div className="space-y-2 pt-2 border-t border-[var(--border)]">
               <Input className="w-full h-8" placeholder={t('备注名称', 'Server name')} value={srvName} onChange={(e) => setSrvName(e.target.value)} />
               <Input className="mono w-full h-8" placeholder="https://panel.example.com" value={srvUrl} onChange={(e) => setSrvUrl(e.target.value)} />
+              <Input className="mono w-full h-8" placeholder={t('安全入口码（可选，如 panel）', 'Entrance code (optional)')} value={srvEnt} onChange={(e) => setSrvEnt(e.target.value)} />
               <Button
                 size="sm"
                 variant="primary"
                 fullWidth
                 isDisabled={!srvUrl.trim()}
                 onPress={() => {
-                  setProfiles(addServerProfile(srvName, srvUrl))
+                  setProfiles(addServerProfile(srvName, srvUrl, srvEnt))
                   setSrvName('')
                   setSrvUrl('')
+                  setSrvEnt('')
                 }}
               >
                 {t('添加主控地址', 'Add Server')}

@@ -29,6 +29,7 @@ import { AppStore } from './AppStore'
 const SwarmTab = lazy(() => import('../components/orchestrators/SwarmTab').then((m) => ({ default: m.SwarmTab })))
 const K3sTab = lazy(() => import('../components/orchestrators/K3sTab').then((m) => ({ default: m.K3sTab })))
 const GitDeployTab = lazy(() => import('../components/containers/GitDeployTab').then((m) => ({ default: m.GitDeployTab })))
+import { ContainerFilesModal } from '../components/containers/ContainerFilesModal'
 import {
   ConfirmDialog,
   EmptyBox,
@@ -99,6 +100,7 @@ export function ContainersView({
   const [quotaTarget, setQuotaTarget] = useState<ContainerItem | null>(null)
   const [quotaCPUs, setQuotaCPUs] = useState('0')
   const [quotaMemMB, setQuotaMemMB] = useState('0')
+  const [filesTarget, setFilesTarget] = useState<ContainerItem | null>(null)
   const { info: rtInfo, reload: reloadRtInfo } = useRuntimeInfo()
   const [rtModalOpen, setRtModalOpen] = useState(false)
   const orchTabs = visibleOrchestratorTabs(rtInfo)
@@ -1377,6 +1379,9 @@ export function ContainersView({
                         <Button size="sm" variant="outline" onPress={() => openLogs(c)}>
                           {t('日志')}
                         </Button>
+                        <Button size="sm" variant="outline" onPress={() => setFilesTarget(c)}>
+                          {t('文件', 'Files')}
+                        </Button>
                         {!isViewer && c.state === 'running' && (
                           <Button size="sm" variant="outline" onPress={() => setExecTarget(c)}>
                             {t('终端')}
@@ -2060,6 +2065,16 @@ export function ContainersView({
         <Suspense fallback={<LoadingCard rows={5} />}>
           <GitDeployTab toast={toast} isViewer={isViewer} />
         </Suspense>
+      )}
+
+      {filesTarget && (
+        <ContainerFilesModal
+          containerId={filesTarget.id}
+          containerName={filesTarget.name}
+          isViewer={isViewer}
+          onClose={() => setFilesTarget(null)}
+          toast={toast}
+        />
       )}
 
       {quotaTarget && (

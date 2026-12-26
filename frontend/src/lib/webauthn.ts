@@ -1,4 +1,5 @@
 import { api } from './api'
+import { setActiveProfileToken } from './serverProfiles'
 
 function b64uToBuf(b64u: string): ArrayBuffer {
   const pad = '='.repeat((4 - (b64u.length % 4)) % 4)
@@ -100,7 +101,7 @@ export async function loginWithPasskey(username?: string): Promise<void> {
 
   if (!assertion) throw new Error('Passkey 验证已取消')
   const resp = assertion.response as AuthenticatorAssertionResponse
-  await api('/api/v1/auth/passkeys/login/finish', {
+  const res = await api<{ session_token?: string }>('/api/v1/auth/passkeys/login/finish', {
     method: 'POST',
     nodeId: 'local',
     body: JSON.stringify({
@@ -110,4 +111,7 @@ export async function loginWithPasskey(username?: string): Promise<void> {
       signature: bufToB64u(resp.signature),
     }),
   })
+  if (res?.session_token) {
+    setActiveProfileToken(res.session_token)
+  }
 }

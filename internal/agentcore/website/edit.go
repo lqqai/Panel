@@ -48,9 +48,9 @@ func (m *Manager) IsMainConfCustomized(site Site) bool {
 func (m *Manager) Update(id string, in Site, forceOverwrite bool, actor string) (Site, error) {
 	var cur Site
 	var domJSON, optJSON string
-	var ws, https, fhttps, en int
-	err := m.st.DB.QueryRow(`SELECT id, node_id, name, domains_json, engine, site_type, root_dir, proxy_target, websocket_enabled, COALESCE(cert_id,''), https_enabled, force_https, vhost_path, COALESCE(extra_conf,''), COALESCE(extra_conf_path,''), COALESCE(options_json,'{}'), enabled FROM websites WHERE id=?`, id).
-		Scan(&cur.ID, &cur.NodeID, &cur.Name, &domJSON, &cur.Engine, &cur.SiteType, &cur.RootDir, &cur.ProxyTarget, &ws, &cur.CertID, &https, &fhttps, &cur.VhostPath, &cur.ExtraConf, &cur.ExtraConfPath, &optJSON, &en)
+	var ws, https, fhttps, h3, en int
+	err := m.st.DB.QueryRow(`SELECT id, node_id, name, domains_json, engine, site_type, root_dir, proxy_target, websocket_enabled, COALESCE(cert_id,''), https_enabled, force_https, COALESCE(http3_enabled,0), vhost_path, COALESCE(extra_conf,''), COALESCE(extra_conf_path,''), COALESCE(options_json,'{}'), enabled FROM websites WHERE id=?`, id).
+		Scan(&cur.ID, &cur.NodeID, &cur.Name, &domJSON, &cur.Engine, &cur.SiteType, &cur.RootDir, &cur.ProxyTarget, &ws, &cur.CertID, &https, &fhttps, &h3, &cur.VhostPath, &cur.ExtraConf, &cur.ExtraConfPath, &optJSON, &en)
 	if err != nil {
 		return cur, err
 	}
@@ -58,6 +58,7 @@ func (m *Manager) Update(id string, in Site, forceOverwrite bool, actor string) 
 	cur.WebsocketEnabled = ws == 1
 	cur.HTTPSEnabled = https == 1
 	cur.ForceHTTPS = fhttps == 1
+	cur.HTTP3Enabled = h3 == 1
 	cur.Enabled = en == 1
 	cur.Options = decodeSiteOptions(optJSON)
 	cur.Security = m.LoadSiteSecurity(id)
@@ -82,6 +83,7 @@ func (m *Manager) Update(id string, in Site, forceOverwrite bool, actor string) 
 	updated.CertID = cur.CertID
 	updated.HTTPSEnabled = cur.HTTPSEnabled
 	updated.ForceHTTPS = cur.ForceHTTPS
+	updated.HTTP3Enabled = in.HTTP3Enabled
 	updated.Enabled = cur.Enabled
 	updated.Security = cur.Security
 
@@ -135,12 +137,15 @@ func (m *Manager) Update(id string, in Site, forceOverwrite bool, actor string) 
 		ports = append(ports, 443)
 	}
 	portsJSON, _ := json.Marshal(ports)
-	wsInt := 0
+	wsInt, h3Int := 0, 0
 	if updated.WebsocketEnabled {
 		wsInt = 1
 	}
-	_, err = m.st.DB.Exec(`UPDATE websites SET name=?, domains_json=?, site_type=?, listen_ports_json=?, root_dir=?, proxy_target=?, websocket_enabled=?, options_json=?, custom_conf=?, updated_at=? WHERE id=?`,
-		updated.Name, string(nextDomJSON), updated.SiteType, string(portsJSON), updated.RootDir, updated.ProxyTarget, wsInt, string(nextOptJSON), conf, time.Now().Unix(), id)
+	if updated.HTTP3Enabled {
+		h3Int = 1
+	}
+	_, err = m.st.DB.Exec(`UPDATE websites SET name=?, domains_json=?, site_type=?, listen_ports_json=?, root_dir=?, proxy_target=?, websocket_enabled=?, http3_enabled=?, options_json=?, custom_conf=?, updated_at=? WHERE id=?`,
+		updated.Name, string(nextDomJSON), updated.SiteType, string(portsJSON), updated.RootDir, updated.ProxyTarget, wsInt, h3Int, string(nextOptJSON), conf, time.Now().Unix(), id)
 	if err != nil {
 		_ = os.WriteFile(targetVP, prev, 0o644)
 		return cur, err

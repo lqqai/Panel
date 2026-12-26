@@ -10,6 +10,7 @@ import {
   getActiveServerBase,
   listServerProfiles,
   removeServerProfile,
+  setActiveProfileToken,
   setActiveServerBase,
 } from '../lib/serverProfiles'
 import { PanelLogo } from './PanelLogo'
@@ -44,6 +45,7 @@ export function AuthGate({
   const [activeServer, setActiveServer] = useState(() => getActiveServerBase())
   const [srvName, setSrvName] = useState('')
   const [srvUrl, setSrvUrl] = useState('')
+  const [srvEnt, setSrvEnt] = useState('')
   const passkeyOK = isPasskeySupported()
 
   useEffect(() => {
@@ -83,10 +85,11 @@ export function AuthGate({
     setError('')
     setLoading(true)
     try {
-      const res = await api<{ require_2fa: boolean; mfa_ticket?: string; token?: string }>('/api/v1/auth/login', {
+      const res = await api<{ require_2fa: boolean; mfa_ticket?: string; session_token?: string }>('/api/v1/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       })
+      if (res.session_token) setActiveProfileToken(res.session_token)
       if (res.require_2fa && res.mfa_ticket) {
         setMfaTicket(res.mfa_ticket)
       } else {
@@ -108,10 +111,11 @@ export function AuthGate({
     setError('')
     setLoading(true)
     try {
-      await api('/api/v1/auth/2fa/verify', {
+      const vRes = await api<{ session_token?: string }>('/api/v1/auth/2fa/verify', {
         method: 'POST',
         body: JSON.stringify({ mfa_ticket: mfaTicket, code: totpCode }),
       })
+      if (vRes?.session_token) setActiveProfileToken(vRes.session_token)
       onAuthenticated()
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
@@ -276,21 +280,27 @@ export function AuthGate({
                         </button>
                       </div>
                     ))}
-                    <div className="flex gap-1.5 pt-1">
-                      <Input className="h-7 flex-1 text-[11px]" placeholder={t('名称', 'Name')} value={srvName} onChange={(e) => setSrvName(e.target.value)} />
-                      <Input className="mono h-7 flex-[2] text-[11px]" placeholder="https://panel.example.com" value={srvUrl} onChange={(e) => setSrvUrl(e.target.value)} />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onPress={() => {
-                          if (!srvUrl.trim()) return
-                          setProfiles(addServerProfile(srvName, srvUrl))
-                          setSrvName('')
-                          setSrvUrl('')
-                        }}
-                      >
-                        {t('添加', 'Add')}
-                      </Button>
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex gap-1.5">
+                        <Input className="h-7 flex-1 text-[11px]" placeholder={t('名称', 'Name')} value={srvName} onChange={(e) => setSrvName(e.target.value)} />
+                        <Input className="mono h-7 flex-[2] text-[11px]" placeholder="https://panel.example.com" value={srvUrl} onChange={(e) => setSrvUrl(e.target.value)} />
+                      </div>
+                      <div className="flex gap-1.5">
+                        <Input className="mono h-7 flex-1 text-[11px]" placeholder={t('安全入口码（可选，如 panel）', 'Entrance code (optional)')} value={srvEnt} onChange={(e) => setSrvEnt(e.target.value)} />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={() => {
+                            if (!srvUrl.trim()) return
+                            setProfiles(addServerProfile(srvName, srvUrl, srvEnt))
+                            setSrvName('')
+                            setSrvUrl('')
+                            setSrvEnt('')
+                          }}
+                        >
+                          {t('添加', 'Add')}
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 )}

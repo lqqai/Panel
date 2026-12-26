@@ -793,4 +793,39 @@ CREATE TABLE IF NOT EXISTS webauthn_credentials (
     last_used_at    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_webauthn_user ON webauthn_credentials(user_id);
+
+-- Temporary file share links
+CREATE TABLE IF NOT EXISTS file_shares (
+    id             TEXT PRIMARY KEY,
+    token          TEXT NOT NULL UNIQUE,
+    node_id        TEXT NOT NULL DEFAULT 'local',
+    file_path      TEXT NOT NULL,
+    file_name      TEXT NOT NULL,
+    size_bytes     INTEGER NOT NULL DEFAULT 0,
+    password_hash  TEXT NOT NULL DEFAULT '',
+    max_downloads  INTEGER NOT NULL DEFAULT 0,
+    download_count INTEGER NOT NULL DEFAULT 0,
+    expires_at     INTEGER NOT NULL DEFAULT 0,
+    created_by     TEXT NOT NULL DEFAULT 'admin',
+    created_at     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_file_shares_token ON file_shares(token);
+
+-- WebSSH session recordings (Asciicast v2)
+CREATE TABLE IF NOT EXISTS ssh_recordings (
+    id           TEXT PRIMARY KEY,
+    node_id      TEXT NOT NULL DEFAULT 'local',
+    username     TEXT NOT NULL,
+    target       TEXT NOT NULL,
+    client_ip    TEXT NOT NULL DEFAULT '',
+    cols         INTEGER NOT NULL DEFAULT 80,
+    rows         INTEGER NOT NULL DEFAULT 24,
+    duration_ms  INTEGER NOT NULL DEFAULT 0,
+    size_bytes   INTEGER NOT NULL DEFAULT 0,
+    commands_txt TEXT NOT NULL DEFAULT '',
+    file_path    TEXT NOT NULL,
+    started_at   INTEGER NOT NULL,
+    ended_at     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ssh_recordings_started ON ssh_recordings(started_at DESC);
 `

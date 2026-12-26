@@ -168,3 +168,35 @@ func TestCreatePreviewToggleDeleteSubConfig(t *testing.T) {
 		t.Fatalf("expected extra conf file removed")
 	}
 }
+
+func TestRenderVhostHTTP3QUIC(t *testing.T) {
+	dir := t.TempDir()
+	v, err := vault.LoadOrInit(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(dir, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	mgr := NewManager(st)
+	site := Site{
+		Name:         "h3site",
+		Domains:      []string{"h3.example.com"},
+		SiteType:     "proxy",
+		ProxyTarget:  "http://127.0.0.1:8080",
+		HTTPSEnabled: true,
+		ForceHTTPS:   true,
+		HTTP3Enabled: true,
+	}
+	conf := mgr.renderVhostWithSecurity(site, "/etc/ssl/fullchain.pem", "/etc/ssl/privkey.pem", "")
+	for _, want := range []string{"listen 443 quic;", "http3 on;", `Alt-Svc 'h3=":443"; ma=86400'`} {
+		if !strings.Contains(conf, want) {
+			t.Fatalf("expected HTTP/3 directive %q in conf:\n%s", want, conf)
+		}
+	}
+	if strings.Contains(conf, "reuseport") {
+		t.Fatalf("reuseport must not be emitted per-site:\n%s", conf)
+	}
+}

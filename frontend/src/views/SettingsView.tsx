@@ -1205,6 +1205,15 @@ export function SettingsView({
                   }}
                   label={t('新 IP / 异地登录与爆破封禁自动推送告警', 'Push alerts on new IP logins & brute-force bans')}
                 />
+                <HeroCheckbox
+                  checked={settings.ssh_record_enabled !== 'false'}
+                  onChange={(checked) => {
+                    const next = checked ? 'true' : 'false'
+                    setSettings({ ...settings, ssh_record_enabled: next })
+                    void saveSettings({ ssh_record_enabled: next })
+                  }}
+                  label={t('录制 WebSSH 会话供安全审计回放 (Asciicast v2)', 'Record WebSSH sessions for audit replay')}
+                />
               </div>
             </Card>
 

@@ -22,6 +22,7 @@ export interface EditableSite {
   root_dir: string
   proxy_target: string
   websocket_enabled: boolean
+  http3_enabled?: boolean
   conf_customized?: boolean
   options?: EditableSiteOptions
 }
@@ -44,6 +45,7 @@ export function SiteEditModal({
   const [proxyTarget, setProxyTarget] = useState(site.proxy_target || '')
   const [rootDir, setRootDir] = useState(site.root_dir || '')
   const [wsEnabled, setWsEnabled] = useState(Boolean(site.websocket_enabled))
+  const [http3Enabled, setHttp3Enabled] = useState(Boolean(site.http3_enabled))
   const [listenPort, setListenPort] = useState(String(site.options?.listen_port || 80))
   const [enableIPv6, setEnableIPv6] = useState(site.options?.enable_ipv6 !== false)
   const [maxBodySize, setMaxBodySize] = useState(site.options?.client_max_body_size || '50m')
@@ -69,6 +71,7 @@ export function SiteEditModal({
           proxy_target: siteType === 'proxy' ? proxyTarget.trim() : '',
           root_dir: siteType === 'static' ? rootDir.trim() : '',
           websocket_enabled: wsEnabled,
+          http3_enabled: http3Enabled,
           force_overwrite: forceOverwrite,
           options: {
             listen_port: Number(listenPort) || 80,
@@ -159,6 +162,7 @@ export function SiteEditModal({
           <HeroCheckbox checked={enableIPv6} onChange={setEnableIPv6} label="IPv6" />
           <HeroCheckbox checked={enableGzip} onChange={setEnableGzip} label="Gzip" />
           <HeroCheckbox checked={secHeaders} onChange={setSecHeaders} label={t('安全响应头', 'Security Headers')} />
+          <HeroCheckbox checked={http3Enabled} onChange={setHttp3Enabled} label={t('HTTP/3 (QUIC · 需 UDP 443)', 'HTTP/3 (QUIC)')} />
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button size="sm" variant="outline" onPress={onClose}>

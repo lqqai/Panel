@@ -157,9 +157,9 @@ func (m *Manager) SaveSiteSecurity(siteID string, cfg SiteSecurityConfig) (SiteS
 
 	var s Site
 	var domJSON, vp, optJSON string
-	var ws, https, fhttps, en int
-	err := m.st.DB.QueryRow(`SELECT id, node_id, name, domains_json, engine, site_type, root_dir, proxy_target, websocket_enabled, COALESCE(cert_id,''), https_enabled, force_https, vhost_path, COALESCE(extra_conf,''), COALESCE(extra_conf_path,''), COALESCE(options_json,'{}'), enabled FROM websites WHERE id=?`, siteID).
-		Scan(&s.ID, &s.NodeID, &s.Name, &domJSON, &s.Engine, &s.SiteType, &s.RootDir, &s.ProxyTarget, &ws, &s.CertID, &https, &fhttps, &vp, &s.ExtraConf, &s.ExtraConfPath, &optJSON, &en)
+	var ws, https, fhttps, h3, en int
+	err := m.st.DB.QueryRow(`SELECT id, node_id, name, domains_json, engine, site_type, root_dir, proxy_target, websocket_enabled, COALESCE(cert_id,''), https_enabled, force_https, COALESCE(http3_enabled,0), vhost_path, COALESCE(extra_conf,''), COALESCE(extra_conf_path,''), COALESCE(options_json,'{}'), enabled FROM websites WHERE id=?`, siteID).
+		Scan(&s.ID, &s.NodeID, &s.Name, &domJSON, &s.Engine, &s.SiteType, &s.RootDir, &s.ProxyTarget, &ws, &s.CertID, &https, &fhttps, &h3, &vp, &s.ExtraConf, &s.ExtraConfPath, &optJSON, &en)
 	if err != nil {
 		return cfg, err
 	}
@@ -167,6 +167,7 @@ func (m *Manager) SaveSiteSecurity(siteID string, cfg SiteSecurityConfig) (SiteS
 	s.WebsocketEnabled = ws == 1
 	s.HTTPSEnabled = https == 1
 	s.ForceHTTPS = fhttps == 1
+	s.HTTP3Enabled = h3 == 1
 	s.Enabled = en == 1
 	s.Security = cfg
 	s.Options = decodeSiteOptions(optJSON)
@@ -358,6 +359,14 @@ func (m *Manager) renderVhostWithSecurity(s Site, certPath, keyPath, extraPath s
 		listenHTTP += fmt.Sprintf("    listen [::]:%d;\n", listenPort)
 		listenHTTPS += "    listen [::]:443 ssl;\n"
 	}
+	http3Directives := ""
+	if s.HTTPSEnabled && certPath != "" && keyPath != "" && s.HTTP3Enabled {
+		listenHTTPS += "    listen 443 quic;\n"
+		if enableIPv6 {
+			listenHTTPS += "    listen [::]:443 quic;\n"
+		}
+		http3Directives = "    http3 on;\n    add_header Alt-Svc 'h3=\":443\"; ma=86400' always;\n"
+	}
 
 	headerComment := fmt.Sprintf("# Managed by Panel | Site: %s | Sub-config\n", s.Name)
 	body := baseDirectives.String() + logLines + secLines.String() + extraLine + loc
@@ -367,8 +376,8 @@ func (m *Manager) renderVhostWithSecurity(s Site, certPath, keyPath, extraPath s
 		if s.ForceHTTPS {
 			httpBody = logLines + acmeLoc + "    location / {\n        return 301 https://$host$request_uri;\n    }\n"
 		}
-		return fmt.Sprintf("%sserver {\n%s    server_name %s;\n%s}\n\nserver {\n%s    http2 on;\n    server_name %s;\n    ssl_certificate %s;\n    ssl_certificate_key %s;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_session_cache shared:SSL:10m;\n    ssl_session_timeout 1d;\n%s}\n",
-			headerComment, listenHTTP, serverNames, httpBody, listenHTTPS, serverNames, filepath.ToSlash(certPath), filepath.ToSlash(keyPath), body)
+		return fmt.Sprintf("%sserver {\n%s    server_name %s;\n%s}\n\nserver {\n%s    http2 on;\n%s    server_name %s;\n    ssl_certificate %s;\n    ssl_certificate_key %s;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_session_cache shared:SSL:10m;\n    ssl_session_timeout 1d;\n%s}\n",
+			headerComment, listenHTTP, serverNames, httpBody, listenHTTPS, http3Directives, serverNames, filepath.ToSlash(certPath), filepath.ToSlash(keyPath), body)
 	}
 	return fmt.Sprintf("%sserver {\n%s    server_name %s;\n%s%s}\n", headerComment, listenHTTP, serverNames, acmeLoc, body)
 }

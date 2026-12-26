@@ -92,6 +92,9 @@ func isNodeProxyBypass(path string) bool {
 		"/api/v1/ssh/keys",
 		"/api/v1/ssh/hosts",
 		"/api/v1/files/transfer-node",
+		"/api/v1/files/shares",
+		"/api/v1/security/ssh-recordings",
+		"/api/v1/mobile/",
 		"/api/v1/tasks",
 		"/api/v1/crons",
 		"/api/v1/metrics/prometheus",
@@ -115,6 +118,9 @@ func isStreamProxyPath(path string) bool {
 		return true
 	}
 	if strings.HasPrefix(path, "/api/v1/websites/") && strings.HasSuffix(path, "/deploy-zip") {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/v1/docker/containers/") && (strings.HasSuffix(path, "/files/download") || strings.HasSuffix(path, "/files/upload")) {
 		return true
 	}
 	return false

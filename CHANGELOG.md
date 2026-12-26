@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.12 (2026-12-26)
+
+- **HTTP/3 (QUIC) 完整接线**：打通既有 `http3_enabled` 字段，开启 HTTPS + HTTP/3 时自动生成 `listen 443 quic;`（含 IPv6）、`http3 on;` 与 `Alt-Svc 'h3=":443"; ma=86400' always;`（不加 `reuseport` 避免多站冲突）；站点编辑弹窗与 SSL 绑定支持开关，站点列表展示 `HTTPS · H3 ✓` 标识。
+- **文件临时外链分享**：新增 `file_shares` 表与公开分享页 `/share/{token}`，支持提取码校验、有效期（1h / 24h / 7d / 30d / 永久）、最大下载次数原子防超下、一键撤销以及本机与远端节点流式下载。
+- **容器内文件浏览与在线配置编辑**：基于 `docker exec ls` 与 `docker cp` tar 流（无 shell 拼接注入、兼容精简镜像与已停止容器、遵循容器级 RBAC 授权范围），支持目录浏览、`CodeEditor` 在线编辑保存、单文件上传与下载。
+- **WebSSH 会话录像与审计回放**：新增 `ssh_recordings` 表与 Asciicast v2 `.cast` 录制器（覆盖 SSH 主机、远端节点 PTY 与本机 PTY），支持在「审计日志 → SSH 录像」中按命令/目标检索、播放/暂停/`1x-4x` 倍速/进度条拖动回放及导出 `.cast`，并提供设置页录像开关。
+- **移动端 Bearer Token 会话与 iOS 封装脚手架**：支持 `X-Panel-Client: mobile-app` 返回 `session_token`、`X-Entrance-Code` 安全入口头、WebSocket `?token=` 认证与 Capacitor CORS（`capacitor://localhost` / `ionic://localhost` 及自定义 `mobile_cors_origins`）；新增 Face ID / Passkey 应用隐私锁、`GET /api/v1/mobile/widget-summary` 小组件汇总接口，以及独立 `mobile-ios/` Capacitor 工程骨架。
+
 ## v1.0.11 (2026-12-26)
 
 - **CVE 漏洞扫描全面重构**：移除 11 关键字包白名单与 Go 40 模块上限，按 `${Status}` 仅扫描已安装软件并按 `(源包名, 源版本)` 去重；接入 OSV `next_page_token` 分页（每批 500、最多 10 页）与混合详情拉取（普通包并发走 `POST /v1/query`，超大包如内核优先拉取全部发行版公告与最新 120 条并校验 `modified` 缓存）；归一化 `linux-signed-*` → `linux`、精确匹配 `Ubuntu:24.04:LTS` 与 Go 分支修复版本；内置 FIRST CVSS v3.0/v3.1 基础分计算与 CVSS v4/Ubuntu 严重度解析；扫描前 best-effort 刷新包索引，扩展 `dnf`/`apk` 安全更新并合并零时差 `SEC-UPDATE-*`；独立「暂无补丁高危」Tab 展示未修补 `CRITICAL`/`HIGH` 漏洞。

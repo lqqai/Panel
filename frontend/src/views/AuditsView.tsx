@@ -5,6 +5,7 @@ import { translateDynamic, useI18n } from '../lib/i18n'
 import { navigateTo, useHashSubTab } from '../lib/nav'
 import { TablePagination } from '../components/TablePagination'
 import { SshdGuardPanel } from '../components/ssh/SshdGuardPanel'
+import { SshReplayModal } from '../components/ssh/SshReplayModal'
 import { BanListPanel } from '../components/waf/BanListPanel'
 import { HeroSelect, HeroSwitch, HeroTabs, LoadingCard, Modal, PageShell, PageToolbar, StatusDot, ViewportCard, useConfirmDialog } from '../components/UiPrimitives'
 
@@ -180,6 +181,21 @@ export function AuditsView({
   const [sgManualIP, setSgManualIP] = useState('')
   const [blacklist, setBlacklist] = useState<IPBanItem[]>([])
   const [banIPInput, setBanIPInput] = useState('')
+  const [logSub, setLogSub] = useState<'audit' | 'recordings'>('audit')
+  const [recordings, setRecordings] = useState<
+    { id: string; node_id: string; username: string; target: string; client_ip: string; duration_ms: number; size_bytes: number; commands_txt: string; started_at: number }[]
+  >([])
+  const [recQ, setRecQ] = useState('')
+  const [replayId, setReplayId] = useState('')
+
+  const loadRecordings = async (qStr = recQ) => {
+    if (isViewer) return
+    const res = await api<typeof recordings>(
+      `/api/v1/security/ssh-recordings${qStr.trim() ? `?q=${encodeURIComponent(qStr.trim())}` : ''}`,
+      { nodeId: 'local', silentError: true },
+    ).catch(() => [])
+    setRecordings(res || [])
+  }
 
   const loadBaseline = async () => {
     setBaselineLoading(true)
@@ -344,6 +360,21 @@ export function AuditsView({
                 { key: 'blacklist', label: t('登录黑名单', 'Blacklist') },
                 { key: 'banlist', label: t('WAF 与封禁', 'WAF & Bans') },
                 { key: 'sshd', label: t('sshd 安全', 'sshd Config') },
+              ]}
+            />
+          )}
+          {section === 'logs' && !isViewer && (
+            <HeroTabs
+              variant="secondary"
+              value={logSub}
+              onChange={(k) => {
+                const next = k as 'audit' | 'recordings'
+                setLogSub(next)
+                if (next === 'recordings') void loadRecordings()
+              }}
+              items={[
+                { key: 'audit', label: t('API 审计', 'API Logs') },
+                { key: 'recordings', label: t('SSH 录像', 'SSH Replay') },
               ]}
             />
           )}
@@ -1018,7 +1049,93 @@ export function AuditsView({
         </ViewportCard>
       )}
 
-      {tab === 'logs' &&
+      {tab === 'logs' && logSub === 'recordings' && !isViewer && (
+        <ViewportCard
+          header={
+            <div className="flex flex-wrap items-center gap-2 w-full justify-between">
+              <span className="text-[12px] font-semibold">
+                {t('WebSSH 会话录像 (Asciicast v2)', 'WebSSH Session Recordings')} ({recordings.length})
+              </span>
+              <div className="flex items-center gap-2">
+                <Input
+                  className="mono h-7 w-48"
+                  placeholder={t('搜命令 / 目标 / IP...', 'Search command/target...')}
+                  value={recQ}
+                  onChange={(e) => setRecQ(e.target.value)}
+                />
+                <Button size="sm" variant="outline" onPress={() => void loadRecordings()}>
+                  {t('查询', 'Search')}
+                </Button>
+              </div>
+            </div>
+          }
+        >
+          <div className="table-wrap">
+            <table className="panel-table">
+              <thead>
+                <tr>
+                  <th>{t('时间', 'Time')}</th>
+                  <th>{t('用户 / IP', 'User / IP')}</th>
+                  <th>{t('目标', 'Target')}</th>
+                  <th>{t('时长', 'Duration')}</th>
+                  <th>{t('命令摘要', 'Commands')}</th>
+                  <th className="text-right">{t('操作', 'Actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recordings.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="text-center text-[var(--text-subtle)] py-12">
+                      {t('暂无会话录像（开启 WebSSH 后自动录制）', 'No SSH recordings yet')}
+                    </td>
+                  </tr>
+                )}
+                {recordings.map((rc) => (
+                  <tr key={rc.id}>
+                    <td className="mono text-[11px] text-[var(--text-muted)] whitespace-nowrap">{fmtTime(rc.started_at)}</td>
+                    <td className="mono text-[11px]">
+                      <div>{rc.username}</div>
+                      <div className="text-[10px] text-[var(--text-subtle)]">{rc.client_ip}</div>
+                    </td>
+                    <td className="mono text-[11px]">{rc.target}</td>
+                    <td className="mono text-[11px]">{Math.max(1, Math.round(rc.duration_ms / 1000))}s</td>
+                    <td className="mono text-[11px] text-[var(--text-muted)] max-w-xs truncate" title={rc.commands_txt}>
+                      {rc.commands_txt || '-'}
+                    </td>
+                    <td className="text-right whitespace-nowrap space-x-1.5">
+                      <Button size="sm" variant="primary" onPress={() => setReplayId(rc.id)}>
+                        {t('回放', 'Replay')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onPress={() => {
+                          confirm({
+                            title: t('删除会话录像', 'Delete Recording'),
+                            message: t('确认永久删除该段 WebSSH 录像文件？', 'Permanently delete this SSH recording?'),
+                            danger: true,
+                            onConfirm: async () => {
+                              await api(`/api/v1/security/ssh-recordings/${rc.id}`, { method: 'DELETE', nodeId: 'local' })
+                              toast(t('已删除录像', 'Recording deleted'))
+                              void loadRecordings()
+                            },
+                          })
+                        }}
+                      >
+                        {t('删除', 'Delete')}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ViewportCard>
+      )}
+
+      {replayId && <SshReplayModal recordingId={replayId} onClose={() => setReplayId('')} />}
+
+      {tab === 'logs' && logSub === 'audit' &&
         (!loaded ? (
           <LoadingCard rows={6} />
         ) : (

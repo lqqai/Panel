@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"testing"
 
+	"panel/internal/agentcore/hostsys"
 	"panel/internal/provider"
 	"panel/internal/store"
 	"panel/internal/vault"
 )
 
 func TestCleanContainerPathAndLsParse(t *testing.T) {
+	hostsys.ForceMock = true
+	t.Cleanup(func() { hostsys.ForceMock = false })
 	if p, err := CleanContainerPath("etc//nginx/../nginx/nginx.conf"); err != nil || p != "/etc/nginx/nginx.conf" {
 		t.Fatalf("unexpected cleaned path: %q err=%v", p, err)
 	}

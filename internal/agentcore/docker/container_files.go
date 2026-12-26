@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"panel/internal/agentcore/hostsys"
 )
 
 type ContainerFileEntry struct {
@@ -106,7 +108,7 @@ func (m *Manager) ListContainerFiles(id, dir string) ([]ContainerFileEntry, erro
 	if err != nil {
 		return nil, err
 	}
-	if !m.Available() || runtime.GOOS != "linux" {
+	if !m.Available() || runtime.GOOS != "linux" || hostsys.ForceMock {
 		return []ContainerFileEntry{
 			{Name: "conf.d", Path: path.Join(cleanDir, "conf.d"), IsDir: true, Perm: "drwxr-xr-x", Size: 4096, MTime: "2026-12-26 10:00"},
 			{Name: "config.yml", Path: path.Join(cleanDir, "config.yml"), IsDir: false, Perm: "-rw-r--r--", Size: 256, MTime: "2026-12-26 10:00"},
@@ -128,7 +130,7 @@ func (m *Manager) ReadContainerFile(id, filePath string) (string, int64, bool, e
 	if err != nil {
 		return "", 0, false, err
 	}
-	if !m.Available() || runtime.GOOS != "linux" {
+	if !m.Available() || runtime.GOOS != "linux" || hostsys.ForceMock {
 		mock := "# mock config for " + cleanID + ":" + cleanPath + "\nlisten: 8080\n"
 		return mock, int64(len(mock)), false, nil
 	}
@@ -179,7 +181,7 @@ func (m *Manager) DownloadContainerFile(id, filePath string, w io.Writer) (strin
 		return "", err
 	}
 	baseName := path.Base(cleanPath)
-	if !m.Available() || runtime.GOOS != "linux" {
+	if !m.Available() || runtime.GOOS != "linux" || hostsys.ForceMock {
 		_, err := io.WriteString(w, "mock content of "+cleanPath+"\n")
 		return baseName, err
 	}
@@ -226,7 +228,7 @@ func (m *Manager) WriteContainerFile(id, filePath string, data []byte) error {
 	if err != nil || cleanPath == "/" {
 		return errors.New("invalid target file path")
 	}
-	if !m.Available() || runtime.GOOS != "linux" {
+	if !m.Available() || runtime.GOOS != "linux" || hostsys.ForceMock {
 		return nil
 	}
 	parentDir := path.Dir(cleanPath)

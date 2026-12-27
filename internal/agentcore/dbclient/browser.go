@@ -173,7 +173,7 @@ func (m *Manager) ListTableRows(serverID, dbName, table string, page, pageSize i
 		return "", err
 	}
 	if isMockDBMode() {
-		return fmt.Sprintf("id\tname\tcreated_at\n1\tdemo-row\t2026-12-27 00:00:00\n"), nil
+		return "id\tname\tcreated_at\n1\tdemo-row\t2026-12-27 00:00:00\n", nil
 	}
 	var sqlText string
 	if srv.Engine == "postgresql" {

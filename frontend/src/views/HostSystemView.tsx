@@ -3,6 +3,7 @@ import { Button, Chip, Input, Label, TextArea } from '@heroui/react'
 import { api, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useHashSubTab } from '../lib/nav'
+import { formatVirtLabel } from '../lib/hardwareLabels'
 import {
   ConfirmDialog,
   HeroCheckbox,
@@ -22,6 +23,9 @@ interface HostSystemInfo {
   platform: string
   kernel: string
   arch: string
+  virt_type?: string
+  virt_role?: string
+  virt_product?: string
   timezone: string
   ntp_enabled: boolean
   local_time: string
@@ -310,6 +314,12 @@ export function HostSystemView({
             <div className="grid grid-cols-2 gap-3 text-[11px] mono panel-surface p-3">
               <div>OS: {sysInfo.platform || sysInfo.os} ({sysInfo.arch})</div>
               <div>Kernel: {sysInfo.kernel || '-'}</div>
+              {formatVirtLabel(sysInfo.virt_type, t) && (
+                <div className="col-span-2">
+                  {t('虚拟化', 'Virtualization')}: {formatVirtLabel(sysInfo.virt_type, t)}
+                  {sysInfo.virt_product ? ` · ${sysInfo.virt_product}` : ''}
+                </div>
+              )}
               <div className="col-span-2">{t('当前系统时间', 'System Time')}: {sysInfo.local_time}</div>
             </div>
             <div>

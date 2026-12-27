@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Chip, Input, Label, Spinner } from '@heroui/react'
-import { CheckCircle2, Cloud, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { CheckCircle2, ClipboardPaste, Cloud, ExternalLink, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { EmptyBox, HeroSelect, HeroTabs, LoadingCard, Modal, useConfirmDialog } from '../UiPrimitives'
+import { buildCloudflareTokenURL } from './cfHelpers'
 import { CloudflareCachePanel } from './CloudflareCachePanel'
 import { CloudflareDNSPanel } from './CloudflareDNSPanel'
 import { CloudflareTunnelsPanel } from './CloudflareTunnelsPanel'
@@ -266,9 +267,22 @@ export function CloudflareTab({
           )}
           action={
             !isViewer ? (
-              <Button size="sm" variant="primary" onPress={openAddAcc}>
-                {t('添加 Cloudflare API Token', 'Add Cloudflare API Token')}
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onPress={() => {
+                    window.open(buildCloudflareTokenURL('Panel'), '_blank', 'noopener,noreferrer')
+                    openAddAcc()
+                  }}
+                >
+                  <ExternalLink className="w-3.5 h-3.5 mr-1" />
+                  {t('前往 Cloudflare 一键创建 Token', 'Create Token on Cloudflare')}
+                </Button>
+                <Button size="sm" variant="outline" onPress={openAddAcc}>
+                  {t('已有 Token，直接添加', 'I Already Have a Token')}
+                </Button>
+              </div>
             ) : undefined
           }
         />
@@ -318,8 +332,34 @@ export function CloudflareTab({
       )}
 
       {accModal && (
-        <Modal title={editAcc ? t('编辑 Cloudflare 账号', 'Edit Cloudflare Account') : t('添加 Cloudflare 账号', 'Add Cloudflare Account')} onClose={() => !savingAcc && setAccModal(false)} widthClass="max-w-md">
+        <Modal title={editAcc ? t('编辑 Cloudflare 账号', 'Edit Cloudflare Account') : t('添加 Cloudflare 账号', 'Add Cloudflare Account')} onClose={() => !savingAcc && setAccModal(false)} widthClass="max-w-lg">
           <div className="space-y-3">
+            {!editAcc && (
+              <div className="panel-surface p-3 rounded-xl space-y-2 border border-[var(--border)]">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-soft-fg)] font-medium">
+                    1. {t('打开 CF（已预选权限）', 'Open CF (pre-selected)')}
+                  </span>
+                  <span>→</span>
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-soft-fg)] font-medium">
+                    2. {t('登录创建并复制 Token', 'Create & copy token')}
+                  </span>
+                  <span>→</span>
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-soft-fg)] font-medium">
+                    3. {t('粘贴到下方保存', 'Paste & save below')}
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-full"
+                  onPress={() => window.open(buildCloudflareTokenURL(aName.trim() || 'Panel'), '_blank', 'noopener,noreferrer')}
+                >
+                  <ExternalLink className="w-3.5 h-3.5 mr-1" />
+                  {t('打开 Cloudflare 创建 Token（自动勾选权限）', 'Open Cloudflare Token Page (Pre-filled)')}
+                </Button>
+              </div>
+            )}
             <div className="space-y-1">
               <Label>{t('备注名称', 'Account Label')}</Label>
               <Input value={aName} onChange={(e) => setAName(e.target.value)} placeholder="Personal CF" className="w-full" />
@@ -330,15 +370,38 @@ export function CloudflareTab({
             </div>
             <div className="space-y-1">
               <Label>{editAcc ? t('新 API Token（留空保持不变）', 'New API Token (blank to keep current)') : 'API Token'}</Label>
-              <Input
-                type="password"
-                autoComplete="new-password"
-                data-lpignore="true"
-                value={aToken}
-                onChange={(e) => setAToken(e.target.value)}
-                placeholder={editAcc ? editAcc.token_hint : 'cfut_...'}
-                className="mono w-full"
-              />
+              <div className="flex items-center gap-2">
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  value={aToken}
+                  onChange={(e) => setAToken(e.target.value)}
+                  placeholder={editAcc ? editAcc.token_hint : 'cfut_...'}
+                  className="mono w-full flex-1"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  onPress={async () => {
+                    try {
+                      const text = (await navigator.clipboard.readText()).trim()
+                      if (!text) {
+                        toast(t('剪贴板为空，请先复制 Token', 'Clipboard is empty'), true)
+                        return
+                      }
+                      setAToken(text)
+                      toast(t('已从剪贴板粘贴 Token', 'Token pasted from clipboard'))
+                    } catch {
+                      toast(t('无法读取剪贴板，请直接按 Ctrl+V 粘贴', 'Clipboard unavailable; press Ctrl+V to paste'), true)
+                    }
+                  }}
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5 mr-1" />
+                  {t('粘贴', 'Paste')}
+                </Button>
+              </div>
             </div>
             <div className="flex items-center justify-between gap-2 pt-1">
               <button

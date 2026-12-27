@@ -35,6 +35,8 @@ type NodeOverviewItem struct {
 	NetRxBps          int64   `json:"net_rx_bps"`
 	NetTxBps          int64   `json:"net_tx_bps"`
 	UptimeText        string  `json:"uptime_text"`
+	VirtType          string  `json:"virt_type,omitempty"`
+	VirtProduct       string  `json:"virt_product,omitempty"`
 	WebPort           int     `json:"web_port,omitempty"`
 	PanelURL          string  `json:"panel_url,omitempty"`
 	TrafficUsedBytes  int64   `json:"traffic_used_bytes"`
@@ -98,6 +100,8 @@ func (s *Server) handleNodesOverview(w http.ResponseWriter, r *http.Request) {
 			item.NetRxBps = int64(localOv.Latest.NetRxBps)
 			item.NetTxBps = int64(localOv.Latest.NetTxBps)
 			item.UptimeText = localOv.UptimeText
+			item.VirtType = localOv.VirtType
+			item.VirtProduct = localOv.VirtProduct
 			item.WebPort = localWebPort
 			if s.trf != nil {
 				ts := s.trf.Summary()

@@ -151,7 +151,7 @@ export function AutomationDomainsPanel({
           </div>
         )}
 
-        <ViewportCard header={<span className="text-[13px] font-semibold">{t('事件驱动自动化剧本（Runbooks）', 'Event-Driven Automation Runbooks')}</span>}>
+        <ViewportCard header={<span className="text-[13px] font-semibold">{t('事件驱动自动化规则', 'Event-Driven Automation Rules')}</span>}>
           <div className="table-wrap">
           <table className="panel-table">
             <thead>

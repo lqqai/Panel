@@ -14,6 +14,7 @@ import (
 	"github.com/shirou/gopsutil/v4/host"
 	gopsnet "github.com/shirou/gopsutil/v4/net"
 
+	"panel/internal/agentcore/metrics"
 	"panel/internal/store"
 	"panel/internal/vault"
 )
@@ -59,8 +60,11 @@ type SystemInfo struct {
 	OS         string `json:"os"`
 	Platform   string `json:"platform"`
 	Kernel     string `json:"kernel"`
-	Arch       string `json:"arch"`
-	Timezone   string `json:"timezone"`
+	Arch        string `json:"arch"`
+	VirtType    string `json:"virt_type,omitempty"`
+	VirtRole    string `json:"virt_role,omitempty"`
+	VirtProduct string `json:"virt_product,omitempty"`
+	Timezone    string `json:"timezone"`
 	NTPEnabled bool   `json:"ntp_enabled"`
 	LocalTime  string `json:"local_time"`
 }
@@ -157,6 +161,10 @@ func GetSystemInfo(st *store.Store) SystemInfo {
 		info.Platform = strings.TrimSpace(hi.Platform + " " + hi.PlatformVersion)
 		info.Kernel = hi.KernelVersion
 	}
+	vi := metrics.DetectVirtualization()
+	info.VirtType = vi.VirtType
+	info.VirtRole = vi.VirtRole
+	info.VirtProduct = vi.VirtProduct
 	if runtime.GOOS == "linux" {
 		if out, err := exec.Command("timedatectl", "show", "-p", "Timezone", "--value").Output(); err == nil {
 			if tz := strings.TrimSpace(string(out)); tz != "" {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input } from '@heroui/react'
+import { AccentPreset } from '../lib/accentTheme'
 import { api, copyText, fmtBytes, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
@@ -67,6 +68,9 @@ export function SettingsView({
   username = 'admin',
   skin = 'white',
   onToggleSkin,
+  accent = 'mono',
+  customAccent = '#2563eb',
+  onChangeAccent,
   onReloadMe,
 }: {
   toast: (m: string, err?: boolean) => void
@@ -75,6 +79,9 @@ export function SettingsView({
   username?: string
   skin?: 'white' | 'black'
   onToggleSkin?: (s: 'white' | 'black') => void
+  accent?: AccentPreset
+  customAccent?: string
+  onChangeAccent?: (preset: AccentPreset, customHex?: string) => void
   onReloadMe: () => void
 }) {
   const isViewer = role === 'viewer'
@@ -719,6 +726,9 @@ export function SettingsView({
           username={username}
           skin={skin}
           onToggleSkin={onToggleSkin}
+          accent={accent}
+          customAccent={customAccent}
+          onChangeAccent={onChangeAccent}
           networkRegion={settings.network_region === 'cn' ? 'cn' : 'global'}
           onChangeRegion={(region) => saveSettings({ network_region: region })}
           entranceCode={settings.entrance_code || ''}
@@ -799,7 +809,7 @@ export function SettingsView({
               onChange={(k) => setAiSub(k as typeof aiSub)}
               items={[
                 { key: 'providers', label: t('模型与巡检', 'Models & Inspect') },
-                { key: 'mcp', label: t('MCP 与剧本', 'MCP & Playbooks') },
+                { key: 'mcp', label: 'MCP' },
                 ...(aiInfraEnabled ? [{ key: 'infra', label: t('本地 AI 网关', 'Local AI Gateway') }] : []),
               ]}
             />
@@ -817,6 +827,9 @@ export function SettingsView({
             setSyncDockerMirrors={setSyncDockerMirrors}
             skin={skin}
             onToggleSkin={onToggleSkin}
+            accent={accent}
+            customAccent={customAccent}
+            onChangeAccent={onChangeAccent}
           />
         )}
 

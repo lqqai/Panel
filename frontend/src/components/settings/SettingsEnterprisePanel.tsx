@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Input, Label } from '@heroui/react'
+import { Button, Chip, Input, Label } from '@heroui/react'
 import { api, copyText } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { HeroSelect, StatusDot, ViewportCard } from '../UiPrimitives'
@@ -165,6 +165,21 @@ export function SettingsEnterprisePanel({
     2,
   )
 
+  const formatScope = (scope: string) => {
+    switch ((scope || '').trim().toLowerCase()) {
+      case 'fleet':
+        return t('全集群', 'Fleet')
+      case 'websites':
+        return t('网站', 'Websites')
+      case 'security':
+        return t('安全', 'Security')
+      case 'containers':
+        return t('容器', 'Containers')
+      default:
+        return scope
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
@@ -189,7 +204,7 @@ export function SettingsEnterprisePanel({
         <pre className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-[12px] mono overflow-x-auto">{mcpSnippet}</pre>
       </div>
 
-      <ViewportCard header={<span className="text-[13px] font-semibold">{t('多节点 AI 巡检剧本', 'Fleet AI Inspection Playbooks')}</span>}>
+      <ViewportCard header={<span className="text-[13px] font-semibold">{t('多节点 AI 专项巡检', 'Fleet AI Inspections')}</span>}>
         <div className="table-wrap">
         <table className="panel-table">
           <thead>
@@ -204,7 +219,11 @@ export function SettingsEnterprisePanel({
             {playbooks.map((pb) => (
               <tr key={pb.id}>
                 <td className="font-medium">{pb.name}</td>
-                <td className="mono text-[12px]">{pb.scope}</td>
+                <td>
+                  <Chip size="sm" variant="soft" className="text-[11px]">
+                    {formatScope(pb.scope)}
+                  </Chip>
+                </td>
                 <td className="text-[12px] text-[var(--text-subtle)]">{pb.description}</td>
                 <td className="text-right">
                   <Button
@@ -213,7 +232,7 @@ export function SettingsEnterprisePanel({
                     onPress={async () => {
                       try {
                         await api(`/api/v1/ai/playbooks/${pb.id}/run`, { method: 'POST' })
-                        toast(t('巡检剧本已运行，结果已写入告警事件', 'Playbook finished; report saved to alerts'))
+                        toast(t('专项巡检已运行，结果已写入告警事件', 'Inspection finished; report saved to alerts'))
                       } catch (e) {
                         toast((e as Error).message, true)
                       }

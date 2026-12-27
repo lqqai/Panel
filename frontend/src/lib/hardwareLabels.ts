@@ -125,3 +125,47 @@ export function formatSensorReadings(sensors: SensorReadingInput[], t: TFunc): F
     return item
   })
 }
+
+export function formatVirtLabel(virtType: string | undefined, t: TFunc): string {
+  const v = (virtType || '').trim().toLowerCase()
+  switch (v) {
+    case 'dedicated':
+      return t('独立服务器', 'Dedicated')
+    case 'kvm':
+      return t('KVM 虚拟机', 'KVM')
+    case 'vmware':
+      return t('VMware 虚拟机', 'VMware')
+    case 'xen':
+      return t('Xen 虚拟机', 'Xen')
+    case 'hyperv':
+      return t('Hyper-V 虚拟机', 'Hyper-V')
+    case 'virtualbox':
+      return t('VirtualBox 虚拟机', 'VirtualBox')
+    case 'bhyve':
+      return t('bhyve 虚拟机', 'bhyve')
+    case 'parallels':
+      return t('Parallels 虚拟机', 'Parallels')
+    case 'lxc':
+      return t('LXC 容器', 'LXC')
+    case 'openvz':
+      return t('OpenVZ 容器', 'OpenVZ')
+    case 'docker':
+      return t('Docker 容器', 'Docker')
+    case 'podman':
+      return t('Podman 容器', 'Podman')
+    case 'wsl':
+      return 'WSL'
+    case 'vm':
+      return t('虚拟机', 'VM')
+    default:
+      return ''
+  }
+}
+
+export function virtChipColor(virtType?: string): 'success' | 'accent' | 'warning' | 'default' {
+  const v = (virtType || '').trim().toLowerCase()
+  if (v === 'dedicated') return 'success'
+  if (['lxc', 'openvz', 'docker', 'podman', 'wsl'].includes(v)) return 'warning'
+  if (['kvm', 'vmware', 'xen', 'hyperv', 'virtualbox', 'bhyve', 'parallels', 'vm'].includes(v)) return 'accent'
+  return 'default'
+}

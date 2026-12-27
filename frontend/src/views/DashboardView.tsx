@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Card } from '@heroui/react'
+import { Card, Chip } from '@heroui/react'
 import { Activity, Box, Cpu, Globe, HardDrive, MemoryStick, Network, CalendarClock, ShieldCheck } from 'lucide-react'
 import { api, fmtBps, fmtBytes, getCached, wsURL } from '../lib/api'
 import { useActiveNodeId } from '../hooks/useVisibilityInterval'
@@ -7,7 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { usePerm } from '../lib/perm'
 import { useUiMode } from '../lib/uiMode'
 import { navigateTo } from '../lib/nav'
-import { formatSensorReadings } from '../lib/hardwareLabels'
+import { formatSensorReadings, formatVirtLabel, virtChipColor } from '../lib/hardwareLabels'
 import { SimpleContainerItem, SimpleDashboard, SimpleSiteItem } from '../components/dashboard/SimpleDashboard'
 import { HeroProgress, HeroTabs, PageShell, StatusDot } from '../components/UiPrimitives'
 import { NavKey } from '../components/Shell'
@@ -41,6 +41,9 @@ interface Overview {
   platform: string
   kernel: string
   arch: string
+  virt_type?: string
+  virt_role?: string
+  virt_product?: string
   uptime_text: string
   cpu_cores: number
   disk_used: number
@@ -291,6 +294,14 @@ export function DashboardView({
   const [cpuHover, setCpuHover] = useState<number | null>(null)
   const [netHover, setNetHover] = useState<number | null>(null)
   const [procSort, setProcSort] = useState<'cpu' | 'mem'>('cpu')
+  const [accentRev, setAccentRev] = useState(0)
+
+  useEffect(() => {
+    const html = document.documentElement
+    const obs = new MutationObserver(() => setAccentRev((n) => n + 1))
+    obs.observe(html, { attributes: true, attributeFilter: ['data-accent', 'style', 'data-skin', 'class'] })
+    return () => obs.disconnect()
+  }, [])
 
   const loadAll = (targetNodeId: string) => {
     const seq = ++reqSeqRef.current
@@ -450,17 +461,19 @@ export function DashboardView({
 
   useEffect(() => {
     const drawAll = () => {
-      const cpuCol = skin === 'black' ? '#60a5fa' : '#2563eb'
-      const memCol = skin === 'black' ? '#a78bfa' : '#7c3aed'
-      const txCol = skin === 'black' ? '#38bdf8' : '#0284c7'
-      const rxCol = skin === 'black' ? '#34d399' : '#059669'
+      const cs = getComputedStyle(document.documentElement)
+      const cv = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback
+      const cpuCol = cv('--chart-1', skin === 'black' ? '#f4f4f5' : '#0b0b0c')
+      const memCol = cv('--chart-2', skin === 'black' ? '#a1a1aa' : '#71717a')
+      const txCol = cv('--chart-3', skin === 'black' ? '#e4e4e7' : '#18181b')
+      const rxCol = cv('--chart-4', skin === 'black' ? '#71717a' : '#a1a1aa')
       drawDualLineChart(cpuCanvasRef.current, series, (s) => s.cpu_pct, (s) => s.mem_pct, 100, skin, cpuHover, cpuCol, memCol)
       drawDualLineChart(netCanvasRef.current, series, (s) => s.net_tx_bps, (s) => s.net_rx_bps, undefined, skin, netHover, txCol, rxCol)
     }
     drawAll()
     window.addEventListener('resize', drawAll)
     return () => window.removeEventListener('resize', drawAll)
-  }, [series, skin, cpuHover, netHover])
+  }, [series, skin, cpuHover, netHover, accentRev])
 
   const chartPts = series.slice(-60)
   const handleChartMove = (e: React.MouseEvent<HTMLCanvasElement>, setter: (idx: number | null) => void) => {
@@ -514,7 +527,7 @@ export function DashboardView({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
+              <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-soft-fg)]">
                 <Cpu className="w-4 h-4" />
               </span>
               CPU
@@ -528,7 +541,7 @@ export function DashboardView({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+              <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-soft-fg)]">
                 <MemoryStick className="w-4 h-4" />
               </span>
               {t('内存', 'Memory')}
@@ -544,7 +557,7 @@ export function DashboardView({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-400">
+              <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-soft-fg)]">
                 <Activity className="w-4 h-4" />
               </span>
               {t('负载 (1/5/15)', 'Load (1/5/15)')}
@@ -560,7 +573,7 @@ export function DashboardView({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400">
+              <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-soft-fg)]">
                 <HardDrive className="w-4 h-4" />
               </span>
               {t('磁盘 /', 'Disk /')}
@@ -614,8 +627,8 @@ export function DashboardView({
             />
             {cpuHoverSample && (
               <div className="pointer-events-none absolute top-1 right-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 backdrop-blur px-2.5 py-1.5 shadow-md text-[11px] mono flex items-center gap-3">
-                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />CPU {cpuHoverSample.cpu_pct.toFixed(1)}%</span>
-                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-violet-600 dark:bg-violet-400" />{t('内存', 'MEM')} {cpuHoverSample.mem_pct.toFixed(1)}%</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--chart-1)' }} />CPU {cpuHoverSample.cpu_pct.toFixed(1)}%</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--chart-2)' }} />{t('内存', 'MEM')} {cpuHoverSample.mem_pct.toFixed(1)}%</span>
               </div>
             )}
           </div>
@@ -640,8 +653,8 @@ export function DashboardView({
             />
             {netHoverSample && (
               <div className="pointer-events-none absolute top-1 right-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 backdrop-blur px-2.5 py-1.5 shadow-md text-[11px] mono flex items-center gap-3">
-                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-sky-600 dark:bg-sky-400" />{t('上传', 'TX')} {fmtBps(netHoverSample.net_tx_bps)}</span>
-                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />{t('下载', 'RX')} {fmtBps(netHoverSample.net_rx_bps)}</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--chart-3)' }} />{t('上传', 'TX')} {fmtBps(netHoverSample.net_tx_bps)}</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--chart-4)' }} />{t('下载', 'RX')} {fmtBps(netHoverSample.net_rx_bps)}</span>
               </div>
             )}
           </div>
@@ -803,7 +816,7 @@ export function DashboardView({
                         <span
                           className={`w-5 h-5 rounded-md border mono text-[10.5px] font-medium flex items-center justify-center shrink-0 ${
                             idx === 0
-                              ? 'bg-[var(--accent-soft)] border-blue-500/25 text-[var(--accent-soft-fg)]'
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-soft-fg)]'
                               : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-muted)]'
                           }`}
                         >
@@ -844,10 +857,23 @@ export function DashboardView({
 
         <Card className="xl:col-span-4 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-xs p-0">
           <div className="px-4 sm:px-5 py-3 border-b border-[var(--border)] bg-[var(--surface-2)]/60 flex items-center justify-between gap-2">
-            <span className="font-semibold text-[13px]">{t('主机与硬件', 'Host & Hardware')}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-semibold text-[13px] whitespace-nowrap">{t('主机与硬件', 'Host & Hardware')}</span>
+              {formatVirtLabel(ov?.virt_type, t) && (
+                <Chip
+                  size="sm"
+                  variant="soft"
+                  color={virtChipColor(ov?.virt_type)}
+                  className="text-[10.5px] h-5 px-2 shrink-0"
+                  title={ov?.virt_product || ov?.virt_type}
+                >
+                  {formatVirtLabel(ov?.virt_type, t)}
+                </Chip>
+              )}
+            </div>
             <button
               type="button"
-              className="text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer transition-colors"
+              className="text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer transition-colors shrink-0"
               onClick={() => navigateTo('hostsys', 'system')}
             >
               {t('主机详情 →', 'Details →')}
@@ -871,6 +897,12 @@ export function DashboardView({
                 <div className="text-[10.5px] text-[var(--text-subtle)]">{t('内核版本', 'Kernel')}</div>
                 <div className="mono font-medium truncate mt-0.5" title={ov?.kernel}>{ov?.kernel || '—'}</div>
               </div>
+              {ov?.virt_product && (
+                <div className="min-w-0 col-span-2">
+                  <div className="text-[10.5px] text-[var(--text-subtle)]">{t('硬件型号', 'Hardware')}</div>
+                  <div className="mono font-medium truncate mt-0.5" title={ov.virt_product}>{ov.virt_product}</div>
+                </div>
+              )}
             </div>
 
             {(ov?.hardware?.gpus?.length || 0) > 0 && (

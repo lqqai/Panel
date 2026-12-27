@@ -1,10 +1,12 @@
 import { Button, Card, Input, Label } from '@heroui/react'
 import { Moon, Sun } from 'lucide-react'
+import { AccentPreset } from '../../lib/accentTheme'
 import { Lang, useI18n } from '../../lib/i18n'
 import { LOCALE_LABELS } from '../../lib/locales/messages'
 import { navigateTo } from '../../lib/nav'
 import { useUiMode } from '../../lib/uiMode'
 import { HeroCheckbox, HeroSelect, StatusDot } from '../UiPrimitives'
+import { AccentColorPicker } from './AccentColorPicker'
 
 export function SettingsGeneralTab({
   settings,
@@ -14,6 +16,9 @@ export function SettingsGeneralTab({
   setSyncDockerMirrors,
   skin,
   onToggleSkin,
+  accent = 'mono',
+  customAccent = '#2563eb',
+  onChangeAccent,
 }: {
   settings: Record<string, string>
   setSettings: (next: Record<string, string>) => void
@@ -22,6 +27,9 @@ export function SettingsGeneralTab({
   setSyncDockerMirrors: (v: boolean) => void
   skin: 'white' | 'black'
   onToggleSkin?: (s: 'white' | 'black') => void
+  accent?: AccentPreset
+  customAccent?: string
+  onChangeAccent?: (preset: AccentPreset, customHex?: string) => void
 }) {
   const { lang, setLang, t } = useI18n()
   const { isSimple, setMode } = useUiMode()
@@ -105,6 +113,13 @@ export function SettingsGeneralTab({
               </button>
             </div>
           </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium">{t('主题色', 'Accent Color')}</div>
+            <div className="text-[11px] text-[var(--text-muted)]">{t('默认经典黑白，支持预设或自定义配色', 'Monochrome by default; choose a preset or custom color')}</div>
+          </div>
+          <AccentColorPicker skin={skin} accent={accent} customAccent={customAccent} onChange={onChangeAccent} />
         </div>
       </Card>
 

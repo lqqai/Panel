@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildCloudflareTokenURL,
   defaultServiceURL,
   formatDiffSummary,
   formatTTL,
@@ -67,5 +68,24 @@ describe('cfHelpers', () => {
     expect(formatDiffSummary(plan)).toBe('+2 / ~1 / -0 / =3')
     expect(planHasChanges(plan)).toBe(true)
     expect(planHasChanges({ ...plan, summary: { create: 0, update: 0, delete: 0, unchanged: 3 } })).toBe(false)
+  })
+
+  it('builds a pre-filled Cloudflare API token creation URL with required permissions', () => {
+    const raw = buildCloudflareTokenURL('My Panel')
+    const url = new URL(raw)
+    expect(url.origin).toBe('https://dash.cloudflare.com')
+    expect(url.pathname).toBe('/profile/api-tokens')
+    expect(url.searchParams.get('accountId')).toBe('*')
+    expect(url.searchParams.get('zoneId')).toBe('all')
+    expect(url.searchParams.get('name')).toBe('My Panel')
+    const perms = JSON.parse(url.searchParams.get('permissionGroupKeys') || '[]') as { key: string; type: string }[]
+    expect(perms).toEqual([
+      { key: 'zone', type: 'read' },
+      { key: 'dns', type: 'edit' },
+      { key: 'argotunnel', type: 'edit' },
+      { key: 'cache_purge', type: 'edit' },
+      { key: 'zone_waf', type: 'edit' },
+      { key: 'account_settings', type: 'read' },
+    ])
   })
 })

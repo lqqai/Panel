@@ -82,6 +82,7 @@ describe('SimpleSettingsHub', () => {
     const text = rendered.container.textContent || ''
     expect(text).not.toContain('v1.0.10')
     expect(text).toContain('外观主题')
+    expect(text).toContain('主题色')
     expect(text).toContain('界面语言')
     expect(text).toContain('下载加速区域')
     expect(text).toContain('登录密码')

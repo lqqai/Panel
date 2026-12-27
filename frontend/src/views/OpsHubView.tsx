@@ -111,7 +111,7 @@ export function OpsHubView({
               onChange={(k) => setTaskSub(k as typeof taskSub)}
               items={[
                 { key: 'crons', label: t('计划任务', 'Cron Jobs') },
-                { key: 'automation', label: t('自动化剧本', 'Automation') },
+                { key: 'automation', label: t('自动化规则', 'Automation Rules') },
               ]}
             />
           )}

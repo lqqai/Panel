@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
-import { ExternalLink, GripVertical, Terminal } from 'lucide-react'
+import { ExternalLink, GripVertical, MoreHorizontal, Terminal } from 'lucide-react'
 import { api, copyText, fmtBps, fmtBytes, fmtTime, getActiveNodeId, getCached, setActiveNodeId } from '../lib/api'
+import { formatVirtLabel, virtChipColor } from '../lib/hardwareLabels'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useHashTab, navigateTo } from '../lib/nav'
@@ -53,6 +54,8 @@ interface NodeOverview {
   net_rx_bps: number
   net_tx_bps: number
   uptime_text: string
+  virt_type?: string
+  virt_product?: string
   country_code?: string
   country_name?: string
   sort_order?: number
@@ -189,6 +192,24 @@ export function NodesView({
   const [pushResults, setPushResults] = useState<BatchFileRes[]>([])
   const [rotateTarget, setRotateTarget] = useState<NodeOverview | null>(null)
   const [rotatedTokenRes, setRotatedTokenRes] = useState<{ name: string; token: string; install_cmd?: string } | null>(null)
+  const [openMenuNodeId, setOpenMenuNodeId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!openMenuNodeId) return
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target?.closest('[data-node-menu]')) setOpenMenuNodeId(null)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuNodeId(null)
+    }
+    document.addEventListener('mousedown', onDocClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDocClick)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [openMenuNodeId])
 
   const load = async (silent = false) => {
     if (silent && reorderingRef.current) return
@@ -457,15 +478,15 @@ export function NodesView({
 
       {tab === 'wall' && (!loaded ? <LoadingCard rows={5} /> : (
         <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto">
-          <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
-              <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('节点总数 / 在线', 'Total / Online')}</div>
-              <div className="text-[22px] font-semibold mono leading-none">{onlineCount} / {nodes.length}</div>
-              <div className="text-[11px] text-[var(--text-subtle)] mono">CPU {avgCpu.toFixed(0)}% · RAM {avgMem.toFixed(0)}%</div>
+          <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs flex flex-col justify-between gap-1">
+              <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t('节点总数 / 在线', 'Total / Online')}</div>
+              <div className="text-[20px] font-semibold mono leading-none">{onlineCount} / {nodes.length}</div>
+              <div className="text-[11px] text-[var(--text-subtle)] mono">CPU {avgCpu.toFixed(0)}% · {t('内存', 'RAM')} {avgMem.toFixed(0)}%</div>
             </Card>
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
-              <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('折算月费', 'Est. Monthly Cost')}</div>
-              <div className="text-[22px] font-semibold mono leading-none">¥{(assetsSummary?.total_monthly_cny ?? 0).toFixed(2)}</div>
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs flex flex-col justify-between gap-1">
+              <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t('折算月费', 'Est. Monthly Cost')}</div>
+              <div className="text-[20px] font-semibold mono leading-none">¥{(assetsSummary?.total_monthly_cny ?? 0).toFixed(2)}</div>
               <div className="text-[11px] text-[var(--text-subtle)] mono truncate">
                 {t('年费', 'Annual')} ¥{(assetsSummary?.total_annual_cny ?? 0).toFixed(0)}
                 {assetsSummary && Object.keys(assetsSummary.monthly_by_currency || {}).length > 0 && (
@@ -473,11 +494,11 @@ export function NodesView({
                 )}
               </div>
             </Card>
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
-              <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('总流量使用', 'Total Traffic')}</div>
-              <div className="text-[22px] font-semibold mono leading-none truncate">
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs flex flex-col justify-between gap-1">
+              <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t('总流量使用', 'Total Traffic')}</div>
+              <div className="text-[20px] font-semibold mono leading-none truncate">
                 {fmtBytes(assetsSummary?.total_traffic_used || 0)}
-                <span className="text-[12px] font-normal text-[var(--text-muted)]">
+                <span className="text-[11.5px] font-normal text-[var(--text-muted)]">
                   {' / '}{(assetsSummary?.total_traffic_limit || 0) > 0 ? fmtBytes(assetsSummary?.total_traffic_limit) : '∞'}
                 </span>
               </div>
@@ -487,24 +508,36 @@ export function NodesView({
                 <div className="text-[11px] text-[var(--text-subtle)] mono">{t('未设总量上限', 'Unlimited quota')}</div>
               )}
             </Card>
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-1.5">
-              <div className="text-[12px] font-medium text-[var(--text-muted)]">{t('即将到期 / 已过期', 'Expiring / Expired')}</div>
-              <div className={`text-[22px] font-semibold mono leading-none ${(assetsSummary?.expired_count || 0) > 0 ? 'text-red-500' : (assetsSummary?.expiring_count || 0) > 0 ? 'text-amber-500' : ''}`}>
+            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 shadow-xs flex flex-col justify-between gap-1">
+              <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t('即将到期 / 已过期', 'Expiring / Expired')}</div>
+              <div className={`text-[20px] font-semibold mono leading-none ${(assetsSummary?.expired_count || 0) > 0 ? 'text-red-500' : (assetsSummary?.expiring_count || 0) > 0 ? 'text-amber-500' : ''}`}>
                 {assetsSummary?.expiring_count ?? 0} / {assetsSummary?.expired_count ?? 0}
               </div>
               <div className="text-[11px] text-[var(--text-subtle)] mono">{t('分组', 'Groups')} {allGroups.length} · {t('标签', 'Tags')} {allTags.length}</div>
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {visibleNodes.map((n) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {visibleNodes.map((n) => {
+              const activeNodeId = getActiveNodeId()
+              const isActive = n.id === activeNodeId || (n.is_local && (!activeNodeId || activeNodeId === 'local'))
+              const virtLabel = formatVirtLabel(n.virt_type, t)
+              const barTone = (pct: number) =>
+                pct >= 90 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-[var(--accent-bg)]'
+              const metrics = [
+                { key: 'cpu', label: 'CPU', pct: Math.max(0, Math.min(100, n.cpu_pct || 0)) },
+                { key: 'mem', label: t('内存', 'RAM'), pct: Math.max(0, Math.min(100, n.mem_pct || 0)) },
+                { key: 'disk', label: t('磁盘', 'Disk'), pct: Math.max(0, Math.min(100, n.disk_pct || 0)) },
+              ]
+              const menuOpen = openMenuNodeId === n.id
+              return (
               <div
                 key={n.id}
                 draggable={!isViewer}
                 onDragStart={(e) => {
                   if (isViewer) return
                   const target = e.target as HTMLElement | null
-                  if (target?.closest('button, a, input, select, textarea')) {
+                  if (target?.closest('button, a, input, select, textarea, [data-node-menu]')) {
                     e.preventDefault()
                     return
                   }
@@ -540,13 +573,13 @@ export function NodesView({
                 } ${dragOverId === n.id && dragNodeId !== n.id ? 'ring-2 ring-[var(--text)]/60' : ''}`}
               >
               <Card
-                className={`h-full bg-[var(--bg-elevated)] border rounded-2xl p-5 space-y-3.5 shadow-xs transition-colors hover:border-[var(--border-strong)] ${
+                className={`h-full bg-[var(--bg-elevated)] border rounded-2xl p-3.5 space-y-2.5 shadow-xs transition-colors hover:border-[var(--border-strong)] ${
                   dragOverId === n.id && dragNodeId !== n.id ? 'border-[var(--text)]' : 'border-[var(--border)]'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 font-semibold text-[15px]">
+                <div className="flex items-start justify-between gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 font-semibold text-[14px] leading-tight min-w-0">
                       {!isViewer && (
                         <span
                           title={t('拖拽排序', 'Drag to reorder')}
@@ -558,80 +591,87 @@ export function NodesView({
                       <NodeFlagIcon code={n.country_code} name={n.country_name} online={n.status === 'online'} />
                       <span className="truncate">{n.name}</span>
                       {n.is_local && (
-                        <Chip size="sm" variant="soft" className="mono text-[10px]">
-                          MASTER
+                        <Chip size="sm" variant="soft" className="mono text-[9.5px] h-4 px-1.5 shrink-0">
+                          {t('主控', 'MASTER')}
+                        </Chip>
+                      )}
+                      {virtLabel && (
+                        <Chip
+                          size="sm"
+                          variant="soft"
+                          color={virtChipColor(n.virt_type)}
+                          className="text-[9.5px] h-4 px-1.5 shrink-0"
+                          title={n.virt_product || n.virt_type}
+                        >
+                          {virtLabel}
                         </Chip>
                       )}
                     </div>
-                    <div className="mono text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
-                      {n.public_ip || '-'}{n.web_port ? `:${n.web_port}` : ''} · {n.os}/{n.arch} · {formatNodeVer(n)}
+                    <div className="mono text-[10.5px] text-[var(--text-muted)] mt-1 truncate">
+                      {n.public_ip || '-'}{n.web_port ? `:${n.web_port}` : ''} · {n.arch || n.os} · {formatNodeVer(n)}
                     </div>
                   </div>
-                  <div className="mono text-[11px] text-[var(--text-subtle)] shrink-0">
-                    {n.region_mode === 'cn' ? 'CN' : n.region_mode === 'global' ? 'GLOBAL' : 'AUTO'}
+                  <div className="mono text-[10px] text-[var(--text-subtle)] shrink-0 pt-0.5">
+                    {n.region_mode === 'cn' ? 'CN' : n.region_mode === 'global' ? 'GL' : 'AUTO'}
                   </div>
                 </div>
 
-                <div className="space-y-2.5 text-[12px]">
-                  <div>
-                    <div className="flex justify-between mono mb-1">
-                      <span>CPU · Load {n.load1.toFixed(2)}</span>
-                      <span>{(n.cpu_pct || 0).toFixed(1)}%</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {metrics.map((m) => (
+                    <div
+                      key={m.key}
+                      className="rounded-lg bg-[var(--surface-2)]/70 border border-[var(--border)] px-2 py-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[10px] leading-none mb-1.5">
+                        <span className="text-[var(--text-muted)] truncate">{m.label}</span>
+                        <span className="mono font-semibold text-[var(--text)] tabular-nums">{m.pct.toFixed(0)}%</span>
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-[var(--border-strong)]/60 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${barTone(m.pct)}`}
+                          style={{ width: `${m.pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <HeroProgress value={n.cpu_pct || 0} ariaLabel={`${n.name} CPU`} />
-                  </div>
-                  <div>
-                    <div className="flex justify-between mono mb-1">
-                      <span>{t('内存', 'Memory')}</span>
-                      <span>{(n.mem_pct || 0).toFixed(1)}%</span>
-                    </div>
-                    <HeroProgress value={n.mem_pct || 0} ariaLabel={`${n.name} Memory`} />
-                  </div>
-                  <div>
-                    <div className="flex justify-between mono mb-1">
-                      <span>{t('磁盘', 'Disk')}</span>
-                      <span>{(n.disk_pct || 0).toFixed(1)}%</span>
-                    </div>
-                    <HeroProgress value={n.disk_pct || 0} ariaLabel={`${n.name} Disk`} />
-                  </div>
+                  ))}
                 </div>
 
-                {(n.traffic_limit_bytes || 0) > 0 || (n.traffic_used_bytes || 0) > 0 || n.status === 'online' ? (
-                  <div className="text-[11px]">
-                    <div className="flex justify-between mono mb-1 text-[var(--text-muted)]">
-                      <span>{t('本月流量', 'Traffic')} ({t('重置日', 'Reset')} {n.traffic_reset_day || 1})</span>
-                      <span>
-                        {fmtBytes(n.traffic_used_bytes || 0)}
-                        {(n.traffic_limit_bytes || 0) > 0
-                          ? ` / ${fmtBytes(n.traffic_limit_bytes)} (${(n.traffic_used_pct || 0).toFixed(0)}%)`
-                          : ' / ∞'}
-                      </span>
-                    </div>
-                    {(n.traffic_limit_bytes || 0) > 0 && (
-                      <HeroProgress value={Math.min(100, n.traffic_used_pct || 0)} ariaLabel={`${n.name} Traffic`} />
-                    )}
+                <div className="space-y-1 text-[11px] mono text-[var(--text-muted)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">↓ {fmtBps(n.net_rx_bps)} · ↑ {fmtBps(n.net_tx_bps)}</span>
+                    <span className="shrink-0">{t('负载', 'Load')} {n.load1.toFixed(2)}</span>
                   </div>
-                ) : null}
-
-                <div className="flex items-center justify-between text-[11px] mono text-[var(--text-muted)] pt-1 border-t border-[var(--border)]">
-                  <span>{t('下载', 'RX')} {fmtBps(n.net_rx_bps)} · {t('上传', 'TX')} {fmtBps(n.net_tx_bps)}</span>
-                  <span>{n.uptime_text || fmtTime(n.last_seen_at)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {t('月流量', 'Traffic')} {fmtBytes(n.traffic_used_bytes || 0)}
+                      {(n.traffic_limit_bytes || 0) > 0 ? ` / ${fmtBytes(n.traffic_limit_bytes)}` : ' / ∞'}
+                    </span>
+                    <span className="shrink-0 text-[var(--text-subtle)]">{n.uptime_text || fmtTime(n.last_seen_at)}</span>
+                  </div>
+                  {(n.traffic_limit_bytes || 0) > 0 && (
+                    <div className="h-[3px] w-full rounded-full bg-[var(--border-strong)]/60 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${barTone(Math.min(100, n.traffic_used_pct || 0))}`}
+                        style={{ width: `${Math.min(100, n.traffic_used_pct || 0)}%` }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {(n.provider || n.node_group || n.days_to_expire !== undefined || (n.renew_price || 0) > 0 || (n.tags || []).length > 0) && (
                   <div className="flex flex-wrap gap-1">
                     {n.node_group && (
-                      <Chip size="sm" variant="soft" className="text-[10px]">{n.node_group}</Chip>
+                      <Chip size="sm" variant="soft" className="text-[10px] h-4 px-1.5">{n.node_group}</Chip>
                     )}
                     {n.provider && (
-                      <Chip size="sm" variant="soft" className="text-[10px]">{n.provider}</Chip>
+                      <Chip size="sm" variant="soft" className="text-[10px] h-4 px-1.5">{n.provider}</Chip>
                     )}
                     {n.days_to_expire !== undefined && (
                       <Chip
                         size="sm"
                         variant="soft"
                         color={n.days_to_expire < 0 ? 'danger' : n.days_to_expire <= 7 ? 'warning' : 'default'}
-                        className="mono text-[10px]"
+                        className="mono text-[10px] h-4 px-1.5"
                       >
                         {n.days_to_expire < 0
                           ? t(`已过期 ${-n.days_to_expire}d`, `Expired ${-n.days_to_expire}d`)
@@ -639,37 +679,34 @@ export function NodesView({
                       </Chip>
                     )}
                     {(n.renew_price || 0) > 0 && (
-                      <Chip size="sm" variant="soft" className="mono text-[10px]">
+                      <Chip size="sm" variant="soft" className="mono text-[10px] h-4 px-1.5">
                         {n.renew_price} {n.currency || 'CNY'}/{n.billing_cycle || 'monthly'}
                       </Chip>
                     )}
                     {n.tags.map((tg) => (
-                      <Chip key={tg} size="sm" variant="soft" className="mono text-[10px]">
+                      <Chip key={tg} size="sm" variant="soft" className="mono text-[10px] h-4 px-1.5">
                         #{tg}
                       </Chip>
                     ))}
                   </div>
                 )}
 
-                <div className="flex flex-wrap justify-end gap-1.5 pt-1">
-                  <Button size="sm" variant="outline" onPress={() => switchToNode(n)}>
-                    {t('设为当前', 'Use Node')}
-                  </Button>
-                  {!n.is_local && n.panel_url && (
+                <div className="mt-auto pt-2 border-t border-[var(--border)] flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-1 min-w-0">
                     <Button
                       size="sm"
-                      variant="outline"
-                      onPress={() => window.open(n.panel_url, '_blank', 'noopener,noreferrer')}
+                      variant={isActive ? 'secondary' : 'outline'}
+                      isDisabled={isActive}
+                      className="h-7 px-2 text-[11.5px] min-w-0"
+                      onPress={() => switchToNode(n)}
                     >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>{t('打开面板', 'Open Panel')}</span>
+                      {isActive ? t('当前', 'Active') : t('设为当前', 'Use')}
                     </Button>
-                  )}
-                  {!isViewer && (
-                    <>
+                    {!isViewer && (
                       <Button
                         size="sm"
                         variant="outline"
+                        className="h-7 px-2 text-[11.5px] min-w-0"
                         onPress={() => {
                           switchToNode(n)
                           onOpenTerminal?.()
@@ -678,40 +715,82 @@ export function NodesView({
                         <Terminal className="w-3 h-3" />
                         <span>SSH</span>
                       </Button>
+                    )}
+                    {!n.is_local && n.panel_url && (
                       <Button
                         size="sm"
                         variant="outline"
-                        onPress={() => {
-                          sessionStorage.setItem('panel:front-origin-node', n.id)
-                          navigateTo('network', 'multi_front')
-                        }}
+                        className="h-7 px-2 text-[11.5px] min-w-0"
+                        onPress={() => window.open(n.panel_url, '_blank', 'noopener,noreferrer')}
+                        aria-label={t('打开面板', 'Open Panel')}
                       >
-                        {t('前置反代', 'Fronting')}
+                        <ExternalLink className="w-3 h-3" />
+                        <span className="hidden 2xl:inline">{t('面板', 'Panel')}</span>
                       </Button>
-                      <Button size="sm" variant="outline" onPress={() => openEdit(n)}>
+                    )}
+                  </div>
+                  {!isViewer && (
+                    <div className="relative flex items-center gap-1 shrink-0" data-node-menu>
+                      <Button size="sm" variant="outline" className="h-7 px-2 text-[11.5px] min-w-0" onPress={() => openEdit(n)}>
                         {t('编辑', 'Edit')}
                       </Button>
-                      {!n.is_local && (
-                        <>
-                          <Button size="sm" variant="outline" onPress={() => setRotateTarget(n)}>
-                            {t('轮换令牌', 'Rotate Token')}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="text-red-600 dark:text-red-400"
-                            onPress={() => setDelNode(n)}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        isIconOnly
+                        className="h-7 w-7 min-w-7"
+                        aria-label={t('更多操作', 'More actions')}
+                        onPress={() => setOpenMenuNodeId(menuOpen ? null : n.id)}
+                      >
+                        <MoreHorizontal className="w-3.5 h-3.5" />
+                      </Button>
+                      {menuOpen && (
+                        <div className="absolute right-0 bottom-8 z-30 min-w-[128px] rounded-xl border border-[var(--border-strong)] bg-[var(--overlay)] shadow-lg p-1 flex flex-col gap-0.5">
+                          <button
+                            type="button"
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                            onClick={() => {
+                              setOpenMenuNodeId(null)
+                              sessionStorage.setItem('panel:front-origin-node', n.id)
+                              navigateTo('network', 'multi_front')
+                            }}
                           >
-                            {t('删除', 'Delete')}
-                          </Button>
-                        </>
+                            {t('前置反代', 'Fronting')}
+                          </button>
+                          {!n.is_local && (
+                            <>
+                              <button
+                                type="button"
+                                className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                                onClick={() => {
+                                  setOpenMenuNodeId(null)
+                                  setRotateTarget(n)
+                                }}
+                              >
+                                {t('轮换令牌', 'Rotate Token')}
+                              </button>
+                              <div className="my-0.5 border-t border-[var(--border)]" />
+                              <button
+                                type="button"
+                                className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] text-red-600 dark:text-red-400 hover:bg-[var(--danger-bg)] cursor-pointer transition-colors"
+                                onClick={() => {
+                                  setOpenMenuNodeId(null)
+                                  setDelNode(n)
+                                }}
+                              >
+                                {t('删除', 'Delete')}
+                              </button>
+                            </>
+                          )}
+                        </div>
                       )}
-                    </>
+                    </div>
                   )}
                 </div>
               </Card>
               </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       ))}

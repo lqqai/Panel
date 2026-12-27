@@ -13,18 +13,23 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react'
+import { AccentPreset } from '../../lib/accentTheme'
 import { api } from '../../lib/api'
 import { Lang, useI18n } from '../../lib/i18n'
 import { LOCALE_LABELS } from '../../lib/locales/messages'
 import { PanelLogo } from '../PanelLogo'
 import { QrCodeSvg } from '../QrCodeSvg'
 import { HeroSelect, Modal, StatusDot } from '../UiPrimitives'
+import { AccentColorPicker } from './AccentColorPicker'
 import { SystemUpdateStatus, SystemVersionInfo, UpdateProgressBlock } from './SettingsSystemTab'
 
 export function SimpleSettingsHub({
   username,
   skin,
   onToggleSkin,
+  accent = 'mono',
+  customAccent = '#2563eb',
+  onChangeAccent,
   networkRegion,
   onChangeRegion,
   entranceCode,
@@ -59,6 +64,9 @@ export function SimpleSettingsHub({
   username: string
   skin: 'white' | 'black'
   onToggleSkin?: (s: 'white' | 'black') => void
+  accent?: AccentPreset
+  customAccent?: string
+  onChangeAccent?: (preset: AccentPreset, customHex?: string) => void
   networkRegion: 'global' | 'cn'
   onChangeRegion: (region: 'global' | 'cn') => void | Promise<void>
   entranceCode: string
@@ -250,6 +258,14 @@ export function SimpleSettingsHub({
                   <span>{t('深黑', 'Dark')}</span>
                 </button>
               </div>
+            </div>
+
+            <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-[13.5px] font-medium">{t('主题色', 'Accent Color')}</div>
+                <div className="text-[11.5px] text-[var(--text-muted)]">{t('默认经典黑白，支持预设或自定义配色', 'Monochrome by default; choose a preset or custom color')}</div>
+              </div>
+              <AccentColorPicker skin={skin} accent={accent} customAccent={customAccent} onChange={onChangeAccent} />
             </div>
 
             <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">

@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { AccentPreset, applyAccentTheme, loadAccentTheme, loadCustomAccentHex, saveAccentTheme } from './lib/accentTheme'
 import { api, clearApiCache, sanitizeErrorMessage } from './lib/api'
 import { translateDynamic, useI18n } from './lib/i18n'
 import { AuthGate } from './components/AuthGate'
@@ -105,6 +106,8 @@ export default function App() {
   const langRef = useRef(lang)
   langRef.current = lang
   const [skin, setSkin] = useState<'white' | 'black'>(() => (localStorage.getItem('panel-skin') === 'black' ? 'black' : 'white'))
+  const [accent, setAccent] = useState<AccentPreset>(() => loadAccentTheme())
+  const [customAccent, setCustomAccent] = useState<string>(() => loadCustomAccentHex())
   const [authed, setAuthed] = useState<boolean | null>(null)
   const authedRef = useRef<boolean | null>(authed)
   authedRef.current = authed
@@ -147,6 +150,11 @@ export default function App() {
     html.classList.toggle('dark', skin === 'black')
     localStorage.setItem('panel-skin', skin)
   }, [skin])
+
+  useEffect(() => {
+    saveAccentTheme(accent, customAccent)
+    applyAccentTheme(accent, customAccent)
+  }, [accent, customAccent])
 
   const toast = (msg: string, isErr = false) => {
     const clean = isErr ? sanitizeErrorMessage(msg) : msg
@@ -298,6 +306,12 @@ export default function App() {
                   username={me?.username || 'admin'}
                   skin={skin}
                   onToggleSkin={setSkin}
+                  accent={accent}
+                  customAccent={customAccent}
+                  onChangeAccent={(next, hex) => {
+                    setAccent(next)
+                    if (hex) setCustomAccent(hex)
+                  }}
                   onReloadMe={checkSession}
                 />
               )}

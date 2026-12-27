@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatSensorLabel, formatSensorReadings } from './hardwareLabels'
+import { formatSensorLabel, formatSensorReadings, formatVirtLabel, virtChipColor } from './hardwareLabels'
 
 const tZh = (zh: string, _en?: string, vars?: Record<string, string | number>) =>
   vars ? zh.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`)) : zh
@@ -56,5 +56,16 @@ describe('hardwareLabels', () => {
       'NVMe Sensor 1',
       'NVMe Composite #2',
     ])
+  })
+
+  it('formats virtualization types and chip colors cleanly', () => {
+    expect(formatVirtLabel('dedicated', tZh)).toBe('独立服务器')
+    expect(formatVirtLabel('dedicated', tEn)).toBe('Dedicated')
+    expect(formatVirtLabel('kvm', tZh)).toBe('KVM 虚拟机')
+    expect(formatVirtLabel('lxc', tZh)).toBe('LXC 容器')
+    expect(formatVirtLabel('', tZh)).toBe('')
+    expect(virtChipColor('dedicated')).toBe('success')
+    expect(virtChipColor('kvm')).toBe('accent')
+    expect(virtChipColor('docker')).toBe('warning')
   })
 })

@@ -4,50 +4,55 @@
 
 :root,
 html[data-skin="white"] {
-  /* HeroUI Modern SaaS Light — Cobalt Blue & Slate */
-  --bg: #f8fafc;
+  /* Default Monochrome Light Theme (mono) */
+  --bg: #f5f5f7;
   --bg-elevated: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f1f5f9;
-  --surface-hover: #edf2fa;
+  --surface-2: #f1f1f4;
+  --surface-hover: #ebebef;
   --border: rgba(15, 23, 42, 0.08);
-  --border-strong: rgba(15, 23, 42, 0.14);
-  --text: #0f172a;
-  --text-muted: #475569;
-  --text-subtle: #64748b;
-  --accent-bg: #2563eb;
+  --border-strong: rgba(15, 23, 42, 0.15);
+  --text: #0b0b0c;
+  --text-muted: #52525b;
+  --text-subtle: #71717a;
+  --accent-bg: #0b0b0c;
   --accent-fg: #ffffff;
-  --accent-soft: rgba(37, 99, 235, 0.10);
-  --accent-soft-fg: #1d4ed8;
+  --accent-soft: rgba(11, 11, 12, 0.07);
+  --accent-soft-fg: #0b0b0c;
+  --accent-border: rgba(11, 11, 12, 0.16);
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
   --danger-text: #dc2626;
+  --chart-1: #0b0b0c;
+  --chart-2: #71717a;
+  --chart-3: #18181b;
+  --chart-4: #a1a1aa;
 
   /* HeroUI v3 Theme Variables (Light) */
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --surface-foreground: #0f172a;
-  --surface-secondary: #f1f5f9;
-  --surface-secondary-foreground: #0f172a;
-  --surface-tertiary: #e2e8f0;
+  --background: #f5f5f7;
+  --foreground: #0b0b0c;
+  --surface-foreground: #0b0b0c;
+  --surface-secondary: #f1f1f4;
+  --surface-secondary-foreground: #0b0b0c;
+  --surface-tertiary: #e4e4e7;
   --overlay: #ffffff;
-  --overlay-foreground: #0f172a;
-  --default: #f1f5f9;
-  --default-foreground: #0f172a;
-  --accent: #2563eb;
+  --overlay-foreground: #0b0b0c;
+  --default: #f1f1f4;
+  --default-foreground: #0b0b0c;
+  --accent: #0b0b0c;
   --accent-foreground: #ffffff;
-  --muted: #64748b;
-  --segment: #2563eb;
+  --muted: #71717a;
+  --segment: #0b0b0c;
   --segment-foreground: #ffffff;
   --success: #10b981;
   --warning: #f59e0b;
   --danger: #ef4444;
   --separator: rgba(15, 23, 42, 0.08);
-  --focus: #3b82f6;
-  --link: #2563eb;
+  --focus: #27272a;
+  --link: #0b0b0c;
   --radius: 0.75rem;
   --field-background: #ffffff;
-  --field-foreground: #0f172a;
+  --field-foreground: #0b0b0c;
   --field-border: rgba(15, 23, 42, 0.12);
   --field-border-width: 1px;
   color-scheme: light;
@@ -55,52 +60,238 @@ html[data-skin="white"] {
 
 html.dark,
 html[data-skin="black"] {
-  /* HeroUI Modern SaaS Dark — Deep Slate & Cobalt Blue */
-  --bg: #0b1120;
-  --bg-elevated: #111827;
-  --surface: #111827;
-  --surface-2: #1e293b;
-  --surface-hover: #1e314f;
-  --border: rgba(148, 163, 184, 0.12);
-  --border-strong: rgba(148, 163, 184, 0.22);
-  --text: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-subtle: #64748b;
-  --accent-bg: #3b82f6;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(59, 130, 246, 0.16);
-  --accent-soft-fg: #60a5fa;
+  /* Default Monochrome Dark Theme (mono) */
+  --bg: #0c0c0d;
+  --bg-elevated: #141416;
+  --surface: #141416;
+  --surface-2: #1c1c1f;
+  --surface-hover: #252529;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --text-subtle: #71717a;
+  --accent-bg: #f4f4f5;
+  --accent-fg: #0c0c0d;
+  --accent-soft: rgba(244, 244, 245, 0.12);
+  --accent-soft-fg: #f4f4f5;
+  --accent-border: rgba(244, 244, 245, 0.22);
   --danger-bg: rgba(239, 68, 68, 0.14);
   --danger-border: rgba(248, 113, 113, 0.30);
   --danger-text: #fca5a5;
+  --chart-1: #f4f4f5;
+  --chart-2: #a1a1aa;
+  --chart-3: #e4e4e7;
+  --chart-4: #71717a;
 
   /* HeroUI v3 Theme Variables (Dark) */
-  --background: #0b1120;
-  --foreground: #f8fafc;
-  --surface-foreground: #f8fafc;
-  --surface-secondary: #1e293b;
-  --surface-secondary-foreground: #f8fafc;
-  --surface-tertiary: #273449;
-  --overlay: #162033;
-  --overlay-foreground: #f8fafc;
-  --default: #1e293b;
-  --default-foreground: #f8fafc;
-  --accent: #3b82f6;
-  --accent-foreground: #ffffff;
-  --muted: #94a3b8;
-  --segment: #3b82f6;
-  --segment-foreground: #ffffff;
+  --background: #0c0c0d;
+  --foreground: #f4f4f5;
+  --surface-foreground: #f4f4f5;
+  --surface-secondary: #1c1c1f;
+  --surface-secondary-foreground: #f4f4f5;
+  --surface-tertiary: #27272a;
+  --overlay: #18181b;
+  --overlay-foreground: #f4f4f5;
+  --default: #1c1c1f;
+  --default-foreground: #f4f4f5;
+  --accent: #f4f4f5;
+  --accent-foreground: #0c0c0d;
+  --muted: #a1a1aa;
+  --segment: #f4f4f5;
+  --segment-foreground: #0c0c0d;
   --success: #34d399;
   --warning: #fbbf24;
   --danger: #f87171;
-  --separator: rgba(148, 163, 184, 0.12);
-  --focus: #60a5fa;
-  --link: #60a5fa;
-  --field-background: #0f172a;
-  --field-foreground: #f1f5f9;
-  --field-border: rgba(148, 163, 184, 0.20);
+  --separator: rgba(255, 255, 255, 0.09);
+  --focus: #d4d4d8;
+  --link: #f4f4f5;
+  --field-background: #141416;
+  --field-foreground: #f4f4f5;
+  --field-border: rgba(255, 255, 255, 0.14);
   --field-border-width: 1px;
   color-scheme: dark;
+}
+
+/* Selectable Accent Theme Presets */
+html[data-accent="blue"] {
+  --accent: #2563eb;
+  --accent-bg: #2563eb;
+  --accent-fg: #ffffff;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-soft-fg: #1d4ed8;
+  --accent-border: rgba(37, 99, 235, 0.22);
+  --segment: #2563eb;
+  --segment-foreground: #ffffff;
+  --focus: #3b82f6;
+  --link: #2563eb;
+  --chart-1: #2563eb;
+  --chart-2: #7c3aed;
+  --chart-3: #0284c7;
+  --chart-4: #059669;
+}
+html.dark[data-accent="blue"],
+html[data-skin="black"][data-accent="blue"] {
+  --accent: #3b82f6;
+  --accent-bg: #3b82f6;
+  --accent-fg: #ffffff;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-soft-fg: #60a5fa;
+  --accent-border: rgba(59, 130, 246, 0.30);
+  --segment: #3b82f6;
+  --segment-foreground: #ffffff;
+  --focus: #60a5fa;
+  --link: #60a5fa;
+  --chart-1: #60a5fa;
+  --chart-2: #a78bfa;
+  --chart-3: #38bdf8;
+  --chart-4: #34d399;
+}
+
+html[data-accent="indigo"] {
+  --accent: #4f46e5;
+  --accent-bg: #4f46e5;
+  --accent-fg: #ffffff;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(79, 70, 229, 0.10);
+  --accent-soft-fg: #4338ca;
+  --accent-border: rgba(79, 70, 229, 0.22);
+  --segment: #4f46e5;
+  --segment-foreground: #ffffff;
+  --focus: #6366f1;
+  --link: #4f46e5;
+  --chart-1: #4f46e5;
+  --chart-2: #0ea5e9;
+  --chart-3: #7c3aed;
+  --chart-4: #10b981;
+}
+html.dark[data-accent="indigo"],
+html[data-skin="black"][data-accent="indigo"] {
+  --accent: #6366f1;
+  --accent-bg: #6366f1;
+  --accent-fg: #ffffff;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(99, 102, 241, 0.18);
+  --accent-soft-fg: #818cf8;
+  --accent-border: rgba(99, 102, 241, 0.32);
+  --segment: #6366f1;
+  --segment-foreground: #ffffff;
+  --focus: #818cf8;
+  --link: #818cf8;
+  --chart-1: #818cf8;
+  --chart-2: #38bdf8;
+  --chart-3: #a78bfa;
+  --chart-4: #34d399;
+}
+
+html[data-accent="emerald"] {
+  --accent: #047857;
+  --accent-bg: #047857;
+  --accent-fg: #ffffff;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(4, 120, 87, 0.10);
+  --accent-soft-fg: #065f46;
+  --accent-border: rgba(4, 120, 87, 0.22);
+  --segment: #047857;
+  --segment-foreground: #ffffff;
+  --focus: #059669;
+  --link: #047857;
+  --chart-1: #059669;
+  --chart-2: #0284c7;
+  --chart-3: #0d9488;
+  --chart-4: #6366f1;
+}
+html.dark[data-accent="emerald"],
+html[data-skin="black"][data-accent="emerald"] {
+  --accent: #10b981;
+  --accent-bg: #10b981;
+  --accent-fg: #0c0c0d;
+  --accent-foreground: #0c0c0d;
+  --accent-soft: rgba(16, 185, 129, 0.16);
+  --accent-soft-fg: #34d399;
+  --accent-border: rgba(16, 185, 129, 0.30);
+  --segment: #10b981;
+  --segment-foreground: #0c0c0d;
+  --focus: #34d399;
+  --link: #34d399;
+  --chart-1: #34d399;
+  --chart-2: #38bdf8;
+  --chart-3: #2dd4bf;
+  --chart-4: #818cf8;
+}
+
+html[data-accent="amber"] {
+  --accent: #b45309;
+  --accent-bg: #b45309;
+  --accent-fg: #ffffff;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(180, 83, 9, 0.10);
+  --accent-soft-fg: #92400e;
+  --accent-border: rgba(180, 83, 9, 0.22);
+  --segment: #b45309;
+  --segment-foreground: #ffffff;
+  --focus: #d97706;
+  --link: #b45309;
+  --chart-1: #d97706;
+  --chart-2: #0284c7;
+  --chart-3: #ea580c;
+  --chart-4: #059669;
+}
+html.dark[data-accent="amber"],
+html[data-skin="black"][data-accent="amber"] {
+  --accent: #f59e0b;
+  --accent-bg: #f59e0b;
+  --accent-fg: #0c0c0d;
+  --accent-foreground: #0c0c0d;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --accent-soft-fg: #fbbf24;
+  --accent-border: rgba(245, 158, 11, 0.30);
+  --segment: #f59e0b;
+  --segment-foreground: #0c0c0d;
+  --focus: #fbbf24;
+  --link: #fbbf24;
+  --chart-1: #fbbf24;
+  --chart-2: #38bdf8;
+  --chart-3: #fb923c;
+  --chart-4: #34d399;
+}
+
+html[data-accent="rose"] {
+  --accent: #e11d48;
+  --accent-bg: #e11d48;
+  --accent-fg: #ffffff;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(225, 29, 72, 0.10);
+  --accent-soft-fg: #be123c;
+  --accent-border: rgba(225, 29, 72, 0.22);
+  --segment: #e11d48;
+  --segment-foreground: #ffffff;
+  --focus: #f43f5e;
+  --link: #e11d48;
+  --chart-1: #e11d48;
+  --chart-2: #6366f1;
+  --chart-3: #f43f5e;
+  --chart-4: #0ea5e9;
+}
+html.dark[data-accent="rose"],
+html[data-skin="black"][data-accent="rose"] {
+  --accent: #f43f5e;
+  --accent-bg: #f43f5e;
+  --accent-fg: #ffffff;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(244, 63, 94, 0.16);
+  --accent-soft-fg: #fb7185;
+  --accent-border: rgba(244, 63, 94, 0.30);
+  --segment: #f43f5e;
+  --segment-foreground: #ffffff;
+  --focus: #fb7185;
+  --link: #fb7185;
+  --chart-1: #fb7185;
+  --chart-2: #818cf8;
+  --chart-3: #fda4af;
+  --chart-4: #38bdf8;
 }
 
 * {

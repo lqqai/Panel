@@ -40,6 +40,9 @@ type Overview struct {
 	Platform      string       `json:"platform"`
 	Kernel        string       `json:"kernel"`
 	Arch          string       `json:"arch"`
+	VirtType      string       `json:"virt_type,omitempty"`
+	VirtRole      string       `json:"virt_role,omitempty"`
+	VirtProduct   string       `json:"virt_product,omitempty"`
 	UptimeSec     uint64       `json:"uptime_sec"`
 	UptimeText    string       `json:"uptime_text"`
 	CPUCores      int          `json:"cpu_cores"`
@@ -82,8 +85,11 @@ type Collector struct {
 	osName   string
 	platform string
 	kernel   string
-	arch     string
-	cpuCores int
+	arch        string
+	virtType    string
+	virtRole    string
+	virtProduct string
+	cpuCores    int
 	bootTime uint64
 
 	// Cached slow-changing snapshots refreshed periodically in background.
@@ -129,6 +135,10 @@ func NewCollector(prov provider.OSProvider, st *store.Store) *Collector {
 	if cores, err := cpu.Counts(true); err == nil {
 		c.cpuCores = cores
 	}
+	vi := DetectVirtualization()
+	c.virtType = vi.VirtType
+	c.virtRole = vi.VirtRole
+	c.virtProduct = vi.VirtProduct
 	c.sampleOnce()
 	c.sampleSlow()
 	return c
@@ -377,6 +387,9 @@ func (c *Collector) Overview() Overview {
 		Platform:     c.platform,
 		Kernel:       c.kernel,
 		Arch:         c.arch,
+		VirtType:     c.virtType,
+		VirtRole:     c.virtRole,
+		VirtProduct:  c.virtProduct,
 		UptimeSec:    upSec,
 		UptimeText:   upText,
 		CPUCores:     c.cpuCores,

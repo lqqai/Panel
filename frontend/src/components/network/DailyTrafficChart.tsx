@@ -14,10 +14,24 @@ export interface DailyTrafficPoint {
   tx_bytes: number
 }
 
-function readIsDark(): boolean {
-  if (typeof document === 'undefined') return false
+function readThemeKey(): string {
+  if (typeof document === 'undefined') return 'light|mono|'
   const html = document.documentElement
-  return html.classList.contains('dark') || html.getAttribute('data-skin') === 'black'
+  const dark = html.classList.contains('dark') || html.getAttribute('data-skin') === 'black' ? 'dark' : 'light'
+  const accent = html.getAttribute('data-accent') || 'mono'
+  const inline = html.style.getPropertyValue('--chart-1') || ''
+  return `${dark}|${accent}|${inline}`
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.trim()
+  if (/^#[0-9a-fA-F]{6}$/.test(clean)) {
+    const r = parseInt(clean.slice(1, 3), 16)
+    const g = parseInt(clean.slice(3, 5), 16)
+    const b = parseInt(clean.slice(5, 7), 16)
+    return `rgba(${r},${g},${b},${alpha})`
+  }
+  return `rgba(113,113,122,${alpha})`
 }
 
 export function DailyTrafficChart({
@@ -30,12 +44,12 @@ export function DailyTrafficChart({
   const { t } = useI18n()
   const hostRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
-  const [isDark, setIsDark] = useState<boolean>(() => readIsDark())
+  const [themeKey, setThemeKey] = useState<string>(() => readThemeKey())
 
   useEffect(() => {
     const html = document.documentElement
-    const obs = new MutationObserver(() => setIsDark(readIsDark()))
-    obs.observe(html, { attributes: true, attributeFilter: ['class', 'data-skin', 'data-theme'] })
+    const obs = new MutationObserver(() => setThemeKey(readThemeKey()))
+    obs.observe(html, { attributes: true, attributeFilter: ['class', 'data-skin', 'data-theme', 'data-accent', 'style'] })
     return () => obs.disconnect()
   }, [])
 
@@ -68,15 +82,18 @@ export function DailyTrafficChart({
     const txLabel = t('上传', 'Upload')
     const totalLabel = t('合计', 'Total')
 
-    const textColor = isDark ? '#94a3b8' : '#475569'
-    const splitColor = isDark ? 'rgba(148,163,184,0.10)' : 'rgba(15,23,42,0.06)'
-    const axisColor = isDark ? 'rgba(148,163,184,0.18)' : 'rgba(15,23,42,0.10)'
-    const tooltipBg = isDark ? '#162033' : '#ffffff'
-    const tooltipBorder = isDark ? 'rgba(148,163,184,0.22)' : 'rgba(15,23,42,0.10)'
-    const tooltipText = isDark ? '#f8fafc' : '#0f172a'
+    const isDark = themeKey.startsWith('dark|')
+    const cs = getComputedStyle(document.documentElement)
+    const cv = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback
+    const textColor = cv('--text-muted', isDark ? '#a1a1aa' : '#52525b')
+    const splitColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)'
+    const axisColor = cv('--border-strong', isDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.12)')
+    const tooltipBg = cv('--bg-elevated', isDark ? '#141416' : '#ffffff')
+    const tooltipBorder = cv('--border-strong', isDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.12)')
+    const tooltipText = cv('--text', isDark ? '#f4f4f5' : '#0b0b0c')
 
-    const rxColor = isDark ? '#3b82f6' : '#2563eb'
-    const txColor = isDark ? '#38bdf8' : '#0ea5e9'
+    const rxColor = cv('--chart-1', isDark ? '#f4f4f5' : '#0b0b0c')
+    const txColor = cv('--chart-2', isDark ? '#71717a' : '#a1a1aa')
 
     const dates = ordered.map((d) => d.day_date.slice(5))
     const fullDates = ordered.map((d) => d.day_date)
@@ -170,7 +187,7 @@ export function DailyTrafficChart({
                 symbolSize: 5,
                 lineStyle: { color: rxColor, width: 2 },
                 itemStyle: { color: rxColor },
-                areaStyle: { color: isDark ? 'rgba(59,130,246,0.14)' : 'rgba(37,99,235,0.10)' },
+                areaStyle: { color: hexToRgba(rxColor, isDark ? 0.14 : 0.10) },
                 data: rxVals,
               },
               {
@@ -187,7 +204,7 @@ export function DailyTrafficChart({
     }
 
     chart.setOption(option, true)
-  }, [ordered, chartType, isDark, t])
+  }, [ordered, chartType, themeKey, t])
 
   return <div ref={hostRef} className="w-full h-[290px]" />
 }

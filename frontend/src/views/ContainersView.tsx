@@ -9,10 +9,8 @@ import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { useHashSubTab, useHashTab } from '../lib/nav'
 import { usePlugins } from '../lib/plugins'
-import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
 import { RegistryWebhooksModal } from '../components/containers/RegistryWebhooksModal'
 import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
-import { DockerComposeTab } from '../components/containers/DockerComposeTab'
 import { SimpleAppsCenter } from '../components/containers/SimpleAppsCenter'
 import { CodeEditor } from '../components/CodeEditor'
 import { ContainerWatchModal, ContainerWatchPolicyItem } from '../components/containers/ContainerWatchModal'
@@ -50,7 +48,6 @@ import {
 
 import {
   AppTemplate,
-  ComposeStack,
   ContainerExtraHostSpec,
   ContainerInspectResp,
   ContainerItem,
@@ -91,10 +88,9 @@ export function ContainersView({
   type ContainersResp = { installed: boolean; items: ContainerItem[] }
   const cachedC = getCached<ContainersResp>('/api/v1/docker/containers')
 
-  const [tab, setTab] = useHashTab<'containers' | 'apps' | 'compose' | 'resources' | 'deploy' | 'swarm' | 'k3s'>('containers', [
+  const [tab, setTab] = useHashTab<'containers' | 'apps' | 'resources' | 'deploy' | 'swarm' | 'k3s'>('containers', [
     'containers',
     'apps',
-    'compose',
     'resources',
     'deploy',
     'swarm',
@@ -125,7 +121,6 @@ export function ContainersView({
   const [installingDocker, setInstallingDocker] = useState(false)
   const [containers, setContainers] = useState<ContainerItem[]>(() => cachedC?.items || [])
   const [, setTemplates] = useState<AppTemplate[]>(() => getCached<AppTemplate[]>('/api/v1/apps/templates') || [])
-  const [stacks, setStacks] = useState<ComposeStack[]>(() => getCached<ComposeStack[]>('/api/v1/docker/stacks') || [])
   const [images, setImages] = useState<ImageItem[]>(() => getCached<ImageItem[]>('/api/v1/docker/images') || [])
   const [volumes, setVolumes] = useState<VolumeItem[]>([])
   const [networks, setNetworks] = useState<NetworkItem[]>([])
@@ -148,14 +143,6 @@ export function ContainersView({
   const [tplSyncModal, setTplSyncModal] = useState(false)
   const [tplSyncURL, setTplSyncURL] = useState('')
   const [tplSyncing, setTplSyncing] = useState(false)
-  const [stackLogsTarget, setStackLogsTarget] = useState<string | null>(null)
-
-  // Compose editor state
-  const [stackName, setStackName] = useState('edge-gateway')
-  const [composeYaml, setComposeYaml] = useState(
-    `services:\n  app:\n    image: nginx:alpine\n    container_name: edge-gateway\n    restart: unless-stopped\n    ports:\n      - "8080:80"\n    env_file:\n      - .env\n`,
-  )
-  const [envText, setEnvText] = useState('TZ=Asia/Shanghai\nAPI_KEY=changeme\n')
 
   // Create / Edit / Clone container modal
   const [createOpen, setCreateOpen] = useState(false)
@@ -207,7 +194,6 @@ export function ContainersView({
   const [cYamlText, setCYamlText] = useState(DEFAULT_CONTAINER_COMPOSE_YAML)
   const [cYamlError, setCYamlError] = useState('')
   const [cYamlExtraServices, setCYamlExtraServices] = useState(0)
-  const [composePurge, setComposePurge] = useState(false)
 
   // Logs & Exec & Confirm & Mirrors
   const [logsModal, setLogsModal] = useState<{ title: string; text: string; containerId?: string } | null>(null)
@@ -226,7 +212,6 @@ export function ContainersView({
   const [portSyncPrompt, setPortSyncPrompt] = useState<{ siteId: string; domain: string; oldTarget: string; newTarget: string } | null>(null)
   const refreshingStatusRef = useRef(false)
   const burstTimersRef = useRef<number[]>([])
-  const [stackDelName, setStackDelName] = useState<string | null>(null)
   const [appInstTpl, setAppInstTpl] = useState<AppTemplate | null>(null)
   const [appInstName, setAppInstName] = useState('')
   const [appInstEnv, setAppInstEnv] = useState('TZ=Asia/Shanghai\n')
@@ -270,7 +255,6 @@ export function ContainersView({
           .catch(() => {})
       }
       api<AppTemplate[]>('/api/v1/apps/templates', { silentError: true }).then((d) => setTemplates(d || [])).catch(() => {})
-      api<ComposeStack[]>('/api/v1/docker/stacks', { silentError: true }).then((d) => setStacks(d || [])).catch(() => {})
       api<{ items?: { id: string; name: string; domains: string[]; proxy_target?: string; https_enabled: boolean }[] }>('/api/v1/websites', { silentError: true })
         .then((res) => setLinkedSites(Array.isArray(res?.items) ? res.items : []))
         .catch(() => {})
@@ -751,28 +735,6 @@ export function ContainersView({
       skin === 'black' ? { background: '#161920', foreground: '#dce2ec', cursor: '#dce2ec' } : { background: '#ffffff', foreground: '#09090b', cursor: '#09090b' }
   }, [skin])
 
-  const runComposeAction = async (action: 'up' | 'pull' | 'down' | 'save', purgeData = false) => {
-    try {
-      const res = await api<{ output: string }>('/api/v1/docker/stacks', {
-        method: 'POST',
-        confirm: purgeData,
-        body: JSON.stringify({
-          name: stackName.trim(),
-          compose_yaml: composeYaml,
-          env: envText,
-          action,
-          ...(purgeData ? { purge_data: true } : {}),
-        }),
-      })
-      toast(`Stack ${stackName}: ${action} ${t('完成', 'completed')}`)
-      if (purgeData) setComposePurge(false)
-      if (res?.output) setLogsModal({ title: `Compose · ${stackName}`, text: res.output })
-      load()
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), true)
-    }
-  }
-
   return (
     <PageShell>
       {isSimple && (tab === 'containers' || tab === 'apps') && (
@@ -880,7 +842,6 @@ export function ContainersView({
           items={[
             { key: 'containers', label: t('容器', 'Containers') },
             { key: 'apps', label: t('应用商店', 'App Store') },
-            { key: 'compose', label: 'Compose' },
             { key: 'resources', label: t('镜像与资源', 'Resources') },
             { key: 'deploy', label: t('Git 部署', 'Git Deploy') },
             ...(orchTabs.swarm ? [{ key: 'swarm', label: 'Swarm' }] : []),
@@ -917,7 +878,7 @@ export function ContainersView({
                   variant="outline"
                   onPress={() => {
                     setTplName('')
-                    setTplYaml(composeYaml)
+                    setTplYaml(DEFAULT_CONTAINER_COMPOSE_YAML)
                     setTplModal(true)
                   }}
                 >
@@ -1425,33 +1386,6 @@ export function ContainersView({
         </div>
       )}
 
-      {tab === 'compose' && (
-        <DockerComposeTab
-          stacks={stacks}
-          stackName={stackName}
-          setStackName={setStackName}
-          composeYaml={composeYaml}
-          setComposeYaml={setComposeYaml}
-          envText={envText}
-          setEnvText={setEnvText}
-          composePurge={composePurge}
-          setComposePurge={setComposePurge}
-          isViewer={isViewer}
-          installed={installed}
-          onRunAction={(action, purgeData) => void runComposeAction(action, purgeData)}
-          onOpenLogs={(name) => setStackLogsTarget(name)}
-          onRequestDelete={(name) => setStackDelName(name)}
-          onSaveAsTemplate={() => {
-            setTplName(stackName)
-            setTplYaml(composeYaml)
-            setTplModal(true)
-          }}
-          onReloadStacks={() => void load()}
-          confirm={confirm}
-          toast={toast}
-        />
-      )}
-
       {tab === 'resources' && (
         <div className="flex-1 min-h-0 flex flex-col gap-3">
           <div className="shrink-0">
@@ -1559,20 +1493,6 @@ export function ContainersView({
                     }}
                   >
                     {t('复制', 'Copy')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={() => {
-                      const parsed = composeYAMLToSpec(cYamlText, buildFormSpec())
-                      const nextName = (parsed.spec?.name || parsed.serviceName || cName || 'app').replace(/[^a-zA-Z0-9_-]/g, '') || 'app'
-                      setStackName(nextName)
-                      setComposeYaml(cYamlText)
-                      setCreateOpen(false)
-                      setTab('compose')
-                    }}
-                  >
-                    {t('转到 Compose 编排页', 'Open in Stacks')}
                   </Button>
                 </div>
               )}
@@ -2180,29 +2100,6 @@ export function ContainersView({
           load()
         }}
       />
-
-      <ConfirmDialog
-        open={!!stackDelName}
-        danger
-        title={t('删除 Compose 编排', 'Delete Compose Stack')}
-        message={t('确认停止并删除编排 {name} 及其工作目录？', 'Stop and remove stack {name} and its working directory?', { name: stackDelName || '' })}
-        onCancel={() => setStackDelName(null)}
-        onConfirm={async () => {
-          if (!stackDelName) return
-          await api(`/api/v1/docker/stacks/${encodeURIComponent(stackDelName)}`, { method: 'DELETE', confirm: true })
-          toast(t('已删除编排 {name}', 'Deleted stack {name}', { name: stackDelName }))
-          setStackDelName(null)
-          load()
-        }}
-      />
-
-      {stackLogsTarget && (
-        <ComposeLogsModal
-          stackName={stackLogsTarget}
-          onClose={() => setStackLogsTarget(null)}
-          onAskAI={onAskAI}
-        />
-      )}
 
       {watchOpen && (
         <ContainerWatchModal

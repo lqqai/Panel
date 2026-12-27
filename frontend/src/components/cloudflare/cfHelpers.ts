@@ -92,3 +92,18 @@ export function planHasChanges(plan: CFWAFPlan | null | undefined): boolean {
   if (!plan) return false
   return plan.summary.create > 0 || plan.summary.update > 0 || plan.summary.delete > 0
 }
+
+export const CLOUDFLARE_TOKEN_PERMISSIONS = [
+  { key: 'zone', type: 'read' },
+  { key: 'dns', type: 'edit' },
+  { key: 'argotunnel', type: 'edit' },
+  { key: 'cache_purge', type: 'edit' },
+  { key: 'zone_waf', type: 'edit' },
+  { key: 'account_settings', type: 'read' },
+] as const
+
+export function buildCloudflareTokenURL(tokenName = 'Panel'): string {
+  const perms = encodeURIComponent(JSON.stringify(CLOUDFLARE_TOKEN_PERMISSIONS))
+  const name = encodeURIComponent(tokenName.trim() || 'Panel')
+  return `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${perms}&accountId=*&zoneId=all&name=${name}`
+}

@@ -3,7 +3,6 @@ import { Button, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Globe } from 'lucide-react'
 import { api, copyText, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { StreamProxiesTab } from '../components/websites/StreamProxiesTab'
 import { WebsiteLogsTab } from '../components/websites/WebsiteLogsTab'
 import { WebsiteCertsTab } from '../components/websites/WebsiteCertsTab'
 import { navigateTo, useHashSubTab, useHashTab } from '../lib/nav'
@@ -126,9 +125,8 @@ export function WebsitesView({
     typeof v === 'string' ? { version: v, tag: '' } : v,
   )
 
-  const [tab, setTab] = useHashTab<'sites' | 'streams' | 'certs' | 'dns' | 'logs'>('sites', [
+  const [tab, setTab] = useHashTab<'sites' | 'certs' | 'dns' | 'logs'>('sites', [
     'sites',
-    'streams',
     'certs',
     'dns',
     'logs',
@@ -516,7 +514,6 @@ export function WebsitesView({
           onChange={(k) => setTab(k as typeof tab)}
           items={[
             { key: 'sites', label: t('站点', 'Sites') },
-            { key: 'streams', label: t('四层代理', 'L4 Stream') },
             ...(!isViewer
               ? [
                   { key: 'certs', label: t('证书', 'Certificates') },
@@ -988,12 +985,6 @@ export function WebsitesView({
           confirm={confirm}
           toast={toast}
         />
-      )}
-
-      {tab === 'streams' && (
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <StreamProxiesTab toast={toast} isViewer={isViewer} />
-        </div>
       )}
 
       {tab === 'certs' && !isViewer && (

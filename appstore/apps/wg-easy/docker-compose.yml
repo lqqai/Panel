@@ -1,0 +1,8 @@
+services:
+  wg-easy:
+    image: ghcr.io/wg-easy/wg-easy:14
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-51821}:51821"
+    volumes:
+      - ./data:/etc/wireguard

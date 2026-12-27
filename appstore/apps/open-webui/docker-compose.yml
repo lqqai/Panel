@@ -1,0 +1,8 @@
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.5.20
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:8080"
+    volumes:
+      - ./data:/app/backend/data

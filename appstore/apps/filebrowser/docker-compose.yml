@@ -1,0 +1,8 @@
+services:
+  filebrowser:
+    image: filebrowser/filebrowser:v2.32.0
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8082}:80"
+    volumes:
+      - ./data:/srv

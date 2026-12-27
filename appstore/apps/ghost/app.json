@@ -1,0 +1,29 @@
+{
+  "slug": "ghost",
+  "name": "Ghost",
+  "category": "建站 / CMS",
+  "description": "现代化的开源专业博客与会员订阅发布平台。",
+  "icon": "/app-icons/ghost.svg",
+  "homepage": "https://ghost.org",
+  "tags": [
+    "ghost",
+    "建站"
+  ],
+  "version": "5.110",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "2368",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate",
+  "requires_db": "mysql"
+}

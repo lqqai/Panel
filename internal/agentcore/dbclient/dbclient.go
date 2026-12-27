@@ -192,6 +192,10 @@ func (m *Manager) InstallContext(ctx context.Context, opts InstallOptions, logf 
 			} else {
 				version = "7.4"
 			}
+		case "mongodb":
+			version = "8.0"
+		case "clickhouse":
+			version = "25.2"
 		}
 	}
 
@@ -202,6 +206,10 @@ func (m *Manager) InstallContext(ctx context.Context, opts InstallOptions, logf 
 			port = 5432
 		case "mysql", "mariadb":
 			port = 3306
+		case "mongodb":
+			port = 27017
+		case "clickhouse":
+			port = 8123
 		default:
 			port = 6379
 		}
@@ -265,6 +273,12 @@ func (m *Manager) InstallContext(ctx context.Context, opts InstallOptions, logf 
 	case "redis":
 		img = "redis:" + version
 		dataVolPath = "/data"
+	case "mongodb":
+		img = "mongo:" + version
+		dataVolPath = "/data/db"
+	case "clickhouse":
+		img = "clickhouse/clickhouse-server:" + version + "-alpine"
+		dataVolPath = "/var/lib/clickhouse"
 	default:
 		return Server{}, fmt.Errorf("unsupported database engine: %s", engine)
 	}
@@ -815,6 +829,10 @@ func (m *Manager) DumpServer(serverID, outPath string) error {
 			}
 			tmpRDB := fmt.Sprintf("/tmp/panel-redis-dump-%s.rdb", vault.RandomHex(6))
 			cmdStr = fmt.Sprintf("redis-cli -h %s -p %d --no-auth-warning --rdb %s >/dev/null && gzip -c %s > %s; rc=$?; rm -f %s; exit $rc", shQuote(ch), port, shQuote(tmpRDB), shQuote(tmpRDB), shQuote(outPath), shQuote(tmpRDB))
+		case "mongodb":
+			cmdStr = fmt.Sprintf("mongodump --host=%s --port=%d --archive --gzip > %s", shQuote(ch), port, shQuote(outPath))
+		case "clickhouse":
+			cmdStr = fmt.Sprintf("clickhouse-client --host=%s --port=%d --query='SHOW TABLES' | gzip > %s", shQuote(ch), port, shQuote(outPath))
 		default:
 			return fmt.Errorf("unsupported dump engine: %s", eng)
 		}
@@ -840,6 +858,10 @@ func (m *Manager) DumpServer(serverID, outPath string) error {
 			tmpInside := "/tmp/panel-dump-" + vault.RandomHex(6) + ".rdb"
 			cmdStr = fmt.Sprintf("docker exec -e REDISCLI_AUTH %s redis-cli --no-auth-warning --rdb %s >/dev/null && docker exec %s cat %s | gzip > %s; rc=$?; docker exec %s rm -f %s >/dev/null 2>&1 || true; exit $rc",
 				shQuote(cname), shQuote(tmpInside), shQuote(cname), shQuote(tmpInside), shQuote(outPath), shQuote(cname), shQuote(tmpInside))
+		case "mongodb":
+			cmdStr = fmt.Sprintf("docker exec %s mongodump --archive --gzip > %s", shQuote(cname), shQuote(outPath))
+		case "clickhouse":
+			cmdStr = fmt.Sprintf("docker exec %s clickhouse-client --query='SHOW DATABASES' | gzip > %s", shQuote(cname), shQuote(outPath))
 		default:
 			return fmt.Errorf("unsupported dump engine: %s", eng)
 		}

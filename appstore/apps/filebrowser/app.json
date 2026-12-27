@@ -1,0 +1,28 @@
+{
+  "slug": "filebrowser",
+  "name": "FileBrowser",
+  "category": "存储 / 网盘",
+  "description": "轻巧单二进制 Web 文件浏览器与分享工具。",
+  "icon": "/app-icons/filebrowser.svg",
+  "homepage": "https://filebrowser.org",
+  "tags": [
+    "filebrowser",
+    "存储"
+  ],
+  "version": "2.32",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8082",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

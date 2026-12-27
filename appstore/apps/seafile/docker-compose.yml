@@ -1,0 +1,8 @@
+services:
+  seafile:
+    image: seafileltd/seafile-mc:11.0-latest
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8083}:80"
+    volumes:
+      - ./data:/shared

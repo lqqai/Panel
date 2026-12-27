@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, Chip, Input, Label, Spinner } from '@heroui/react'
 import { RefreshCw } from 'lucide-react'
 import { api } from '../../lib/api'
-import { useI18n } from '../../lib/i18n'
+import { biLang, useI18n } from '../../lib/i18n'
 import { HeroCheckbox, HeroSelect, HeroTabs, Modal } from '../UiPrimitives'
 
 export type ZstaticProtocol = 'ipv4' | 'ipv6' | 'dual'
@@ -154,7 +154,7 @@ export function ZstaticInlineQuickFill({
         out.push({
           carrier: c,
           target,
-          name: formatZstaticLabel(activeProvince, undefined, c, proto, lang),
+          name: formatZstaticLabel(activeProvince, undefined, c, proto, biLang(lang)),
         })
       }
       return out
@@ -168,7 +168,7 @@ export function ZstaticInlineQuickFill({
       out.push({
         carrier: c,
         target: match.endpoint,
-        name: formatZstaticLabel(activeProvince, activeCity, c, 'ipv4', lang),
+        name: formatZstaticLabel(activeProvince, activeCity, c, 'ipv4', biLang(lang)),
       })
     }
     return out
@@ -258,7 +258,7 @@ export function ZstaticInlineQuickFill({
                   className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] text-left cursor-pointer transition-colors"
                 >
                   <div className="text-[11.5px] font-medium leading-tight">
-                    {CARRIER_LABELS[ct.carrier][lang]}
+                    {CARRIER_LABELS[ct.carrier][biLang(lang)]}
                   </div>
                   <div className="mono text-[10px] text-[var(--text-subtle)] mt-0.5 truncate max-w-[190px]">
                     {ct.target}
@@ -378,7 +378,7 @@ export function ZstaticBatchModal({
           const endpoint = formatZstaticEndpoint(raw, proto, false)
           out.push({
             key: `p|${pn.province}|${c}|${proto}`,
-            name: formatZstaticLabel(pn.province, undefined, c, proto, lang),
+            name: formatZstaticLabel(pn.province, undefined, c, proto, biLang(lang)),
             province: pn.province,
             carrier: c,
             endpoint,
@@ -390,7 +390,7 @@ export function ZstaticBatchModal({
     for (const cn of catalog.city_nodes) {
       out.push({
         key: `c|${cn.province}|${cn.city}|${cn.carrier}`,
-        name: formatZstaticLabel(cn.province, cn.city, cn.carrier, 'ipv4', lang),
+        name: formatZstaticLabel(cn.province, cn.city, cn.carrier, 'ipv4', biLang(lang)),
         province: cn.province,
         city: cn.city,
         carrier: cn.carrier,
@@ -644,7 +644,7 @@ export function ZstaticBatchModal({
                             {it.city ? `${it.province} · ${it.city}` : it.province}
                           </span>
                           <Chip size="sm" variant="soft" className="h-4 px-1.5 text-[10px]">
-                            {CARRIER_LABELS[it.carrier][lang]}
+                            {CARRIER_LABELS[it.carrier][biLang(lang)]}
                           </Chip>
                         </span>
                       }

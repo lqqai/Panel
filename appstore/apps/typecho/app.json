@@ -1,0 +1,29 @@
+{
+  "slug": "typecho",
+  "name": "Typecho",
+  "category": "建站 / CMS",
+  "description": "轻量快速的开源中文博客建站系统。",
+  "icon": "/app-icons/typecho.svg",
+  "homepage": "https://typecho.org",
+  "tags": [
+    "typecho",
+    "建站"
+  ],
+  "version": "1.2",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8092",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate",
+  "requires_db": "mysql"
+}

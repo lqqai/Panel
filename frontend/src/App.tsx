@@ -6,6 +6,7 @@ import { AuthGate } from './components/AuthGate'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { normalizeRoute } from './lib/nav'
 import { PermProvider } from './lib/perm'
+import { PluginsProvider } from './lib/plugins'
 import { UiModeProvider } from './lib/uiMode'
 import { NAV_ITEMS, NavKey, Shell } from './components/Shell'
 
@@ -201,6 +202,7 @@ export default function App() {
       nodeGrants={me?.node_grants}
       containerGrants={me?.container_grants}
     >
+      <PluginsProvider enabled={authed === true}>
       {authed === null ? (
         <div className="min-h-screen flex flex-col items-center justify-center gap-3 mono text-[12px] text-[var(--text-muted)]">
           <Spinner size="md" color="current" />
@@ -274,6 +276,7 @@ export default function App() {
         </Shell>
       )}
 
+      </PluginsProvider>
       {/* HeroUI Monochrome Toast Stack */}
       <div className="fixed bottom-4 right-4 z-[80] flex flex-col items-end gap-2 max-w-[min(92vw,420px)] pointer-events-none">
         {toasts.map((t) => (

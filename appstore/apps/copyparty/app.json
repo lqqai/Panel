@@ -1,0 +1,28 @@
+{
+  "slug": "copyparty",
+  "name": "copyparty",
+  "category": "存储 / 网盘",
+  "description": "极致轻量的全功能文件服务器（断点续传/WebDAV/检索）。",
+  "icon": "/app-icons/copyparty.svg",
+  "homepage": "https://github.com/9001/copyparty",
+  "tags": [
+    "copyparty",
+    "存储"
+  ],
+  "version": "1.16",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "3923",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

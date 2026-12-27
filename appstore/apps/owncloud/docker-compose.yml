@@ -1,0 +1,8 @@
+services:
+  owncloud:
+    image: owncloud/server:10.15
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8084}:8080"
+    volumes:
+      - ./data:/mnt/data

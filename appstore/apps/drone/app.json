@@ -1,0 +1,28 @@
+{
+  "slug": "drone",
+  "name": "Drone CI",
+  "category": "开发 / CI",
+  "description": "容器原生的轻量级持续集成与发布系统。",
+  "icon": "/app-icons/drone.svg",
+  "homepage": "https://www.drone.io",
+  "tags": [
+    "drone",
+    "开发"
+  ],
+  "version": "2.24",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8087",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

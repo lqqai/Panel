@@ -52,6 +52,69 @@ func TestAllRegisteredRoutesHaveRBACMapping(t *testing.T) {
 	srv.registerAIInspectRoutes(func(pattern string, _ http.HandlerFunc) {
 		patterns = append(patterns, pattern)
 	})
+	srv.registerAutomationRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerWhoisRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerBackupExtRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerSSORoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerAuditExtRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerAIPlaybookRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerMCPRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerIaCRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerMobileRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerLogExtRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerDeployExtRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerStreamRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerDatabaseExtRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerMeshRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerExtraSystemRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerPluginRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerZeroTrustRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerStorageAdvRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerPVERoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerAIInfraRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
+	srv.registerDockerGitOpsRoutes(func(pattern string, _ http.HandlerFunc) {
+		patterns = append(patterns, pattern)
+	})
 
 	for _, pat := range patterns {
 		parts := strings.SplitN(pat, " ", 2)

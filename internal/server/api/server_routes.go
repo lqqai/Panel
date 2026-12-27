@@ -14,7 +14,7 @@ import (
 func (s *Server) AgentRouter() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		auth.WriteJSON(w, 200, 0, map[string]any{"status": "ok"}, "ok")
+		auth.WriteJSON(w, 200, 0, map[string]any{"status": "ok", "bg_panics": s.BgPanics()}, "ok")
 	})
 	mux.HandleFunc("GET /ws/agent", s.hub.HandleAgentWS)
 	mux.HandleFunc("GET /api/v1/agent/install.sh", s.handleAgentInstallScript)
@@ -47,6 +47,8 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	// Metrics
 	reg("GET /api/v1/metrics/overview", s.handleMetricsOverview)
 	reg("GET /api/v1/metrics/history", s.handleMetricsHistory)
+	reg("GET /api/v1/metrics/hardware", s.handleMetricsHardware)
+	reg("GET /api/v1/docker/containers/{id}/metrics", s.handleContainerMetricsHistory)
 
 	// Containers, Run, Compose, Apps & Registries
 	reg("GET /api/v1/docker/containers", s.handleListContainers)
@@ -349,6 +351,11 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("DELETE /api/v1/security/ssh-guard/bans/{ip}", s.handleUnbanSSHGuard)
 	reg("DELETE /api/v1/security/ssh-guard/bans", s.handleClearSSHGuard)
 	s.registerLogRoutes(reg)
+	s.registerLogExtRoutes(reg)
+	s.registerDeployExtRoutes(reg)
+	s.registerStreamRoutes(reg)
+	s.registerDatabaseExtRoutes(reg)
+	s.registerMeshRoutes(reg)
 }
 
 func (s *Server) Router(withUI bool) http.Handler {
@@ -363,7 +370,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 				return
 			}
 		}
-		auth.WriteJSON(w, 200, 0, map[string]any{"status": "ok"}, "ok")
+		auth.WriteJSON(w, 200, 0, map[string]any{"status": "ok", "bg_panics": s.BgPanics()}, "ok")
 	})
 	mux.HandleFunc("GET /entrance/{code}", s.authSvc.RateLimit(true, s.handleEntrance))
 	mux.HandleFunc("GET /entrance/{code}/", s.authSvc.RateLimit(true, s.handleEntrance))
@@ -381,6 +388,9 @@ func (s *Server) Router(withUI bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/public/share/{token}/download", s.authSvc.RateLimit(false, s.handlePublicShareDownload))
 	mux.HandleFunc("POST /api/v1/public/share/{token}/download", s.authSvc.RateLimit(true, s.handlePublicShareDownload))
 	s.registerCostReportPublicRoutes(mux)
+	s.registerSSOPublicRoutes(mux)
+	s.registerZeroTrustPublicRoutes(mux)
+	s.registerAIGatewayPublicRoutes(mux)
 	mux.HandleFunc("POST /api/v1/public/deploy-webhook/{id}", s.authSvc.RateLimit(true, s.handleDeployWebhook))
 	if withUI {
 		mux.HandleFunc("GET /status/{slug}", s.handlePublicStatusHTML)
@@ -422,6 +432,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	mux.HandleFunc("GET /ws/v1/docker/containers/{id}/logs", s.authSvc.RequireAuth(s.handleDockerLogsWS))
 	mux.HandleFunc("GET /ws/v1/docker/containers/{id}/exec", s.authSvc.RequireAuth(s.handleDockerExecWS))
 	mux.HandleFunc("GET /ws/v1/docker/stacks/{id}/logs", s.authSvc.RequireAuth(s.handleDockerStackLogsWS))
+	mux.HandleFunc("GET /ws/v1/logs/tail", s.authSvc.RequireAuth(s.handleLogTailWS))
 	mux.HandleFunc("GET /ws/v1/ssh/terminal", s.authSvc.RequireAuth(s.handleSSHTerminalWS))
 	reg("GET /api/v1/metrics/prometheus", s.handlePrometheusMetrics)
 
@@ -481,6 +492,22 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("POST /api/v1/ai/chat/stream", s.handleAIChatStream)
 	s.registerAIOpsRoutes(reg)
 	s.registerAIInspectRoutes(reg)
+	s.registerAIPlaybookRoutes(reg)
+	s.registerMCPRoutes(reg)
+	s.registerAutomationRoutes(reg)
+	s.registerWhoisRoutes(reg)
+	s.registerBackupExtRoutes(reg)
+	s.registerSSORoutes(reg)
+	s.registerAuditExtRoutes(reg)
+	s.registerIaCRoutes(reg)
+	s.registerMobileRoutes(reg)
+	s.registerExtraSystemRoutes(reg)
+	s.registerPluginRoutes(reg)
+	s.registerZeroTrustRoutes(reg)
+	s.registerStorageAdvRoutes(reg)
+	s.registerPVERoutes(reg)
+	s.registerAIInfraRoutes(reg)
+	s.registerDockerGitOpsRoutes(reg)
 
 	reg("GET /api/v1/notifications/channels", s.handleListNotifyChannels)
 	reg("POST /api/v1/notifications/channels", s.handleSaveNotifyChannel)

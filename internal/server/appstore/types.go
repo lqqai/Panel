@@ -47,6 +47,7 @@ type Template struct {
 	PostInstall     string   `json:"post_install,omitempty"`
 	BackupPaths     []string `json:"backup_paths,omitempty"`
 	UpgradeStrategy string   `json:"upgrade_strategy,omitempty"`
+	RequiresDB      string   `json:"requires_db,omitempty"`
 }
 
 // Index is the root document served by remote app store repositories.

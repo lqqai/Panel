@@ -260,7 +260,10 @@ func (s *Server) handleAssetsSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) fleetOnlineNodesFor(r *http.Request) []nodehub.NodeInfo {
-	p, _ := auth.GetPrincipal(r)
+	var p *auth.Principal
+	if r != nil {
+		p, _ = auth.GetPrincipal(r)
+	}
 	all, err := s.hub.ListNodes()
 	if err != nil {
 		return nil

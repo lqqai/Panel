@@ -135,6 +135,86 @@ func RunRelease(ctx context.Context, dataDir string, prov provider.OSProvider, p
 	}
 	emit("[deploy] switched current -> " + relDir + "\n")
 
+	if p.Runtime == "dockerfile" || p.Runtime == "compose" {
+		if p.Runtime == "dockerfile" {
+			df := strings.TrimSpace(p.DockerfilePath)
+			if df == "" {
+				df = "Dockerfile"
+			}
+			tag := fmt.Sprintf("panel-deploy-%s:%s", p.Name, sha)
+			if sha == "" {
+				tag = fmt.Sprintf("panel-deploy-%s:latest", p.Name)
+			}
+			cname := "panel-deploy-" + p.Name
+			prevImg := ""
+			if b, ierr := exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.Config.Image}}", cname).Output(); ierr == nil {
+				prevImg = strings.TrimSpace(string(b))
+			}
+			emit(fmt.Sprintf("[deploy] docker build -f %s -t %s .\n", df, tag))
+			bc := exec.CommandContext(ctx, "docker", "build", "-f", df, "-t", tag, ".")
+			bc.Dir = workDir
+			if out, err := bc.CombinedOutput(); err != nil {
+				emit(string(out) + "\n[ERROR] docker build failed: " + err.Error() + "\n")
+				return ReleaseResult{CommitSHA: sha, CommitMsg: msg, ReleaseDir: relDir, Status: "failed", LogText: logBuf.String()}
+			} else if len(out) > 0 {
+				emit(string(out) + "\n")
+			}
+			_ = exec.CommandContext(ctx, "docker", "rm", "-f", cname).Run()
+			runArgs := []string{"run", "-d", "--name", cname, "--restart", "unless-stopped"}
+			if p.ListenPort > 0 {
+				runArgs = append(runArgs, "-p", fmt.Sprintf("%d:%d", p.ListenPort, p.ListenPort))
+			}
+			if p.EnvText != "" {
+				runArgs = append(runArgs, "--env-file", filepath.Join(workDir, ".env"))
+			}
+			runArgs = append(runArgs, tag)
+			if out, err := exec.CommandContext(ctx, "docker", runArgs...).CombinedOutput(); err != nil {
+				emit(string(out) + "\n[ERROR] docker run failed: " + err.Error() + "\n")
+				return ReleaseResult{CommitSHA: sha, CommitMsg: msg, ReleaseDir: relDir, Status: "failed", LogText: logBuf.String()}
+			}
+			if p.ListenPort > 0 && strings.TrimSpace(p.HealthPath) != "" && !waitHealth(ctx, p.ListenPort, p.HealthPath, 25*time.Second) {
+				emit("[ERROR] dockerfile health check failed — rolling back\n")
+				_ = exec.CommandContext(ctx, "docker", "rm", "-f", cname).Run()
+				if prevImg != "" {
+					rbArgs := []string{"run", "-d", "--name", cname, "--restart", "unless-stopped"}
+					if p.ListenPort > 0 {
+						rbArgs = append(rbArgs, "-p", fmt.Sprintf("%d:%d", p.ListenPort, p.ListenPort))
+					}
+					rbArgs = append(rbArgs, prevImg)
+					_ = exec.CommandContext(ctx, "docker", rbArgs...).Run()
+				}
+				return ReleaseResult{CommitSHA: sha, CommitMsg: msg, ReleaseDir: relDir, Status: "rolled_back", LogText: logBuf.String()}
+			}
+		} else {
+			cf := strings.TrimSpace(p.ComposeFile)
+			if cf == "" {
+				cf = "docker-compose.yml"
+			}
+			emit(fmt.Sprintf("[deploy] docker compose -f %s up -d --build --remove-orphans\n", cf))
+			cc := exec.CommandContext(ctx, "docker", "compose", "-f", cf, "up", "-d", "--build", "--remove-orphans")
+			cc.Dir = workDir
+			if out, err := cc.CombinedOutput(); err != nil {
+				emit(string(out) + "\n[ERROR] docker compose up failed: " + err.Error() + "\n")
+				return ReleaseResult{CommitSHA: sha, CommitMsg: msg, ReleaseDir: relDir, Status: "failed", LogText: logBuf.String()}
+			} else if len(out) > 0 {
+				emit(string(out) + "\n")
+			}
+			if p.ListenPort > 0 && strings.TrimSpace(p.HealthPath) != "" && !waitHealth(ctx, p.ListenPort, p.HealthPath, 25*time.Second) {
+				emit("[ERROR] compose health check failed — rolling back\n")
+				if prevTarget != "" {
+					_ = atomicSymlink(prevTarget, currentLink)
+					rb := exec.CommandContext(ctx, "docker", "compose", "-f", cf, "up", "-d")
+					rb.Dir = prevTarget
+					_ = rb.Run()
+				}
+				return ReleaseResult{CommitSHA: sha, CommitMsg: msg, ReleaseDir: relDir, Status: "rolled_back", LogText: logBuf.String()}
+			}
+		}
+		pruneReleases(releasesDir, p.KeepReleases)
+		emit("[deploy] release completed\n")
+		return ReleaseResult{CommitSHA: sha, CommitMsg: msg, ReleaseDir: relDir, Status: "success", LogText: logBuf.String()}
+	}
+
 	if p.Runtime != "static" && strings.TrimSpace(p.StartCmd) != "" {
 		unitName := "panel-app-" + p.Name
 		svcDir := currentLink

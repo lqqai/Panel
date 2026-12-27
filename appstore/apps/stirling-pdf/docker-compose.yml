@@ -1,0 +1,8 @@
+services:
+  stirling-pdf:
+    image: stirlingtools/stirling-pdf:0.43.1
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8089}:8080"
+    volumes:
+      - ./data:/configs

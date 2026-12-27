@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card } from '@heroui/react'
 import { Copy, Trash2 } from 'lucide-react'
 import { api, copyText } from '../../lib/api'
-import { useI18n } from '../../lib/i18n'
+import { biLang, useI18n } from '../../lib/i18n'
 import { useConfirmDialog } from '../UiPrimitives'
 import { CALENDAR_SCOPE, buildSubscribeURL, hasCalendarScope, toWebcal } from './costUtils'
 
@@ -69,7 +69,7 @@ export function CostCalendarSubscribe({ toast, isViewer, alarm }: { toast: (m: s
     }
   }
 
-  const url = token ? buildSubscribeURL(window.location.origin, token, alarm, lang) : ''
+  const url = token ? buildSubscribeURL(window.location.origin, token, alarm, biLang(lang)) : ''
 
   const copy = async (text: string) => {
     toast((await copyText(text)) ? t('已复制', 'Copied') : t('复制失败，请手动复制', 'Copy failed, please copy manually'), false)

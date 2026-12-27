@@ -35,24 +35,49 @@ func (s *Server) registerDeployAgentRoutes(reg func(string, http.HandlerFunc)) {
 
 func (s *Server) loadDeployProject(id string) (deploy.Project, string, error) {
 	var p deploy.Project
-	var tokEnc, keyEnc, envEnc, whEnc string
+	var tokEnc, keyEnc, envEnc, whEnc, envGroupID, dockerfilePath, composeFile string
 	err := s.st.DB.QueryRow(`SELECT id, node_id, name, repo_url, branch, auth_type, token_enc, deploy_key_enc, deploy_pub_key,
-		runtime, runtime_version, root_dir, install_cmd, build_cmd, start_cmd, env_enc, listen_port, health_path, keep_releases, webhook_secret_enc
+		runtime, runtime_version, root_dir, install_cmd, build_cmd, start_cmd, env_enc, listen_port, health_path, keep_releases, webhook_secret_enc,
+		COALESCE(env_group_id,''), COALESCE(dockerfile_path,'Dockerfile'), COALESCE(compose_file,'docker-compose.yml')
 		FROM deploy_projects WHERE id=?`, id).
 		Scan(&p.ID, &p.NodeID, &p.Name, &p.RepoURL, &p.Branch, &p.AuthType, &tokEnc, &keyEnc, &p.DeployPubKey,
-			&p.Runtime, &p.RuntimeVersion, &p.RootDir, &p.InstallCmd, &p.BuildCmd, &p.StartCmd, &envEnc, &p.ListenPort, &p.HealthPath, &p.KeepReleases, &whEnc)
+			&p.Runtime, &p.RuntimeVersion, &p.RootDir, &p.InstallCmd, &p.BuildCmd, &p.StartCmd, &envEnc, &p.ListenPort, &p.HealthPath, &p.KeepReleases, &whEnc,
+			&envGroupID, &dockerfilePath, &composeFile)
 	if err != nil {
 		return p, "", err
 	}
+	p.EnvGroupID = envGroupID
+	p.DockerfilePath = dockerfilePath
+	p.ComposeFile = composeFile
 	if tokEnc != "" {
 		p.Token, _ = s.st.Vault.Decrypt(tokEnc)
 	}
 	if keyEnc != "" {
 		p.DeployKeyPriv, _ = s.st.Vault.Decrypt(keyEnc)
 	}
-	if envEnc != "" {
-		p.EnvText, _ = s.st.Vault.Decrypt(envEnc)
+	var mergedEnv strings.Builder
+	if strings.TrimSpace(envGroupID) != "" {
+		var gEnc string
+		if s.st.DB.QueryRow(`SELECT vars_enc FROM env_groups WHERE id=?`, envGroupID).Scan(&gEnc) == nil && gEnc != "" {
+			if gDec, derr := s.st.Vault.Decrypt(gEnc); derr == nil {
+				var gm map[string]string
+				if json.Unmarshal([]byte(gDec), &gm) == nil {
+					for k, v := range gm {
+						fmt.Fprintf(&mergedEnv, "%s=%s\n", k, v)
+					}
+				}
+			}
+		}
 	}
+	if envEnc != "" {
+		if ownEnv, _ := s.st.Vault.Decrypt(envEnc); ownEnv != "" {
+			mergedEnv.WriteString(ownEnv)
+			if !strings.HasSuffix(ownEnv, "\n") {
+				mergedEnv.WriteByte('\n')
+			}
+		}
+	}
+	p.EnvText = mergedEnv.String()
 	wh := ""
 	if whEnc != "" {
 		wh, _ = s.st.Vault.Decrypt(whEnc)
@@ -123,6 +148,9 @@ func (s *Server) handleSaveDeployProject(w http.ResponseWriter, r *http.Request)
 		ListenPort     int    `json:"listen_port"`
 		HealthPath     string `json:"health_path"`
 		KeepReleases   int    `json:"keep_releases"`
+		EnvGroupID     string `json:"env_group_id"`
+		DockerfilePath string `json:"dockerfile_path"`
+		ComposeFile    string `json:"compose_file"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
@@ -193,10 +221,12 @@ func (s *Server) handleSaveDeployProject(w http.ResponseWriter, r *http.Request)
 			pubKey = pub
 		}
 		_, err := s.st.DB.Exec(`INSERT INTO deploy_projects(id, node_id, name, repo_url, branch, auth_type, token_enc, deploy_key_enc, deploy_pub_key,
-			runtime, runtime_version, root_dir, install_cmd, build_cmd, start_cmd, env_enc, listen_port, health_path, keep_releases, webhook_secret_enc, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			runtime, runtime_version, root_dir, install_cmd, build_cmd, start_cmd, env_enc, listen_port, health_path, keep_releases, webhook_secret_enc,
+			env_group_id, dockerfile_path, compose_file, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, proj.NodeID, proj.Name, proj.RepoURL, proj.Branch, proj.AuthType, tokEnc, keyEnc, pubKey,
-			proj.Runtime, proj.RuntimeVersion, proj.RootDir, proj.InstallCmd, proj.BuildCmd, proj.StartCmd, envEnc, proj.ListenPort, proj.HealthPath, proj.KeepReleases, whEnc, now, now)
+			proj.Runtime, proj.RuntimeVersion, proj.RootDir, proj.InstallCmd, proj.BuildCmd, proj.StartCmd, envEnc, proj.ListenPort, proj.HealthPath, proj.KeepReleases, whEnc,
+			strings.TrimSpace(req.EnvGroupID), strings.TrimSpace(req.DockerfilePath), strings.TrimSpace(req.ComposeFile), now, now)
 		if err != nil {
 			auth.WriteJSON(w, 400, 40001, nil, err.Error())
 			return
@@ -224,9 +254,11 @@ func (s *Server) handleSaveDeployProject(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	_, err := s.st.DB.Exec(`UPDATE deploy_projects SET node_id=?, name=?, repo_url=?, branch=?, auth_type=?, runtime=?, runtime_version=?,
-		root_dir=?, install_cmd=?, build_cmd=?, start_cmd=?, listen_port=?, health_path=?, keep_releases=?, updated_at=? WHERE id=?`,
+		root_dir=?, install_cmd=?, build_cmd=?, start_cmd=?, listen_port=?, health_path=?, keep_releases=?,
+		env_group_id=?, dockerfile_path=?, compose_file=?, updated_at=? WHERE id=?`,
 		proj.NodeID, proj.Name, proj.RepoURL, proj.Branch, proj.AuthType, proj.Runtime, proj.RuntimeVersion,
-		proj.RootDir, proj.InstallCmd, proj.BuildCmd, proj.StartCmd, proj.ListenPort, proj.HealthPath, proj.KeepReleases, now, id)
+		proj.RootDir, proj.InstallCmd, proj.BuildCmd, proj.StartCmd, proj.ListenPort, proj.HealthPath, proj.KeepReleases,
+		strings.TrimSpace(req.EnvGroupID), strings.TrimSpace(req.DockerfilePath), strings.TrimSpace(req.ComposeFile), now, id)
 	if err != nil {
 		auth.WriteJSON(w, 400, 40001, nil, err.Error())
 		return

@@ -1,0 +1,8 @@
+services:
+  headscale:
+    image: headscale/headscale:0.25.1
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8085}:8080"
+    volumes:
+      - ./data:/var/lib/headscale

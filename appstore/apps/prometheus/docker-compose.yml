@@ -1,0 +1,8 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-9090}:9090"
+    volumes:
+      - ./data:/prometheus

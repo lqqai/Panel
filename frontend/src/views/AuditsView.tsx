@@ -123,6 +123,10 @@ export function AuditsView({
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const isViewer = role === 'viewer'
+  const [siemOpen, setSiemOpen] = useState(false)
+  const [siemAddr, setSiemAddr] = useState('')
+  const [siemProto, setSiemProto] = useState('udp')
+  const [siemWebhook, setSiemWebhook] = useState('')
   const cachedRep = getCached<ScanReport>('/api/v1/security/cve/latest')
   const cachedAudit = getCached<AuditPage | AuditLog[]>('/api/v1/audits?category=all&page=1&page_size=50')
   const initialLogs = Array.isArray(cachedAudit) ? cachedAudit : cachedAudit?.items || []
@@ -504,6 +508,35 @@ export function AuditsView({
                 { value: 'security', label: t('安全事件', 'Security Events') },
               ]}
             />
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => window.open('/api/v1/audits/export?format=csv', '_blank', 'noopener,noreferrer')}
+            >
+              {t('导出 CSV', 'Export CSV')}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => window.open('/api/v1/audits/export?format=json', '_blank', 'noopener,noreferrer')}
+            >
+              {t('导出 JSON', 'Export JSON')}
+            </Button>
+            {!isViewer && (
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={async () => {
+                  const cfg = await api<Record<string, string>>('/api/v1/settings', { nodeId: 'local', silentError: true }).catch(() => ({} as Record<string, string>))
+                  setSiemAddr(cfg.siem_syslog_addr || '')
+                  setSiemProto(cfg.siem_syslog_proto || 'udp')
+                  setSiemWebhook(cfg.siem_webhook_url || '')
+                  setSiemOpen(true)
+                }}
+              >
+                {t('SIEM 外发', 'SIEM Sink')}
+              </Button>
+            )}
             {!isViewer && auditTotal > 0 && (
               <Button
                 size="sm"
@@ -1290,6 +1323,66 @@ export function AuditsView({
                 }}
               >
                 {t('确认升级', 'Upgrade Now')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {siemOpen && (
+        <Modal title={t('SIEM 审计外发设置', 'SIEM Audit Forwarding')} onClose={() => setSiemOpen(false)} widthClass="max-w-md">
+          <div className="space-y-3">
+            <div>
+              <Label className="text-[12px]">{t('Syslog 地址（host:port，留空关闭）', 'Syslog Address (host:port)')}</Label>
+              <Input className="mono w-full mt-1" value={siemAddr} onChange={(e) => setSiemAddr(e.target.value)} placeholder="10.0.0.5:514" />
+            </div>
+            <div>
+              <Label className="text-[12px]">{t('Syslog 协议', 'Syslog Protocol')}</Label>
+              <HeroSelect
+                value={siemProto}
+                onChange={setSiemProto}
+                options={[
+                  { value: 'udp', label: 'UDP (RFC 5424)' },
+                  { value: 'tcp', label: 'TCP (RFC 5424)' },
+                ]}
+              />
+            </div>
+            <div>
+              <Label className="text-[12px]">{t('Webhook URL（可选）', 'Webhook URL (optional)')}</Label>
+              <Input className="mono w-full mt-1" value={siemWebhook} onChange={(e) => setSiemWebhook(e.target.value)} placeholder="https://siem.example.com/ingest" />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={async () => {
+                  try {
+                    await api('/api/v1/audits/siem/test', { method: 'POST', nodeId: 'local' })
+                    toast(t('SIEM 测试事件已发送', 'SIEM test event sent'))
+                  } catch (e) {
+                    toast((e as Error).message, true)
+                  }
+                }}
+              >
+                {t('测试连通', 'Test')}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onPress={async () => {
+                  await api('/api/v1/settings', {
+                    method: 'PUT',
+                    nodeId: 'local',
+                    body: JSON.stringify({
+                      siem_syslog_addr: siemAddr.trim(),
+                      siem_syslog_proto: siemProto,
+                      siem_webhook_url: siemWebhook.trim(),
+                    }),
+                  })
+                  toast(t('SIEM 外发设置已保存', 'SIEM settings saved'))
+                  setSiemOpen(false)
+                }}
+              >
+                {t('保存', 'Save')}
               </Button>
             </div>
           </div>

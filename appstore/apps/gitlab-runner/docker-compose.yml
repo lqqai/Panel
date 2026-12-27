@@ -1,0 +1,8 @@
+services:
+  gitlab-runner:
+    image: gitlab/gitlab-runner:v17.9.0
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8093}:8093"
+    volumes:
+      - ./data:/etc/gitlab-runner

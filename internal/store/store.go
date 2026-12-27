@@ -22,7 +22,7 @@ import (
 	"panel/internal/version"
 )
 
-const CurrentSchemaVersion = 7
+const CurrentSchemaVersion = 9
 
 // Store wraps the SQLite connection and Vault for encrypted credential storage.
 type Store struct {
@@ -30,6 +30,7 @@ type Store struct {
 	Vault           *vault.Vault
 	DataDir         string
 	OnAlertRecorded func(id int64, nodeID, category, level, title, message string)
+	OnAuditWritten  func(userID, username, category, nodeID, module, action, target, ip string, statusCode int, detail string, createdAt int64)
 }
 
 // Open initializes SQLite (WAL mode), runs migrations, and seeds initial defaults.
@@ -356,6 +357,8 @@ func (s *Store) PruneRetention() {
 		}
 	}
 	_, _ = s.DB.Exec(`DELETE FROM node_ping_points WHERE ts < ?`, now-int64(metricsDays)*86400)
+	_, _ = s.DB.Exec(`DELETE FROM container_metric_points WHERE ts < ?`, now-int64(metricsDays)*86400)
+	_, _ = s.DB.Exec(`DELETE FROM wg_traffic_points WHERE ts < ?`, now-int64(metricsDays)*86400)
 	cutoffDay := time.Now().AddDate(0, 0, -400).Format("2006-01-02")
 	_, _ = s.DB.Exec(`DELETE FROM traffic_daily WHERE day_date < ?`, cutoffDay)
 	_, _ = s.DB.Exec(`PRAGMA wal_checkpoint(PASSIVE)`)
@@ -518,9 +521,14 @@ func (s *Store) WriteAudit(userID, username, category, nodeID, module, action, t
 	if detail == "" {
 		detail = "{}"
 	}
+	now := time.Now().Unix()
 	_, _ = s.DB.Exec(`INSERT INTO audit_logs(user_id, username, category, node_id, module, action, target, ip, user_agent, status_code, latency_ms, detail_json, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		userID, username, category, nodeID, module, action, target, ip, ua, statusCode, latencyMs, detail, time.Now().Unix())
+		userID, username, category, nodeID, module, action, target, ip, ua, statusCode, latencyMs, detail, now)
+	if s.OnAuditWritten != nil {
+		cb := s.OnAuditWritten
+		go cb(userID, username, category, nodeID, module, action, target, ip, statusCode, detail, now)
+	}
 }
 
 // RecordAlertEvent persists an alert firing or recovery event and keeps the latest 500 entries.

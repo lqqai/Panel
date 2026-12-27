@@ -1,0 +1,28 @@
+{
+  "slug": "meilisearch",
+  "name": "Meilisearch",
+  "category": "数据库",
+  "description": "极速开箱即用的开源全文搜索引擎。",
+  "icon": "/app-icons/meilisearch.svg",
+  "homepage": "https://www.meilisearch.com",
+  "tags": [
+    "meilisearch",
+    "数据库"
+  ],
+  "version": "1.13",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "7700",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

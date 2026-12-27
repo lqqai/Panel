@@ -1,0 +1,8 @@
+services:
+  umami:
+    image: ghcr.io/umami-software/umami:postgresql-v2.16.0
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3002}:3000"
+    volumes:
+      - ./data:/app/data

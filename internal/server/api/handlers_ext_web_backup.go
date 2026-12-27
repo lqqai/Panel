@@ -203,6 +203,10 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	if !auth.RequireConfirm(w, r) {
 		return
 	}
+	var req struct {
+		TargetNodeID string `json:"target_node_id"`
+	}
+	_ = decodeBody(r, &req)
 	var nodeID, cat, srcID, srcName, sid, objPath, expectedSHA string
 	var isEnc int
 	if err := s.st.DB.QueryRow(`SELECT node_id, category, source_id, source_name, storage_id, object_path, COALESCE(sha256,''), is_encrypted FROM backup_records WHERE id=?`, r.PathValue("id")).
@@ -213,7 +217,15 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	if nodeID == "" {
 		nodeID = "local"
 	}
-	tsk := s.taskMgr.StartAsyncStreamContext(nodeID, "backup", "恢复备份 "+srcName, func(ctx context.Context, appendLog func(string)) error {
+	targetNode := strings.TrimSpace(req.TargetNodeID)
+	if targetNode == "" {
+		targetNode = nodeID
+	}
+	if p, ok := auth.GetPrincipal(r); ok && !p.AllowsNode(targetNode) {
+		auth.WriteJSON(w, http.StatusForbidden, 40304, nil, "no permission for target node")
+		return
+	}
+	tsk := s.taskMgr.StartAsyncStreamContext(targetNode, "backup", "恢复备份 "+srcName, func(ctx context.Context, appendLog func(string)) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -256,8 +268,8 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 
-		if nodeID != "local" && cat != "panel" {
-			return s.restoreRemoteBackupArchiveContext(ctx, nodeID, cat, srcID, archivePath, appendLog)
+		if targetNode != "local" && cat != "panel" {
+			return s.restoreRemoteBackupArchiveContext(ctx, targetNode, cat, srcID, archivePath, appendLog)
 		}
 		return s.restoreLocalBackupArchive(cat, srcID, archivePath, appendLog)
 	})
@@ -302,6 +314,12 @@ func (s *Server) restoreLocalBackupArchive(cat, srcID, archivePath string, appen
 		_, _ = s.wm.Reload()
 		appendLog("[restore] website restored & web engine reloaded\n")
 		return nil
+	}
+	if cat == "docker_volume" {
+		return s.restoreDockerVolumeBackup(srcID, archivePath, appendLog)
+	}
+	if cat == "compose" {
+		return s.restoreComposeBackup(srcID, archivePath, appendLog)
 	}
 	if cat == "directory" || cat == "volume" {
 		rawTarget := strings.TrimSpace(srcID)

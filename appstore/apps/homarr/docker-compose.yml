@@ -1,0 +1,8 @@
+services:
+  homarr:
+    image: ghcr.io/homarr-labs/homarr:v1.11.0
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-7575}:7575"
+    volumes:
+      - ./data:/appdata

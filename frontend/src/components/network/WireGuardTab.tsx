@@ -1,11 +1,13 @@
-import { Button, Card, Chip } from '@heroui/react'
+import { useState } from 'react'
+import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
-import { StatusDot, ViewportCard } from '../UiPrimitives'
+import { Modal, StatusDot, ViewportCard } from '../UiPrimitives'
 
 export interface WgConfigRef {
   interface: string
   cidr: string
+  cidr_v6?: string
   listen_port: number
   mtu: number
   enabled: boolean
@@ -38,6 +40,8 @@ export function WireGuardTab({
   confirm: (opts: { title: string; message: string; danger?: boolean; onConfirm: () => Promise<void> | void }) => void
 }) {
   const { t } = useI18n()
+  const [v6Open, setV6Open] = useState(false)
+  const [v6Val, setV6Val] = useState('')
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3">
       <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-row flex-wrap items-center justify-between gap-2 text-[12px] mono shadow-xs">
@@ -46,14 +50,65 @@ export function WireGuardTab({
             {t('接口:', 'Interface:')} <strong>{wgCfg?.interface || 'wg0'}</strong>
           </span>
           <span>{t('内网段:', 'CIDR:')} {wgCfg?.cidr || '10.66.0.0/24'}</span>
+          <span>IPv6: {wgCfg?.cidr_v6 || '-'}</span>
           <span>{t('UDP 监听:', 'UDP Port:')} :{wgCfg?.listen_port || 51820}</span>
           <span>MTU: {wgCfg?.mtu || 1420}</span>
         </div>
-        <Chip size="sm" variant="soft" className="mono gap-1.5">
-          <StatusDot ok={wgCfg?.enabled} />
-          <span>{wgCfg?.enabled ? t('Mesh 已激活', 'Mesh Active') : t('未激活', 'Inactive')}</span>
-        </Chip>
+        <div className="flex items-center gap-2">
+          {!isViewer && (
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => {
+                setV6Val(wgCfg?.cidr_v6 || '')
+                setV6Open(true)
+              }}
+            >
+              {t('IPv6 双栈', 'IPv6 Dual-Stack')}
+            </Button>
+          )}
+          <Chip size="sm" variant="soft" className="mono gap-1.5">
+            <StatusDot ok={wgCfg?.enabled} />
+            <span>{wgCfg?.enabled ? t('Mesh 已激活', 'Mesh Active') : t('未激活', 'Inactive')}</span>
+          </Chip>
+        </div>
       </Card>
+
+      {v6Open && (
+        <Modal title={t('WireGuard IPv6 双栈配置', 'WireGuard IPv6 Dual-Stack')} onClose={() => setV6Open(false)} widthClass="max-w-md">
+          <div className="space-y-3">
+            <div>
+              <Label className="text-[12px]">{t('IPv6 内网段（留空关闭）', 'IPv6 CIDR (leave blank to disable)')}</Label>
+              <Input
+                className="mono w-full mt-1"
+                value={v6Val}
+                onChange={(e) => setV6Val(e.target.value)}
+                placeholder="fd66::/64"
+              />
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              fullWidth
+              onPress={async () => {
+                try {
+                  await api('/api/v1/wg/config', {
+                    method: 'PUT',
+                    body: JSON.stringify({ cidr_v6: v6Val.trim() }),
+                  })
+                  toast(t('IPv6 网段已更新', 'IPv6 CIDR saved'))
+                  setV6Open(false)
+                  onReload()
+                } catch (e) {
+                  toast((e as Error).message, true)
+                }
+              }}
+            >
+              {t('保存', 'Save')}
+            </Button>
+          </div>
+        </Modal>
+      )}
 
       <ViewportCard>
         <div className="table-wrap">

@@ -57,6 +57,8 @@ jobs:
             GOOS=linux GOARCH=$arch go build -ldflags="$LDFLAGS" -o release/panel-server-linux-$arch ./cmd/panel-server
             GOOS=linux GOARCH=$arch go build -ldflags="$LDFLAGS" -o release/panel-agent-linux-$arch ./cmd/panel-agent
             GOOS=linux GOARCH=$arch go build -tags agent_lite -ldflags="$LDFLAGS" -o release/panel-agent-lite-linux-$arch ./cmd/panel-agent
+            GOOS=linux GOARCH=$arch go build -ldflags="$LDFLAGS" -o release/panel-probe-linux-$arch ./cmd/panel-probe
+            GOOS=linux GOARCH=$arch go build -ldflags="$LDFLAGS" -o release/panelctl-linux-$arch ./cmd/panelctl
           done
           cp scripts/install.sh release/install.sh
           cp scripts/update.sh release/update.sh

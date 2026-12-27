@@ -11,6 +11,12 @@ Options:
       --api-port <port>     Panel Agent Hub / API port (default: 19999)
       --hub-port <port>     Alias for --api-port
       --data-dir <dir>      Panel data directory (default: /opt/panel/data)
+      --restore-from-s3 <url>
+                            Restore master data from an encrypted PNLMIG1 DR bundle URL
+      --s3-ak <key>         S3 access key for --restore-from-s3
+      --s3-sk <secret>      S3 secret key for --restore-from-s3
+      --s3-region <region>  S3 region for --restore-from-s3 (default: auto)
+      --dr-passphrase <pw>  Passphrase to decrypt the DR bundle
   -y, --yes, --non-interactive
                             Skip interactive prompts and use defaults/provided values
   -h, --help                Show this help message and exit
@@ -35,6 +41,11 @@ validate_port() {
 WEB_PORT="${PANEL_WEB_PORT:-}"
 API_PORT="${PANEL_API_PORT:-}"
 DATA_DIR="${PANEL_DATA_DIR:-}"
+DR_S3_URL="${PANEL_DR_S3_URL:-}"
+DR_S3_AK="${PANEL_DR_S3_AK:-}"
+DR_S3_SK="${PANEL_DR_S3_SK:-}"
+DR_S3_REGION="${PANEL_DR_S3_REGION:-auto}"
+DR_PASSPHRASE="${PANEL_DR_PASSPHRASE:-}"
 WEB_PORT_SET=0
 API_PORT_SET=0
 DATA_DIR_SET=0
@@ -86,6 +97,35 @@ while [ $# -gt 0 ]; do
       DATA_DIR="${1#*=}"
       DATA_DIR_SET=1
       shift
+      ;;
+    --restore-from-s3)
+      [ $# -lt 2 ] && { echo "[Panel] ERROR: missing value for $1" >&2; exit 1; }
+      DR_S3_URL="$2"
+      shift 2
+      ;;
+    --restore-from-s3=*)
+      DR_S3_URL="${1#*=}"
+      shift
+      ;;
+    --s3-ak)
+      [ $# -lt 2 ] && { echo "[Panel] ERROR: missing value for $1" >&2; exit 1; }
+      DR_S3_AK="$2"
+      shift 2
+      ;;
+    --s3-sk)
+      [ $# -lt 2 ] && { echo "[Panel] ERROR: missing value for $1" >&2; exit 1; }
+      DR_S3_SK="$2"
+      shift 2
+      ;;
+    --s3-region)
+      [ $# -lt 2 ] && { echo "[Panel] ERROR: missing value for $1" >&2; exit 1; }
+      DR_S3_REGION="$2"
+      shift 2
+      ;;
+    --dr-passphrase)
+      [ $# -lt 2 ] && { echo "[Panel] ERROR: missing value for $1" >&2; exit 1; }
+      DR_PASSPHRASE="$2"
+      shift 2
       ;;
     -y|--yes|--non-interactive)
       NON_INTERACTIVE="1"
@@ -423,6 +463,17 @@ done
 chmod 0755 "${INSTALL_DIR}/panel-server"
 [ -f "${INSTALL_DIR}/panel-agent" ] && chmod 0755 "${INSTALL_DIR}/panel-agent" || true
 ln -sf "${INSTALL_DIR}/panel-server" /usr/local/bin/panel
+
+if [ -n "$DR_S3_URL" ]; then
+  if [ -z "$DR_PASSPHRASE" ]; then
+    echo "[Panel] ERROR: --restore-from-s3 requires --dr-passphrase (or PANEL_DR_PASSPHRASE)" >&2
+    exit 1
+  fi
+  echo "[Panel] Restoring master disaster recovery bundle from ${DR_S3_URL}..."
+  PANEL_DATA_DIR="${DATA_DIR}" PANEL_DR_PASSPHRASE="${DR_PASSPHRASE}" \
+    PANEL_DR_S3_AK="${DR_S3_AK}" PANEL_DR_S3_SK="${DR_S3_SK}" PANEL_DR_S3_REGION="${DR_S3_REGION}" \
+    /usr/local/bin/panel restore-dr --s3-url "${DR_S3_URL}"
+fi
 
 if [ -n "${PANEL_INIT_PASS:-}" ]; then
   (umask 077 && printf '%s\n' "${PANEL_INIT_PASS}" > "$INIT_PASS_FILE")

@@ -828,4 +828,258 @@ CREATE TABLE IF NOT EXISTS ssh_recordings (
     ended_at     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_ssh_recordings_started ON ssh_recordings(started_at DESC);
+
+CREATE TABLE IF NOT EXISTS automation_rules (
+    id                  TEXT PRIMARY KEY,
+    name                TEXT NOT NULL,
+    node_id             TEXT NOT NULL DEFAULT '*',
+    trigger_type        TEXT NOT NULL,
+    trigger_config_json TEXT NOT NULL DEFAULT '{}',
+    action_type         TEXT NOT NULL,
+    action_config_json  TEXT NOT NULL DEFAULT '{}',
+    cooldown_sec        INTEGER NOT NULL DEFAULT 600,
+    enabled             INTEGER NOT NULL DEFAULT 1,
+    last_triggered_at   INTEGER NOT NULL DEFAULT 0,
+    created_at          INTEGER NOT NULL,
+    updated_at          INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS automation_runs (
+    id              TEXT PRIMARY KEY,
+    rule_id         TEXT NOT NULL,
+    node_id         TEXT NOT NULL DEFAULT 'local',
+    trigger_summary TEXT NOT NULL DEFAULT '',
+    action_result   TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'ok',
+    output_log      TEXT NOT NULL DEFAULT '',
+    created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_automation_runs_created ON automation_runs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS log_saved_queries (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    query_json TEXT NOT NULL DEFAULT '{}',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS log_alert_rules (
+    id                TEXT PRIMARY KEY,
+    name              TEXT NOT NULL,
+    node_id           TEXT NOT NULL DEFAULT '*',
+    sources_json      TEXT NOT NULL DEFAULT '[]',
+    pattern           TEXT NOT NULL,
+    is_regex          INTEGER NOT NULL DEFAULT 0,
+    level_filter      TEXT NOT NULL DEFAULT '',
+    threshold_count   INTEGER NOT NULL DEFAULT 1,
+    window_sec        INTEGER NOT NULL DEFAULT 300,
+    cooldown_sec      INTEGER NOT NULL DEFAULT 900,
+    enabled           INTEGER NOT NULL DEFAULT 1,
+    last_triggered_at INTEGER NOT NULL DEFAULT 0,
+    created_at        INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS domain_monitors (
+    id              TEXT PRIMARY KEY,
+    domain          TEXT NOT NULL UNIQUE,
+    registrar       TEXT NOT NULL DEFAULT '',
+    expires_at      INTEGER NOT NULL DEFAULT 0,
+    days_left       INTEGER NOT NULL DEFAULT -1,
+    warn_days       INTEGER NOT NULL DEFAULT 30,
+    last_checked_at INTEGER NOT NULL DEFAULT 0,
+    last_error      TEXT NOT NULL DEFAULT '',
+    enabled         INTEGER NOT NULL DEFAULT 1,
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS container_metric_points (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id         TEXT NOT NULL DEFAULT 'local',
+    container_id    TEXT NOT NULL,
+    container_name  TEXT NOT NULL DEFAULT '',
+    cpu_pct         REAL NOT NULL DEFAULT 0,
+    mem_used_bytes  INTEGER NOT NULL DEFAULT 0,
+    mem_limit_bytes INTEGER NOT NULL DEFAULT 0,
+    mem_pct         REAL NOT NULL DEFAULT 0,
+    net_rx_bytes    INTEGER NOT NULL DEFAULT 0,
+    net_tx_bytes    INTEGER NOT NULL DEFAULT 0,
+    ts              INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cmp_node_cid_ts ON container_metric_points(node_id, container_id, ts DESC);
+
+CREATE TABLE IF NOT EXISTS stream_proxies (
+    id             TEXT PRIMARY KEY,
+    node_id        TEXT NOT NULL DEFAULT 'local',
+    name           TEXT NOT NULL,
+    listen_port    INTEGER NOT NULL,
+    protocol       TEXT NOT NULL DEFAULT 'tcp',
+    sni_host       TEXT NOT NULL DEFAULT '',
+    upstreams_json TEXT NOT NULL DEFAULT '[]',
+    lb_method      TEXT NOT NULL DEFAULT 'round_robin',
+    proxy_protocol INTEGER NOT NULL DEFAULT 0,
+    enabled        INTEGER NOT NULL DEFAULT 1,
+    conf_path      TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS wg_traffic_points (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    peer_id  TEXT NOT NULL,
+    rx_bytes INTEGER NOT NULL DEFAULT 0,
+    tx_bytes INTEGER NOT NULL DEFAULT 0,
+    rx_bps   INTEGER NOT NULL DEFAULT 0,
+    tx_bps   INTEGER NOT NULL DEFAULT 0,
+    ts       INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wg_tp_peer_ts ON wg_traffic_points(peer_id, ts DESC);
+
+CREATE TABLE IF NOT EXISTS sso_providers (
+    id                 TEXT PRIMARY KEY,
+    name               TEXT NOT NULL,
+    protocol           TEXT NOT NULL,
+    issuer_url         TEXT NOT NULL DEFAULT '',
+    client_id          TEXT NOT NULL DEFAULT '',
+    client_secret_enc  TEXT NOT NULL DEFAULT '',
+    scopes             TEXT NOT NULL DEFAULT 'openid profile email',
+    ldap_url           TEXT NOT NULL DEFAULT '',
+    ldap_bind_dn       TEXT NOT NULL DEFAULT '',
+    ldap_bind_pass_enc TEXT NOT NULL DEFAULT '',
+    ldap_base_dn       TEXT NOT NULL DEFAULT '',
+    ldap_user_filter   TEXT NOT NULL DEFAULT '(uid=%s)',
+    default_role       TEXT NOT NULL DEFAULT 'viewer',
+    auto_create        INTEGER NOT NULL DEFAULT 1,
+    enabled            INTEGER NOT NULL DEFAULT 1,
+    created_at         INTEGER NOT NULL,
+    updated_at         INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_identities (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider_id TEXT NOT NULL REFERENCES sso_providers(id) ON DELETE CASCADE,
+    subject     TEXT NOT NULL,
+    email       TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    UNIQUE(provider_id, subject)
+);
+
+CREATE TABLE IF NOT EXISTS ai_playbooks (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    description     TEXT NOT NULL DEFAULT '',
+    scope           TEXT NOT NULL DEFAULT 'fleet',
+    prompt_template TEXT NOT NULL,
+    checks_json     TEXT NOT NULL DEFAULT '[]',
+    schedule        TEXT NOT NULL DEFAULT '',
+    enabled         INTEGER NOT NULL DEFAULT 1,
+    last_run_at     INTEGER NOT NULL DEFAULT 0,
+    last_report     TEXT NOT NULL DEFAULT '',
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS incremental_repos (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL UNIQUE,
+    engine           TEXT NOT NULL,
+    repo_uri         TEXT NOT NULL,
+    password_enc     TEXT NOT NULL DEFAULT '',
+    env_enc          TEXT NOT NULL DEFAULT '',
+    storage_id       TEXT NOT NULL DEFAULT '',
+    retention_json   TEXT NOT NULL DEFAULT '{}',
+    last_snapshot_at INTEGER NOT NULL DEFAULT 0,
+    status           TEXT NOT NULL DEFAULT 'unknown',
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mobile_push_tokens (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    platform     TEXT NOT NULL,
+    device_name  TEXT NOT NULL DEFAULT '',
+    token        TEXT NOT NULL,
+    endpoint_url TEXT NOT NULL DEFAULT '',
+    enabled      INTEGER NOT NULL DEFAULT 1,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mobile_push_user ON mobile_push_tokens(user_id);
+
+CREATE TABLE IF NOT EXISTS env_groups (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    vars_enc    TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS external_plugins (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    category     TEXT NOT NULL DEFAULT 'general',
+    description  TEXT NOT NULL DEFAULT '',
+    endpoint_url TEXT NOT NULL,
+    token_enc    TEXT NOT NULL DEFAULT '',
+    enabled      INTEGER NOT NULL DEFAULT 1,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS zerotrust_policies (
+    id                 TEXT PRIMARY KEY,
+    site_id            TEXT NOT NULL DEFAULT '',
+    domain             TEXT NOT NULL UNIQUE,
+    enabled            INTEGER NOT NULL DEFAULT 1,
+    allowed_roles_json TEXT NOT NULL DEFAULT '["admin","operator","viewer"]',
+    allowed_users_json TEXT NOT NULL DEFAULT '[]',
+    bypass_cidrs_json  TEXT NOT NULL DEFAULT '[]',
+    require_2fa        INTEGER NOT NULL DEFAULT 0,
+    session_ttl_sec    INTEGER NOT NULL DEFAULT 86400,
+    created_at         INTEGER NOT NULL,
+    updated_at         INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS zerotrust_tunnels (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    token_hash   TEXT NOT NULL UNIQUE,
+    local_port   INTEGER NOT NULL UNIQUE,
+    target_addr  TEXT NOT NULL DEFAULT '',
+    status       TEXT NOT NULL DEFAULT 'offline',
+    last_seen_at INTEGER NOT NULL DEFAULT 0,
+    created_at   INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pve_clusters (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL,
+    api_url          TEXT NOT NULL,
+    token_id         TEXT NOT NULL,
+    token_secret_enc TEXT NOT NULL DEFAULT '',
+    insecure_tls     INTEGER NOT NULL DEFAULT 0,
+    enabled          INTEGER NOT NULL DEFAULT 1,
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_gateway_keys (
+    id                  TEXT PRIMARY KEY,
+    name                TEXT NOT NULL,
+    key_prefix          TEXT NOT NULL,
+    key_hash            TEXT NOT NULL UNIQUE,
+    allowed_models_json TEXT NOT NULL DEFAULT '["*"]',
+    daily_req_limit     INTEGER NOT NULL DEFAULT 0,
+    req_today           INTEGER NOT NULL DEFAULT 0,
+    total_reqs          INTEGER NOT NULL DEFAULT 0,
+    total_tokens        INTEGER NOT NULL DEFAULT 0,
+    last_reset_day      TEXT NOT NULL DEFAULT '',
+    enabled             INTEGER NOT NULL DEFAULT 1,
+    created_at          INTEGER NOT NULL,
+    updated_at          INTEGER NOT NULL
+);
 `

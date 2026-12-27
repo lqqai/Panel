@@ -1,0 +1,29 @@
+{
+  "slug": "seafile",
+  "name": "Seafile",
+  "category": "存储 / 网盘",
+  "description": "高性能开源企业/个人私有云盘与同步服务。",
+  "icon": "/app-icons/seafile.svg",
+  "homepage": "https://www.seafile.com",
+  "tags": [
+    "seafile",
+    "存储"
+  ],
+  "version": "11.0",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8083",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate",
+  "requires_db": "mysql"
+}

@@ -1,0 +1,8 @@
+services:
+  code-server:
+    image: codercom/code-server:4.97.2
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8444}:8080"
+    volumes:
+      - ./data:/home/coder/project

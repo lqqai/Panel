@@ -36,6 +36,7 @@ interface StoreTemplate {
   backup_paths?: string[]
   is_builtin?: boolean
   source_url?: string
+  requires_db?: string
 }
 
 interface InstalledApp {

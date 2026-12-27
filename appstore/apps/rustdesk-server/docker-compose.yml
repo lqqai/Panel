@@ -1,0 +1,8 @@
+services:
+  rustdesk-server:
+    image: rustdesk/rustdesk-server:1.1.14
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-21116}:21116"
+    volumes:
+      - ./data:/root

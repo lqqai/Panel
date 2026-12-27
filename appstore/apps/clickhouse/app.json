@@ -1,0 +1,28 @@
+{
+  "slug": "clickhouse",
+  "name": "ClickHouse",
+  "category": "数据库",
+  "description": "高性能列式分析型 OLAP 数据库。",
+  "icon": "/app-icons/clickhouse.svg",
+  "homepage": "https://clickhouse.com",
+  "tags": [
+    "clickhouse",
+    "数据库"
+  ],
+  "version": "25.2",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8123",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

@@ -107,41 +107,32 @@ func (s *Server) handleRunAIInspect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) startAIInspectScheduler() {
-	go func() {
-		t := time.NewTicker(15 * time.Minute)
-		defer t.Stop()
-		for {
-			select {
-			case <-s.pruneStop:
-				return
-			case <-t.C:
-				if s.st.GetSetting("ai_inspect_enabled") != "true" {
-					continue
-				}
-				now := time.Now()
-				targetHour, _ := strconv.Atoi(strings.TrimSpace(s.st.GetSetting("ai_inspect_hour")))
-				if targetHour < 0 || targetHour > 23 {
-					targetHour = 9
-				}
-				if now.Hour() != targetHour {
-					continue
-				}
-				sched := strings.ToLower(strings.TrimSpace(s.st.GetSetting("ai_inspect_schedule")))
-				minGap := int64(20 * 3600)
-				if sched == "weekly" {
-					if now.Weekday() != time.Monday {
-						continue
-					}
-					minGap = 6 * 86400
-				}
-				lastRun, _ := strconv.ParseInt(strings.TrimSpace(s.st.GetSetting("ai_inspect_last_run")), 10, 64)
-				if lastRun > 0 && now.Unix()-lastRun < minGap {
-					continue
-				}
-				ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-				_, _ = s.runAIInspection(ctx)
-				cancel()
-			}
+	s.safeTicker("ai_inspect", 15*time.Minute, func() {
+		if s.st.GetSetting("ai_inspect_enabled") != "true" {
+			return
 		}
-	}()
+		now := time.Now()
+		targetHour, _ := strconv.Atoi(strings.TrimSpace(s.st.GetSetting("ai_inspect_hour")))
+		if targetHour < 0 || targetHour > 23 {
+			targetHour = 9
+		}
+		if now.Hour() != targetHour {
+			return
+		}
+		sched := strings.ToLower(strings.TrimSpace(s.st.GetSetting("ai_inspect_schedule")))
+		minGap := int64(20 * 3600)
+		if sched == "weekly" {
+			if now.Weekday() != time.Monday {
+				return
+			}
+			minGap = 6 * 86400
+		}
+		lastRun, _ := strconv.ParseInt(strings.TrimSpace(s.st.GetSetting("ai_inspect_last_run")), 10, 64)
+		if lastRun > 0 && now.Unix()-lastRun < minGap {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		defer cancel()
+		_, _ = s.runAIInspection(ctx)
+	})
 }

@@ -1,0 +1,28 @@
+{
+  "slug": "rabbitmq",
+  "name": "RabbitMQ",
+  "category": "数据库",
+  "description": "广泛使用的开源消息队列中间件（含管理面板）。",
+  "icon": "/app-icons/rabbitmq.svg",
+  "homepage": "https://www.rabbitmq.com",
+  "tags": [
+    "rabbitmq",
+    "数据库"
+  ],
+  "version": "4.0",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "15672",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

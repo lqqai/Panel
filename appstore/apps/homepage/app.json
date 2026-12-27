@@ -1,0 +1,28 @@
+{
+  "slug": "homepage",
+  "name": "Homepage",
+  "category": "效率 / 工具",
+  "description": "高度可定制、颜值出众的自托管导航仪表盘。",
+  "icon": "/app-icons/homepage.svg",
+  "homepage": "https://gethomepage.dev",
+  "tags": [
+    "homepage",
+    "效率"
+  ],
+  "version": "0.10",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "3003",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

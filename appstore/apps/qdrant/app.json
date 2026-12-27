@@ -1,0 +1,28 @@
+{
+  "slug": "qdrant",
+  "name": "Qdrant",
+  "category": "AI / 大模型",
+  "description": "高性能 Rust 向量搜索引擎，适合 RAG 与语义检索。",
+  "icon": "/app-icons/qdrant.svg",
+  "homepage": "https://qdrant.tech",
+  "tags": [
+    "qdrant",
+    "ai"
+  ],
+  "version": "1.13",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "6333",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

@@ -1,0 +1,29 @@
+{
+  "slug": "dify-web",
+  "name": "Dify",
+  "category": "AI / 大模型",
+  "description": "开源 LLM 应用开发平台与工作流编排器。",
+  "icon": "/app-icons/dify-web.svg",
+  "homepage": "https://dify.ai",
+  "tags": [
+    "dify-web",
+    "ai"
+  ],
+  "version": "1.0",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "3005",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate",
+  "requires_db": "postgresql"
+}

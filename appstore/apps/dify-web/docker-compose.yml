@@ -1,0 +1,8 @@
+services:
+  dify-web:
+    image: langgenius/dify-web:1.0.0
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3005}:3000"
+    volumes:
+      - ./data:/app/data

@@ -1,0 +1,28 @@
+{
+  "slug": "audiobookshelf",
+  "name": "Audiobookshelf",
+  "category": "影音 / 下载",
+  "description": "自托管有声书与播客媒体服务器。",
+  "icon": "/app-icons/audiobookshelf.svg",
+  "homepage": "https://www.audiobookshelf.org",
+  "tags": [
+    "audiobookshelf",
+    "影音"
+  ],
+  "version": "2.19",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "13378",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

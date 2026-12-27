@@ -1,0 +1,28 @@
+{
+  "slug": "rustdesk-server",
+  "name": "RustDesk Server",
+  "category": "网络 / 穿透",
+  "description": "开源自托管远程桌面中继/ID 服务器（hbbs/hbbr）。",
+  "icon": "/app-icons/rustdesk-server.svg",
+  "homepage": "https://rustdesk.com",
+  "tags": [
+    "rustdesk-server",
+    "网络"
+  ],
+  "version": "1.1",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "21116",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

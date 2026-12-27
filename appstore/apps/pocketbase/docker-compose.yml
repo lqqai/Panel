@@ -1,0 +1,8 @@
+services:
+  pocketbase:
+    image: ghcr.io/muchobien/pocketbase:0.25.9
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8094}:8090"
+    volumes:
+      - ./data:/pb_data

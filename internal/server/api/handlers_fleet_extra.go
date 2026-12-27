@@ -351,20 +351,11 @@ func (s *Server) runFleetPingRound(ctx context.Context) int {
 }
 
 func (s *Server) startFleetLatencyScheduler() {
-	go func() {
-		t := time.NewTicker(3 * time.Minute)
-		defer t.Stop()
-		for {
-			select {
-			case <-s.pruneStop:
-				return
-			case <-t.C:
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				s.runFleetPingRound(ctx)
-				cancel()
-			}
-		}
-	}()
+	s.safeTicker("fleet_latency", 3*time.Minute, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		s.runFleetPingRound(ctx)
+	})
 }
 
 func (s *Server) handleFleetLatencyProbe(w http.ResponseWriter, r *http.Request) {

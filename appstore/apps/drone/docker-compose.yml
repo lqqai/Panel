@@ -1,0 +1,8 @@
+services:
+  drone:
+    image: drone/drone:2.24
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8087}:80"
+    volumes:
+      - ./data:/data

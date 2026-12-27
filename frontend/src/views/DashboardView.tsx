@@ -50,6 +50,11 @@ interface Overview {
   latest: Sample
   series: Sample[]
   top_processes: TopProc[]
+  hardware?: {
+    max_temp_c?: number
+    sensors?: { label: string; chip: string; temp_c: number }[]
+    gpus?: { index: number; name: string; util_pct: number; mem_used_mb: number; mem_total_mb: number; temp_c: number; power_w: number }[]
+  }
 }
 
 function drawDualLineChart(
@@ -696,6 +701,26 @@ export function DashboardView({
       </div>
 
       {/* Top Processes — Fills Remaining Viewport Height */}
+      {ov?.hardware && ((ov.hardware.gpus?.length || 0) > 0 || (ov.hardware.sensors?.length || 0) > 0) && (
+        <div className="shrink-0 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 flex flex-wrap gap-3 text-[12px]">
+          {(ov.hardware.gpus || []).map((g) => (
+            <span key={g.index} className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)]/60 px-2.5 py-1 mono">
+              <strong>GPU {g.index}</strong>
+              <span>{g.util_pct}%</span>
+              <span>{g.mem_used_mb}/{g.mem_total_mb} MiB</span>
+              <span>{g.temp_c}°C</span>
+              {g.power_w > 0 && <span>{g.power_w}W</span>}
+            </span>
+          ))}
+          {(ov.hardware.sensors || []).slice(0, 6).map((sn, i) => (
+            <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2 py-1 mono text-[var(--text-muted)]">
+              <span>{sn.label}:</span>
+              <span>{sn.temp_c}°C</span>
+            </span>
+          ))}
+        </div>
+      )}
+
       <ViewportCard
         className="min-h-[180px]"
         header={

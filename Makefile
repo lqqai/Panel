@@ -3,7 +3,7 @@ COMMIT ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo dev)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X panel/internal/version.Version=$(VERSION) -X panel/internal/version.Commit=$(COMMIT) -X panel/internal/version.BuildTime=$(BUILD_TIME)
 
-.PHONY: all frontend lint test-frontend build build-linux build-agent-lite dev-server dev-frontend vet test test-race docker clean
+.PHONY: all frontend lint test-frontend build build-linux build-agent-lite build-probe dev-server dev-frontend vet test test-race docker clean
 
 all: frontend build
 
@@ -24,6 +24,7 @@ build:
 	mkdir -p bin
 	CGO_ENABLED=0 go build -ldflags="$(LDFLAGS)" -o bin/panel-server ./cmd/panel-server
 	CGO_ENABLED=0 go build -ldflags="$(LDFLAGS)" -o bin/panel-agent ./cmd/panel-agent
+	CGO_ENABLED=0 go build -ldflags="$(LDFLAGS)" -o bin/panelctl ./cmd/panelctl
 
 build-linux: frontend
 	mkdir -p bin
@@ -36,6 +37,11 @@ build-agent-lite:
 	mkdir -p bin
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags agent_lite -ldflags="$(LDFLAGS)" -o bin/panel-agent-lite-linux-amd64 ./cmd/panel-agent
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags agent_lite -ldflags="$(LDFLAGS)" -o bin/panel-agent-lite-linux-arm64 ./cmd/panel-agent
+
+build-probe:
+	mkdir -p bin
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o bin/panel-probe-linux-amd64 ./cmd/panel-probe
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o bin/panel-probe-linux-arm64 ./cmd/panel-probe
 
 dev-server:
 	PANEL_ALLOW_HTTP=1 go run ./cmd/panel-server

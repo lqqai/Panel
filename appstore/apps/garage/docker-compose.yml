@@ -1,0 +1,8 @@
+services:
+  garage:
+    image: dxflrs/garage:v1.0.1
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3900}:3900"
+    volumes:
+      - ./data:/var/lib/garage/data

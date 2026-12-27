@@ -13,7 +13,7 @@ interface DeployProject {
   branch: string
   auth_type: 'none' | 'token' | 'deploy_key'
   deploy_pub_key?: string
-  runtime: 'node' | 'python' | 'go' | 'static'
+  runtime: 'auto' | 'node' | 'python' | 'go' | 'static' | 'dockerfile' | 'compose'
   runtime_version?: string
   root_dir?: string
   install_cmd?: string
@@ -309,10 +309,13 @@ export function GitDeployTab({
                   value={form.runtime || 'node'}
                   onChange={(v) => setForm({ ...form, runtime: v as DeployProject['runtime'] })}
                   options={[
+                    { value: 'auto', label: t('自动识别 (Nixpacks)', 'Auto-detect') },
                     { value: 'node', label: 'Node.js' },
                     { value: 'python', label: 'Python' },
                     { value: 'go', label: 'Go' },
                     { value: 'static', label: t('静态构建', 'Static') },
+                    { value: 'dockerfile', label: 'Dockerfile' },
+                    { value: 'compose', label: 'Docker Compose' },
                   ]}
                 />
               </div>

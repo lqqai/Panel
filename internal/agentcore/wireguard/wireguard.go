@@ -25,6 +25,7 @@ type NetworkConfig struct {
 	ID           string `json:"id"`
 	Interface    string `json:"interface"`
 	CIDR         string `json:"cidr"`
+	CIDRv6       string `json:"cidr_v6,omitempty"`
 	ListenPort   int    `json:"listen_port"`
 	HubNodeID    string `json:"hub_node_id"`
 	MTU          int    `json:"mtu"`
@@ -38,6 +39,7 @@ type Peer struct {
 	NodeID        string `json:"node_id"`
 	Name          string `json:"name"`
 	OverlayIP     string `json:"overlay_ip"`
+	OverlayIPv6   string `json:"overlay_ipv6,omitempty"`
 	PublicKey     string `json:"public_key"`
 	Endpoint      string `json:"endpoint"`
 	IsNAT         bool   `json:"is_nat"`
@@ -134,15 +136,15 @@ func allocateNextIPv4(cidr string, used map[string]bool, preferStart uint32) (st
 func (m *Manager) Topology() (NetworkConfig, []Peer, error) {
 	var cfg NetworkConfig
 	var af, en int
-	err := m.st.DB.QueryRow(`SELECT id, interface_name, cidr, listen_port, hub_node_id, mtu, auto_firewall, enabled FROM wg_networks LIMIT 1`).
-		Scan(&cfg.ID, &cfg.Interface, &cfg.CIDR, &cfg.ListenPort, &cfg.HubNodeID, &cfg.MTU, &af, &en)
+	err := m.st.DB.QueryRow(`SELECT id, interface_name, cidr, COALESCE(cidr_v6,''), listen_port, hub_node_id, mtu, auto_firewall, enabled FROM wg_networks LIMIT 1`).
+		Scan(&cfg.ID, &cfg.Interface, &cfg.CIDR, &cfg.CIDRv6, &cfg.ListenPort, &cfg.HubNodeID, &cfg.MTU, &af, &en)
 	if err != nil {
 		return cfg, nil, err
 	}
 	cfg.AutoFirewall = af == 1
 	cfg.Enabled = en == 1
 
-	rows, err := m.st.DB.Query(`SELECT id, peer_type, COALESCE(node_id,''), name, overlay_ip, public_key, endpoint, is_nat, keepalive_sec, rx_bytes, tx_bytes, last_handshake_at, enabled FROM wg_peers ORDER BY peer_type DESC, overlay_ip ASC`)
+	rows, err := m.st.DB.Query(`SELECT id, peer_type, COALESCE(node_id,''), name, overlay_ip, COALESCE(overlay_ipv6,''), public_key, endpoint, is_nat, keepalive_sec, rx_bytes, tx_bytes, last_handshake_at, enabled FROM wg_peers ORDER BY peer_type DESC, overlay_ip ASC`)
 	if err != nil {
 		return cfg, nil, err
 	}
@@ -151,7 +153,7 @@ func (m *Manager) Topology() (NetworkConfig, []Peer, error) {
 	for rows.Next() {
 		var p Peer
 		var nat, pen int
-		if rows.Scan(&p.ID, &p.PeerType, &p.NodeID, &p.Name, &p.OverlayIP, &p.PublicKey, &p.Endpoint, &nat, &p.KeepaliveSec, &p.RxBytes, &p.TxBytes, &p.LastHandshake, &pen) == nil {
+		if rows.Scan(&p.ID, &p.PeerType, &p.NodeID, &p.Name, &p.OverlayIP, &p.OverlayIPv6, &p.PublicKey, &p.Endpoint, &nat, &p.KeepaliveSec, &p.RxBytes, &p.TxBytes, &p.LastHandshake, &pen) == nil {
 			p.IsNAT = nat == 1
 			p.Enabled = pen == 1
 			peers = append(peers, p)

@@ -1,0 +1,28 @@
+{
+  "slug": "loki",
+  "name": "Loki",
+  "category": "监控 / 可观测",
+  "description": "Grafana 出品的轻量日志聚合引擎。",
+  "icon": "/app-icons/loki.svg",
+  "homepage": "https://grafana.com/oss/loki",
+  "tags": [
+    "loki",
+    "监控"
+  ],
+  "version": "3.4",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "3100",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

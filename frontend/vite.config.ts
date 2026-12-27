@@ -28,8 +28,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
           'vendor-heroui': ['@heroui/react'],
           'vendor-icons': ['lucide-react'],
+          'vendor-xterm': ['@xterm/xterm', '@xterm/addon-fit'],
+          'vendor-yaml': ['yaml'],
         },
       },
     },

@@ -21,7 +21,7 @@ import (
 	"panel/internal/store"
 )
 
-const maxS3SinglePutBytes = int64(4500) * 1024 * 1024 // 4.5 GiB
+const maxS3SinglePutBytes = int64(4500) * 1024 * 1024 // legacy constant kept for reference
 
 type targetRow struct {
 	ID     string
@@ -96,16 +96,19 @@ func Upload(st *store.Store, storageID, localFile, objectName string) (resolvedI
 		if ep == "" || bucket == "" {
 			return t.ID, "", errors.New("s3 endpoint and bucket are required")
 		}
-		fi, serr := os.Stat(localFile)
-		if serr == nil && fi.Size() > maxS3SinglePutBytes {
-			return t.ID, "", fmt.Errorf("backup exceeds 4.5 GiB single-PUT S3 limit (%d bytes)", fi.Size())
-		}
 		prefix := strings.Trim(t.Config["prefix"], "/")
 		key := strings.TrimLeft(objectName, "/")
 		if prefix != "" {
 			key = prefix + "/" + key
 		}
 		u := fmt.Sprintf("%s/%s/%s", ep, url.PathEscape(bucket), encodeS3Key(key))
+		fi, serr := os.Stat(localFile)
+		if serr == nil && (fi.Size() > s3MultipartThreshold || fi.Size() > maxS3SinglePutBytes) {
+			if err := s3MultipartUpload(st, u, localFile, t.Config["region"], t.Config["access_key"], t.Config["secret_key"]); err != nil {
+				return t.ID, "", err
+			}
+			return t.ID, u, nil
+		}
 		if err := s3SignAndDo(st, "PUT", u, localFile, t.Config["region"], t.Config["access_key"], t.Config["secret_key"]); err != nil {
 			return t.ID, "", err
 		}

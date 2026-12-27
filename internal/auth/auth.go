@@ -474,6 +474,11 @@ func (a *Service) Verify2FALogin(ticket, code, ip, ua string) (*LoginResult, err
 	return &LoginResult{Require2FA: false, Token: tok, Username: tk.Username}, nil
 }
 
+// CreateSessionForUser creates a persistent session token for an already-verified user (e.g. SSO login).
+func (a *Service) CreateSessionForUser(userID, ip, ua string) (string, error) {
+	return a.createSession(userID, ip, ua)
+}
+
 func (a *Service) createSession(userID, ip, ua string) (string, error) {
 	rawTok := "psid_" + vault.RandomHex(24)
 	tokHash := vault.SHA256Hex(rawTok)

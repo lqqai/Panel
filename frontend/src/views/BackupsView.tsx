@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { useHashSubTab } from '../lib/nav'
 import { SimpleBackupsHub } from '../components/backups/SimpleBackupsHub'
+import { BackupExtensionsPanel } from '../components/backups/BackupExtensionsPanel'
 import {
   ConfirmDialog,
   HeroCheckbox,
@@ -22,6 +23,7 @@ import {
 
 interface BackupRec {
   id: string
+  node_id?: string
   category: string
   source_id: string
   source_name: string
@@ -72,11 +74,13 @@ export function BackupsView({
   const { isSimple, setMode } = useUiMode()
   const { confirm, confirmDialog } = useConfirmDialog()
   const isViewer = role === 'viewer'
-  const [tab, setTab] = useHashSubTab<'backups' | 'storages' | 'snapshots' | 'migration'>('backups', [
+  const [tab, setTab] = useHashSubTab<'backups' | 'storages' | 'snapshots' | 'migration' | 'incremental' | 'dr'>('backups', [
     'backups',
     'storages',
     'snapshots',
     'migration',
+    'incremental',
+    'dr',
   ])
 
   const [backups, setBackups] = useState<BackupRec[]>(() => getCached<BackupRec[]>('/api/v1/backups') || [])
@@ -106,6 +110,8 @@ export function BackupsView({
   const [schedRetention, setSchedRetention] = useState(7)
 
   const [restoreTarget, setRestoreTarget] = useState<BackupRec | null>(null)
+  const [restoreNodeId, setRestoreNodeId] = useState('local')
+  const [nodesList, setNodesList] = useState<{ id: string; name: string; status: string }[]>([])
   const [delBackup, setDelBackup] = useState<BackupRec | null>(null)
   const [delStorage, setDelStorage] = useState<StorageTarget | null>(null)
 
@@ -209,6 +215,8 @@ export function BackupsView({
               : [
                   { key: 'storages', label: t('异地存储源', 'Storage Targets') },
                   { key: 'snapshots', label: t('配置历史快照', 'Config Snapshots') },
+                  { key: 'incremental', label: t('增量快照', 'Incremental') },
+                  { key: 'dr', label: t('云端容灾', 'Cloud DR') },
                   { key: 'migration', label: t('整机加密迁移', 'Full Migration') },
                 ]),
           ]}
@@ -332,7 +340,31 @@ export function BackupsView({
                     <td className="text-right whitespace-nowrap">
                       {!isViewer && (
                         <div className="inline-flex gap-1.5">
-                          <Button size="sm" variant="outline" onPress={() => setRestoreTarget(b)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onPress={async () => {
+                              try {
+                                await api(`/api/v1/backups/${encodeURIComponent(b.id)}/verify`, { method: 'POST' })
+                                toast(t('备份完整性校验通过', 'Backup integrity verified'))
+                              } catch (e) {
+                                toast((e as Error).message, true)
+                              }
+                            }}
+                          >
+                            {t('校验', 'Verify')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onPress={() => {
+                              setRestoreTarget(b)
+                              setRestoreNodeId(b.node_id || 'local')
+                              api<{ id: string; name: string; status: string }[]>('/api/v1/nodes', { silentError: true })
+                                .then((ns) => setNodesList(Array.isArray(ns) ? ns : []))
+                                .catch(() => {})
+                            }}
+                          >
                             {t('恢复', 'Restore')}
                           </Button>
                           <Button size="sm" variant="outline" onPress={() => window.open(`/api/v1/backups/${encodeURIComponent(b.id)}/download`, '_blank', 'noopener,noreferrer')}>
@@ -478,6 +510,18 @@ export function BackupsView({
             </table>
           </div>
         </ViewportCard>
+      )}
+
+      {tab === 'incremental' && !isViewer && (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <BackupExtensionsPanel mode="incremental" storages={storages} toast={toast} isViewer={isViewer} />
+        </div>
+      )}
+
+      {tab === 'dr' && !isViewer && (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <BackupExtensionsPanel mode="dr" storages={storages} toast={toast} isViewer={isViewer} />
+        </div>
       )}
 
       {tab === 'migration' && !isViewer && (
@@ -846,21 +890,58 @@ export function BackupsView({
         </Modal>
       )}
 
-      <ConfirmDialog
-        open={!!restoreTarget}
-        danger
-        title={t('恢复备份快照', 'Restore Backup')}
-        message={t('确认从「{name}」恢复数据？这将覆盖现有目标数据或库表。', 'Restore from "{name}"? Existing data may be overwritten.', {
-          name: restoreTarget?.source_name || '',
-        })}
-        onCancel={() => setRestoreTarget(null)}
-        onConfirm={async () => {
-          if (!restoreTarget) return
-          await api(`/api/v1/backups/${restoreTarget.id}/restore`, { method: 'POST', confirm: true })
-          toast(t('已发起恢复任务', 'Restore started'))
-          setRestoreTarget(null)
-        }}
-      />
+      {restoreTarget && (
+        <Modal
+          title={t('恢复备份快照', 'Restore Backup')}
+          onClose={() => setRestoreTarget(null)}
+          widthClass="max-w-md"
+        >
+          <div className="space-y-4">
+            <p className="text-[13px] text-[var(--text-muted)]">
+              {t('确认从「{name}」恢复数据？这将覆盖目标节点上的现有数据或库表。', 'Restore from "{name}"? Existing data on the target node may be overwritten.', {
+                name: restoreTarget.source_name || '',
+              })}
+            </p>
+            {restoreTarget.category !== 'panel' && (
+              <div>
+                <Label className="text-[12px]">{t('恢复目标节点（支持跨节点异机恢复）', 'Target Node (cross-node restore)')}</Label>
+                <HeroSelect
+                  value={restoreNodeId}
+                  onChange={setRestoreNodeId}
+                  options={
+                    nodesList.length > 0
+                      ? nodesList.map((n) => ({
+                          value: n.id,
+                          label: `${n.name} (${n.status})`,
+                        }))
+                      : [{ value: restoreTarget.node_id || 'local', label: restoreTarget.node_id || 'local' }]
+                  }
+                />
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onPress={() => setRestoreTarget(null)}>
+                {t('取消', 'Cancel')}
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                onPress={async () => {
+                  await api(`/api/v1/backups/${restoreTarget.id}/restore`, {
+                    method: 'POST',
+                    confirm: true,
+                    body: JSON.stringify({ target_node_id: restoreNodeId }),
+                  })
+                  toast(t('已发起恢复任务', 'Restore started'))
+                  setRestoreTarget(null)
+                }}
+              >
+                {t('确认恢复', 'Confirm Restore')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       <ConfirmDialog
         open={!!delBackup}

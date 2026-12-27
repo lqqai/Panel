@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Input } from '@heroui/react'
 import { Check, RefreshCw, X } from 'lucide-react'
-import { useI18n } from '../../lib/i18n'
+import { biLang, useI18n } from '../../lib/i18n'
 import { CountryFlag } from '../CountryFlag'
 import { HeroCheckbox, HeroSelect, HeroSwitch } from '../UiPrimitives'
 import { fetchGeoStatus, fetchWafOverview, refreshGeo } from './wafApi'
@@ -242,7 +242,7 @@ export function SiteProtectionSection({
                     className="inline-flex items-center gap-1.5 h-6 pl-1.5 pr-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] text-[11.5px] cursor-pointer hover:bg-[var(--surface-hover)]"
                   >
                     <CountryFlag code={c} />
-                    <span>{countryName(c, lang)}</span>
+                    <span>{countryName(c, biLang(lang))}</span>
                     <span className="mono text-[var(--text-subtle)]">{c}</span>
                     {geo && s !== 'ok' && <span className={`w-1.5 h-1.5 rounded-full ${s === 'missing' ? 'bg-amber-500' : 'bg-zinc-400'}`} />}
                     <X className="w-3 h-3 text-[var(--text-subtle)]" />

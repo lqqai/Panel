@@ -170,6 +170,9 @@ func SetAuditDetail(r *http.Request, fields map[string]any) {
 }
 
 func GetPrincipal(r *http.Request) (*Principal, bool) {
+	if r == nil {
+		return nil, false
+	}
 	p, ok := r.Context().Value(PrincipalKey).(*Principal)
 	return p, ok
 }

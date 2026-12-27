@@ -1,0 +1,8 @@
+services:
+  actual-budget:
+    image: actualbudget/actual-server:25.3.1
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-5006}:5006"
+    volumes:
+      - ./data:/data

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Input, TextArea } from '@heroui/react'
-import { useI18n } from '../../lib/i18n'
+import { biLang, useI18n } from '../../lib/i18n'
 import { HeroSelect, Modal } from '../UiPrimitives'
 import type { ConfirmOptions } from '../UiPrimitives'
 import { createBan } from './wafApi'
@@ -57,7 +57,7 @@ export function ManualBanModal({
       title: t('确认封禁', 'Confirm Ban'),
       message: t('确认封禁 {ip}（{src}，{dur}）？', 'Ban {ip} ({src}, {dur})?', {
         ip: payload.ip,
-        src: BAN_SOURCE_LABELS[payload.source][lang],
+        src: BAN_SOURCE_LABELS[payload.source][biLang(lang)],
         dur: h === 0 ? (payload.source === 'crowdsec' ? t('24 小时', '24 hours') : t('永久', 'permanent')) : t('{h} 小时', '{h} hours', { h }),
       }),
       danger: true,
@@ -95,7 +95,7 @@ export function ManualBanModal({
             onChange={(v) => set({ source: v as ManualBanSource })}
             options={MANUAL_BAN_SOURCES.map((s) => ({
               value: s,
-              label: s === 'manual' ? t('手动（面板防火墙名单）', 'Manual (panel firewall list)') : s === 'sshguard' ? t('面板 SSH 防护', 'Panel SSH Guard') : BAN_SOURCE_LABELS[s][lang],
+              label: s === 'manual' ? t('手动（面板防火墙名单）', 'Manual (panel firewall list)') : s === 'sshguard' ? t('面板 SSH 防护', 'Panel SSH Guard') : BAN_SOURCE_LABELS[s][biLang(lang)],
             }))}
           />
         </label>

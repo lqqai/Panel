@@ -1,0 +1,28 @@
+{
+  "slug": "emqx",
+  "name": "EMQX",
+  "category": "数据库",
+  "description": "大规模分布式 MQTT 物联网消息服务器。",
+  "icon": "/app-icons/emqx.svg",
+  "homepage": "https://www.emqx.io",
+  "tags": [
+    "emqx",
+    "数据库"
+  ],
+  "version": "5.8",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "18083",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

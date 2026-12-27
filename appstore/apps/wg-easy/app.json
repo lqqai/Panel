@@ -1,0 +1,28 @@
+{
+  "slug": "wg-easy",
+  "name": "wg-easy",
+  "category": "网络 / 穿透",
+  "description": "带极简 Web 管理界面与二维码的 WireGuard 容器。",
+  "icon": "/app-icons/wg-easy.svg",
+  "homepage": "https://github.com/wg-easy/wg-easy",
+  "tags": [
+    "wg-easy",
+    "网络"
+  ],
+  "version": "14",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "51821",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

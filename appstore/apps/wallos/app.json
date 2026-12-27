@@ -1,0 +1,28 @@
+{
+  "slug": "wallos",
+  "name": "Wallos",
+  "category": "效率 / 工具",
+  "description": "开源个人订阅账单与续费周期追踪管理器。",
+  "icon": "/app-icons/wallos.svg",
+  "homepage": "https://wallosapp.com",
+  "tags": [
+    "wallos",
+    "效率"
+  ],
+  "version": "2.44",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8282",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

@@ -1,0 +1,28 @@
+{
+  "slug": "actual-budget",
+  "name": "Actual Budget",
+  "category": "效率 / 工具",
+  "description": "本地优先的开源个人记账与预算管理应用。",
+  "icon": "/app-icons/actual-budget.svg",
+  "homepage": "https://actualbudget.org",
+  "tags": [
+    "actual-budget",
+    "效率"
+  ],
+  "version": "25.3",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "5006",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

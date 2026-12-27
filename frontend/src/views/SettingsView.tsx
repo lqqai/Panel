@@ -7,6 +7,9 @@ import { navigateTo, useHashSubTab, useHashTab } from '../lib/nav'
 import { QrCodeSvg } from '../components/QrCodeSvg'
 import { SettingsUsersTab } from '../components/settings/SettingsUsersTab'
 import { SettingsAiTab } from '../components/settings/SettingsAiTab'
+import { SettingsEnterprisePanel } from '../components/settings/SettingsEnterprisePanel'
+import { SettingsPluginsPanel } from '../components/settings/SettingsPluginsPanel'
+import { AiInfraPanel } from '../components/settings/AiInfraPanel'
 import { SimpleSettingsHub } from '../components/settings/SimpleSettingsHub'
 import { AccessControl } from '../components/settings/AccessControl'
 import { APIKeyItem, ApiKeysCard } from '../components/settings/ApiKeysCard'
@@ -1277,43 +1280,52 @@ export function SettingsView({
         <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
           <SettingsUsersTab users={users} onReload={load} toast={toast} />
           <AccessControl users={users} onReload={load} toast={toast} />
+          <SettingsEnterprisePanel mode="sso" toast={toast} />
         </div>
       )}
 
       {/* AI Providers & Automation */}
       {tab === 'ai' && (
-        <SettingsAiTab
-          settings={settings}
-          saveSettings={saveSettings}
-          aiProviders={aiProviders}
-          onReload={load}
-          confirm={confirm}
-          toast={toast}
-        />
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
+          <SettingsAiTab
+            settings={settings}
+            saveSettings={saveSettings}
+            aiProviders={aiProviders}
+            onReload={load}
+            confirm={confirm}
+            toast={toast}
+          />
+          <SettingsEnterprisePanel mode="ai-extra" toast={toast} />
+          <AiInfraPanel toast={toast} />
+        </div>
       )}
 
       {/* Updates, Version & CLI Rescue — Full-Height 2-Column Split */}
       {tab === 'about' && (
-        <SettingsAboutTab
-          sysVer={sysVer}
-          setSysVer={setSysVer}
-          updRepo={updRepo}
-          setUpdRepo={setUpdRepo}
-          updURL={updURL}
-          setUpdURL={setUpdURL}
-          updStatus={updStatus}
-          setUpdStatus={setUpdStatus}
-          updLogOpen={updLogOpen}
-          setUpdLogOpen={setUpdLogOpen}
-          isUpdating={isUpdating}
-          updateUploadRef={updateUploadRef}
-          startUpdatePolling={startUpdatePolling}
-          uploadOfflineBinary={uploadOfflineBinary}
-          setUninstallText={setUninstallText}
-          setKeepData={setKeepData}
-          setUninstallModal={setUninstallModal}
-          toast={toast}
-        />
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
+          <SettingsAboutTab
+            sysVer={sysVer}
+            setSysVer={setSysVer}
+            updRepo={updRepo}
+            setUpdRepo={setUpdRepo}
+            updURL={updURL}
+            setUpdURL={setUpdURL}
+            updStatus={updStatus}
+            setUpdStatus={setUpdStatus}
+            updLogOpen={updLogOpen}
+            setUpdLogOpen={setUpdLogOpen}
+            isUpdating={isUpdating}
+            updateUploadRef={updateUploadRef}
+            startUpdatePolling={startUpdatePolling}
+            uploadOfflineBinary={uploadOfflineBinary}
+            setUninstallText={setUninstallText}
+            setKeepData={setKeepData}
+            setUninstallModal={setUninstallModal}
+            toast={toast}
+          />
+          <SettingsEnterprisePanel mode="iac" toast={toast} />
+          <SettingsPluginsPanel toast={toast} />
+        </div>
       )}
       <SettingsSystemModals
         uninstallModal={uninstallModal}

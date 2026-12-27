@@ -1,0 +1,28 @@
+{
+  "slug": "code-server",
+  "name": "code-server",
+  "category": "开发 / CI",
+  "description": "在浏览器中运行 VS Code 远程开发环境。",
+  "icon": "/app-icons/code-server.svg",
+  "homepage": "https://coder.com",
+  "tags": [
+    "code-server",
+    "开发"
+  ],
+  "version": "4.97",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8444",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

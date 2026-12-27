@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input } from '@heroui/react'
 import { Ban, Download, ListChecks, RefreshCw, Unlock } from 'lucide-react'
 import { fmtTime } from '../../lib/api'
-import { useI18n } from '../../lib/i18n'
+import { biLang, useI18n } from '../../lib/i18n'
 import { TablePagination } from '../TablePagination'
 import { CountryFlag } from '../CountryFlag'
 import { StatusDot, useConfirmDialog } from '../UiPrimitives'
@@ -47,7 +47,7 @@ function SourceBadge({ source }: { source: BanSource }) {
   return (
     <span className="inline-flex items-center gap-1.5 h-5 px-2 rounded-md border border-[var(--border)] bg-[var(--surface-2)]/60 text-[11px] whitespace-nowrap">
       <span className={`w-1.5 h-1.5 rounded-full ${SOURCE_DOT[source]}`} />
-      {BAN_SOURCE_LABELS[source]?.[lang] ?? source}
+      {BAN_SOURCE_LABELS[source]?.[biLang(lang)] ?? source}
     </span>
   )
 }
@@ -271,7 +271,7 @@ export function BanListPanel({ toast }: { toast: (m: string, err?: boolean) => v
     if (r.kind === 'permanent') return t('永久', 'Permanent')
     if (r.kind === 'unknown') return t('未知', 'Unknown')
     if (r.kind === 'expired') return t('即将过期', 'Expiring')
-    return formatDuration(r.sec, lang)
+    return formatDuration(r.sec, biLang(lang))
   }
 
   return (
@@ -347,7 +347,7 @@ export function BanListPanel({ toast }: { toast: (m: string, err?: boolean) => v
                   }`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${SOURCE_DOT[s]}`} />
-                  {BAN_SOURCE_LABELS[s][lang]} <span className="mono tabular-nums">{counts[s]}</span>
+                  {BAN_SOURCE_LABELS[s][biLang(lang)]} <span className="mono tabular-nums">{counts[s]}</span>
                 </button>
               )
             })}

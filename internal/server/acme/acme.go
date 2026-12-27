@@ -40,8 +40,9 @@ type IssueRequest struct {
 	Domains       []string `json:"domains"`
 	ChallengeType string   `json:"challenge_type"` // http-01 | dns-01
 	DNSAccountID  string   `json:"dns_account_id"`
-	CAProvider    string   `json:"ca_provider,omitempty"` // letsencrypt | zerossl
-	EABKID        string   `json:"eab_kid,omitempty"`
+	CAProvider       string   `json:"ca_provider,omitempty"` // letsencrypt | zerossl | gts | buypass | custom
+	ACMEDirectoryURL string   `json:"acme_directory_url,omitempty"`
+	EABKID           string   `json:"eab_kid,omitempty"`
 	EABHMACKey    string   `json:"eab_hmac_key,omitempty"`
 	Email         string   `json:"email"`
 	AutoRenew     bool     `json:"auto_renew"`
@@ -58,11 +59,12 @@ type CertResult struct {
 }
 
 type Service struct {
-	st               *store.Store
+	st                *store.Store
 	WriteRemoteHTTP01 func(nodeID, token, content string) (cleanup func(), err error)
-	renewMu          sync.Mutex
-	stopCh           chan struct{}
-	stopOnce         sync.Once
+	OnCertRenewed     func(certID, domain string)
+	renewMu           sync.Mutex
+	stopCh            chan struct{}
+	stopOnce          sync.Once
 }
 
 func NewService(st *store.Store) *Service {
@@ -133,9 +135,21 @@ func (s *Service) Issue(req IssueRequest, logf func(string)) (CertResult, error)
 	}
 	dirURL := acme.LetsEncryptURL
 	caProv := strings.ToLower(strings.TrimSpace(req.CAProvider))
-	if caProv == "zerossl" {
+	switch caProv {
+	case "zerossl":
 		dirURL = "https://acme.zerossl.com/v2/DV90"
-	} else {
+	case "gts":
+		dirURL = "https://dv.acme-v02.api.pki.goog/directory"
+	case "buypass":
+		dirURL = "https://api.buypass.com/acme/directory"
+	case "custom":
+		u := strings.TrimSpace(req.ACMEDirectoryURL)
+		if strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") {
+			dirURL = u
+		} else {
+			return CertResult{}, errors.New("custom ca_provider requires a valid acme_directory_url")
+		}
+	default:
 		caProv = "letsencrypt"
 	}
 	client := &acme.Client{
@@ -345,6 +359,10 @@ func (s *Service) Issue(req IssueRequest, logf func(string)) (CertResult, error)
 	if err != nil {
 		return CertResult{}, err
 	}
+	if s.OnCertRenewed != nil {
+		go s.OnCertRenewed(certID, req.Domains[0])
+	}
+	go s.runCertPostHooks(certID, req.Domains[0])
 
 	logf(fmt.Sprintf("[acme] issued certificate for %s (%s)\n", req.Domains[0], issuer))
 	return CertResult{

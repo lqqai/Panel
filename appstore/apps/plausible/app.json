@@ -1,0 +1,29 @@
+{
+  "slug": "plausible",
+  "name": "Plausible",
+  "category": "监控 / 可观测",
+  "description": "无 Cookie 的开源网站分析平台。",
+  "icon": "/app-icons/plausible.svg",
+  "homepage": "https://plausible.io",
+  "tags": [
+    "plausible",
+    "监控"
+  ],
+  "version": "2.1",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8008",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate",
+  "requires_db": "postgresql"
+}

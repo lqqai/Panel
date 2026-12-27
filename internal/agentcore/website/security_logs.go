@@ -30,6 +30,7 @@ type SiteSecurityConfig struct {
 	HotlinkEnabled   bool     `json:"hotlink_enabled"`
 	HotlinkDomains   []string `json:"hotlink_domains"`
 	CacheEnabled     bool     `json:"cache_enabled"`
+	ZeroTrustEnabled bool     `json:"zero_trust_enabled,omitempty"`
 	// WAF carries rate limiting / geo rules (see internal/agentcore/waf). nil on input means "keep the stored value".
 	WAF *waf.SiteConfig `json:"waf,omitempty"`
 }
@@ -295,9 +296,55 @@ func (m *Manager) renderVhostWithSecurity(s Site, certPath, keyPath, extraPath s
 		htPath := filepath.ToSlash(m.htpasswdFilePath(s.ID))
 		secLines.WriteString(fmt.Sprintf("    auth_basic \"Restricted\";\n    auth_basic_user_file %s;\n", htPath))
 	}
+	if sec.ZeroTrustEnabled {
+		secLines.WriteString("    # Panel Zero-Trust Forward Auth\n")
+		secLines.WriteString("    auth_request /_panel_zt_verify;\n")
+		secLines.WriteString("    location = /_panel_zt_verify {\n        internal;\n        proxy_pass http://127.0.0.1:18888/api/v1/zerotrust/verify;\n        proxy_pass_request_body off;\n        proxy_set_header Content-Length \"\";\n        proxy_set_header X-Forwarded-Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header Cookie $http_cookie;\n    }\n")
+	}
+	var upstreamBlock string
+	effectiveProxyTarget := s.ProxyTarget
+	if s.SiteType != "static" && len(s.Options.Upstreams) > 0 {
+		upName := "panel_up_" + safeConfBaseName(s.ID)
+		var ub strings.Builder
+		fmt.Fprintf(&ub, "upstream %s {\n", upName)
+		switch strings.ToLower(strings.TrimSpace(s.Options.LBMethod)) {
+		case "least_conn":
+			ub.WriteString("    least_conn;\n")
+		case "ip_hash":
+			ub.WriteString("    ip_hash;\n")
+		}
+		validCount := 0
+		for _, u := range s.Options.Upstreams {
+			addr := strings.TrimSpace(u.Addr)
+			if addr == "" || !safeNginxToken(addr) {
+				continue
+			}
+			line := "    server " + addr
+			if u.Weight > 0 {
+				line += fmt.Sprintf(" weight=%d", u.Weight)
+			}
+			if u.MaxFails > 0 {
+				line += fmt.Sprintf(" max_fails=%d", u.MaxFails)
+			}
+			if u.FailTimeout > 0 {
+				line += fmt.Sprintf(" fail_timeout=%ds", u.FailTimeout)
+			}
+			if u.Backup {
+				line += " backup"
+			}
+			ub.WriteString(line + ";\n")
+			validCount++
+		}
+		ub.WriteString("}\n\n")
+		if validCount > 0 {
+			upstreamBlock = ub.String()
+			effectiveProxyTarget = "http://" + upName
+		}
+	}
+
 	proxyDirectives := ""
-	if s.SiteType != "static" && s.ProxyTarget != "" {
-		proxyDirectives = fmt.Sprintf("        proxy_pass %s;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n        proxy_http_version 1.1;\n", s.ProxyTarget)
+	if s.SiteType != "static" && effectiveProxyTarget != "" {
+		proxyDirectives = fmt.Sprintf("        proxy_pass %s;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n        proxy_http_version 1.1;\n", effectiveProxyTarget)
 	}
 	if sec.HotlinkEnabled {
 		refs := strings.Join(sec.HotlinkDomains, " ")
@@ -327,7 +374,7 @@ func (m *Manager) renderVhostWithSecurity(s Site, certPath, keyPath, extraPath s
 	} else {
 		var pBuf strings.Builder
 		pBuf.WriteString("    location / {\n")
-		pBuf.WriteString(fmt.Sprintf("        proxy_pass %s;\n", s.ProxyTarget))
+		pBuf.WriteString(fmt.Sprintf("        proxy_pass %s;\n", effectiveProxyTarget))
 		pBuf.WriteString("        proxy_set_header Host $host;\n")
 		pBuf.WriteString("        proxy_set_header X-Real-IP $remote_addr;\n")
 		pBuf.WriteString("        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
@@ -341,11 +388,45 @@ func (m *Manager) renderVhostWithSecurity(s Site, certPath, keyPath, extraPath s
 			pBuf.WriteString("        proxy_set_header Upgrade $http_upgrade;\n")
 			pBuf.WriteString("        proxy_set_header Connection \"upgrade\";\n")
 		}
-		if strings.HasPrefix(strings.ToLower(s.ProxyTarget), "https://") {
+		if s.Options.ProxyCache != nil && s.Options.ProxyCache.Enabled {
+			ttl := strings.TrimSpace(s.Options.ProxyCache.TTL)
+			if ttl == "" || !safeNginxToken(ttl) {
+				ttl = "10m"
+			}
+			pBuf.WriteString(fmt.Sprintf("        proxy_cache_valid 200 302 %s;\n", ttl))
+			if bc := strings.TrimSpace(s.Options.ProxyCache.BypassCookie); bc != "" && safeNginxToken(bc) {
+				pBuf.WriteString(fmt.Sprintf("        proxy_cache_bypass $cookie_%s;\n", bc))
+				pBuf.WriteString(fmt.Sprintf("        proxy_no_cache $cookie_%s;\n", bc))
+			}
+		}
+		if strings.HasPrefix(strings.ToLower(effectiveProxyTarget), "https://") {
 			pBuf.WriteString("        proxy_ssl_server_name on;\n")
 		}
 		pBuf.WriteString("    }\n")
 		loc = pBuf.String()
+	}
+
+	var errPageLines strings.Builder
+	if len(s.Options.ErrorPages) > 0 {
+		codes := make([]string, 0, len(s.Options.ErrorPages))
+		for c := range s.Options.ErrorPages {
+			codes = append(codes, c)
+		}
+		// deterministic ordering
+		for i := 0; i < len(codes); i++ {
+			for j := i + 1; j < len(codes); j++ {
+				if codes[j] < codes[i] {
+					codes[i], codes[j] = codes[j], codes[i]
+				}
+			}
+		}
+		for _, c := range codes {
+			tgt := strings.TrimSpace(s.Options.ErrorPages[c])
+			if tgt == "" || !safeNginxToken(c) || !safeNginxToken(tgt) {
+				continue
+			}
+			fmt.Fprintf(&errPageLines, "    error_page %s %s;\n", c, tgt)
+		}
 	}
 
 	extraLine := ""
@@ -368,8 +449,8 @@ func (m *Manager) renderVhostWithSecurity(s Site, certPath, keyPath, extraPath s
 		http3Directives = "    http3 on;\n    add_header Alt-Svc 'h3=\":443\"; ma=86400' always;\n"
 	}
 
-	headerComment := fmt.Sprintf("# Managed by Panel | Site: %s | Sub-config\n", s.Name)
-	body := baseDirectives.String() + logLines + secLines.String() + extraLine + loc
+	headerComment := fmt.Sprintf("# Managed by Panel | Site: %s | Sub-config\n", s.Name) + upstreamBlock
+	body := baseDirectives.String() + logLines + secLines.String() + errPageLines.String() + extraLine + loc
 	acmeLoc := "    location ^~ /.well-known/acme-challenge/ {\n        root /var/www/panel-acme;\n        default_type text/plain;\n    }\n"
 	if s.HTTPSEnabled && certPath != "" && keyPath != "" {
 		httpBody := acmeLoc + body

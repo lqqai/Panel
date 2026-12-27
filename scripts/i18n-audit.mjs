@@ -122,7 +122,7 @@ function textOf(n, sf) {
 }
 
 function isTCall(n) {
-  return ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 't'
+  return ts.isCallExpression(n) && ts.isIdentifier(n.expression) && (n.expression.text === 't' || n.expression.text === 'tk')
 }
 
 function hasLangGuard(node, sf) {

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"panel/internal/agentcore/cron"
@@ -35,6 +36,7 @@ import (
 	"panel/internal/server/ai"
 	"panel/internal/server/alerts"
 	"panel/internal/server/appstore"
+	"panel/internal/server/automation"
 	"panel/internal/server/catalog"
 	"panel/internal/server/cve"
 	"panel/internal/server/ddns"
@@ -43,6 +45,7 @@ import (
 	"panel/internal/server/notify"
 	"panel/internal/server/tasks"
 	"panel/internal/server/tgbot"
+	"panel/internal/server/zerotrust"
 	"panel/internal/store"
 	"panel/internal/vault"
 )
@@ -69,6 +72,9 @@ type Server struct {
 	cveSvc    *cve.Service
 	aiSvc       *ai.Service
 	aiLimiter   *ai.AlertRateLimiter
+	autoSvc     *automation.Engine
+	oidcStates  *auth.OIDCStateStore
+	ztHub       *zerotrust.TunnelHub
 	appStoreSvc *appstore.Service
 	notifySvc   *notify.Service
 	taskMgr   *tasks.Manager
@@ -116,6 +122,8 @@ type Server struct {
 
 	verCheckMu sync.RWMutex
 	verCache   cachedVersionCheck
+
+	bgPanics atomic.Int64
 }
 
 func (s *Server) exitFn() {
@@ -150,6 +158,8 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 		cveSvc:    cve.NewService(st),
 		aiSvc:       ai.NewService(st),
 		aiLimiter:   ai.NewAlertRateLimiter(12, 30*time.Minute),
+		oidcStates:  auth.NewOIDCStateStore(),
+		ztHub:       zerotrust.NewTunnelHub(),
 		appStoreSvc: appstore.NewService(st),
 		notifySvc:   notify.NewService(st),
 		taskMgr:   tasks.NewManager(st),
@@ -159,15 +169,21 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 	}
 	s.aiSvc.SeedCloudflareFromEnv()
 	s.mc.SetTrafficRecorder(s.trf.AddDelta)
+	s.autoSvc = automation.NewEngine(st, s.buildAutomationExecutor())
 	s.trf.OnQuotaAction = func(stage string, usedBytes, limitBytes int64, cfg traffic.Config) {
 		usedGiB := float64(usedBytes) / (1024 * 1024 * 1024)
 		limitGiB := float64(limitBytes) / (1024 * 1024 * 1024)
+		var pct float64
+		if limitBytes > 0 {
+			pct = float64(usedBytes) / float64(limitBytes) * 100
+		}
 		if stage == "warn_80" {
 			title := "[Panel Alert] 月流量使用已超 80%"
 			msg := "本周期流量已使用 " + formatGB(usedGiB) + " / " + formatGB(limitGiB)
 			s.notifySvc.Broadcast("alert", title, msg)
 			s.st.RecordAlertEvent("local", "traffic", "warn", title, msg)
 			s.emitAgentEvent("alert", "traffic", "warn", title, msg)
+			s.autoSvc.Fire(automation.Event{Type: "traffic_pct", NodeID: "local", Summary: msg, Meta: map[string]any{"pct": pct}})
 			return
 		}
 		if stage == "protect_95" {
@@ -186,6 +202,7 @@ func newBaseServer(st *store.Store, prov provider.OSProvider) *Server {
 			s.notifySvc.Broadcast("alert", title, msg)
 			s.st.RecordAlertEvent("local", "traffic", "critical", title, msg)
 			s.emitAgentEvent("alert", "traffic", "critical", title, msg)
+			s.autoSvc.Fire(automation.Event{Type: "traffic_pct", NodeID: "local", Summary: msg, Meta: map[string]any{"pct": pct}})
 		}
 	}
 	s.sshg.OnBan = func(ip, user string, count, banHours int) {
@@ -360,6 +377,25 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s := newBaseServer(st, prov)
 	s.seedBuiltinRoles()
 	s.st.OnAlertRecorded = s.onAlertRecordedAnalyze
+	s.st.OnAuditWritten = func(uid, uname, cat, nid, mod, act, target, ip string, status int, detail string, createdAt int64) {
+		if strings.TrimSpace(s.st.GetSetting("siem_syslog_addr")) == "" && strings.TrimSpace(s.st.GetSetting("siem_webhook_url")) == "" {
+			return
+		}
+		_ = notify.ForwardSIEM(s.st, notify.AuditEvent{
+			UserID: uid, Username: uname, Category: cat, NodeID: nid, Module: mod,
+			Action: act, Target: target, IP: ip, StatusCode: status, Detail: detail, CreatedAt: createdAt,
+		})
+	}
+	s.acmeSvc.OnCertRenewed = func(certID, domain string) {
+		if s.autoSvc != nil {
+			s.autoSvc.Fire(automation.Event{
+				Type:    "cert_renewed",
+				NodeID:  "local",
+				Summary: "cert renewed: " + domain,
+				Meta:    map[string]any{"cert_id": certID, "domain": domain},
+			})
+		}
+	}
 	// Clear stale online markers from unclean exits
 	_, _ = st.DB.Exec(`UPDATE nodes SET status='offline' WHERE is_local=0 AND status='online'`)
 	s.mc.Start()
@@ -367,22 +403,18 @@ func NewServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.sshg.Start()
 	s.cm.Start()
 	s.fw.StartAll()
+	s.startMasterDRScheduler()
+	s.startLogAlertScheduler()
+	s.safeTicker("container_metrics", 60*time.Second, func() {
+		s.dm.RecordContainerMetrics("local")
+	})
 	if cfg, _, err := s.wg.Topology(); err == nil && cfg.Enabled {
 		_ = s.wg.ReconcileLocal()
 	}
 	go disk.AutoMountAll(st)
-	go func() {
-		t := time.NewTicker(6 * time.Hour)
-		defer t.Stop()
-		for {
-			select {
-			case <-s.pruneStop:
-				return
-			case <-t.C:
-				s.st.PruneRetention()
-			}
-		}
-	}()
+	s.safeTicker("prune_retention", 6*time.Hour, func() {
+		s.st.PruneRetention()
+	})
 	s.hub.SetOnAgentConnected(func(nid string) {
 		s.syncNodeForwards(nid)
 		s.syncNodeConfig(nid)
@@ -549,6 +581,11 @@ func NewAgentServer(st *store.Store, prov provider.OSProvider) *Server {
 	s.sshg.Start()
 	s.cm.Start()
 	s.fw.StartAll()
+	s.startMasterDRScheduler()
+	s.startLogAlertScheduler()
+	s.safeTicker("container_metrics", 60*time.Second, func() {
+		s.dm.RecordContainerMetrics("local")
+	})
 	s.acmeSvc.StartAutoRenew(func(certID string) {
 		s.onCertReplaced(certID, "auto_renew")
 	}, func(dom string, err error) {
@@ -668,6 +705,9 @@ func (s *Server) Close() {
 		}
 		if s.hub != nil {
 			s.hub.Close()
+		}
+		if s.ztHub != nil {
+			s.ztHub.Close()
 		}
 	})
 }

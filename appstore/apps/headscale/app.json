@@ -1,0 +1,28 @@
+{
+  "slug": "headscale",
+  "name": "Headscale",
+  "category": "网络 / 穿透",
+  "description": "开源自托管 Tailscale 控制平面服务器。",
+  "icon": "/app-icons/headscale.svg",
+  "homepage": "https://headscale.net",
+  "tags": [
+    "headscale",
+    "网络"
+  ],
+  "version": "0.25",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8085",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

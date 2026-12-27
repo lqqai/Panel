@@ -35,6 +35,7 @@ import { ApiError, api, getActiveNodeId, setActiveNodeId } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useI18n } from '../lib/i18n'
+import { LOCALE_LABELS } from '../lib/locales/messages'
 import { navigateTo } from '../lib/nav'
 import { usePerm } from '../lib/perm'
 import { useUiMode, applyNavPrefs } from '../lib/uiMode'
@@ -853,7 +854,7 @@ export function Shell({
             aria-label={t('切换语言', 'Switch language')}
           >
             <Languages className="w-3.5 h-3.5" />
-            <span>{lang === 'zh' ? 'EN' : '中文'}</span>
+            <span>{LOCALE_LABELS[lang]}</span>
           </Button>
 
           <HeroTabs

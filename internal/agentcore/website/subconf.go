@@ -17,14 +17,32 @@ import (
 	"panel/internal/vault"
 )
 
+type UpstreamNode struct {
+	Addr        string `json:"addr"`
+	Weight      int    `json:"weight,omitempty"`
+	Backup      bool   `json:"backup,omitempty"`
+	MaxFails    int    `json:"max_fails,omitempty"`
+	FailTimeout int    `json:"fail_timeout,omitempty"`
+}
+
+type ProxyCacheConfig struct {
+	Enabled      bool   `json:"enabled"`
+	TTL          string `json:"ttl,omitempty"` // e.g. "10m", "1h"
+	BypassCookie string `json:"bypass_cookie,omitempty"`
+}
+
 type SiteOptions struct {
-	ListenPort        int    `json:"listen_port"`
-	EnableIPv6        *bool  `json:"enable_ipv6,omitempty"`
-	ClientMaxBodySize string `json:"client_max_body_size"`
-	EnableGzip        *bool  `json:"enable_gzip,omitempty"`
-	SecurityHeaders   *bool  `json:"security_headers,omitempty"`
-	ProxyTimeoutSec   int    `json:"proxy_timeout_sec"`
-	AutoMatchCert     *bool  `json:"auto_match_cert,omitempty"`
+	ListenPort        int               `json:"listen_port"`
+	EnableIPv6        *bool             `json:"enable_ipv6,omitempty"`
+	ClientMaxBodySize string            `json:"client_max_body_size"`
+	EnableGzip        *bool             `json:"enable_gzip,omitempty"`
+	SecurityHeaders   *bool             `json:"security_headers,omitempty"`
+	ProxyTimeoutSec   int               `json:"proxy_timeout_sec"`
+	AutoMatchCert     *bool             `json:"auto_match_cert,omitempty"`
+	Upstreams         []UpstreamNode    `json:"upstreams,omitempty"`
+	LBMethod          string            `json:"lb_method,omitempty"` // round_robin | least_conn | ip_hash
+	ProxyCache        *ProxyCacheConfig `json:"proxy_cache,omitempty"`
+	ErrorPages        map[string]string `json:"error_pages,omitempty"`
 }
 
 type ConfPreview struct {

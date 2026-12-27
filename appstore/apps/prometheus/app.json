@@ -1,0 +1,28 @@
+{
+  "slug": "prometheus",
+  "name": "Prometheus",
+  "category": "监控 / 可观测",
+  "description": "开源时序数据库与指标采集监控系统。",
+  "icon": "/app-icons/prometheus.svg",
+  "homepage": "https://prometheus.io",
+  "tags": [
+    "prometheus",
+    "监控"
+  ],
+  "version": "3.2",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "9090",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

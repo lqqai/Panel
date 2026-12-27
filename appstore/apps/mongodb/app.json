@@ -1,0 +1,28 @@
+{
+  "slug": "mongodb",
+  "name": "MongoDB",
+  "category": "数据库",
+  "description": "流行的文档型 NoSQL 数据库引擎。",
+  "icon": "/app-icons/mongodb.svg",
+  "homepage": "https://www.mongodb.com",
+  "tags": [
+    "mongodb",
+    "数据库"
+  ],
+  "version": "8.0",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "27017",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

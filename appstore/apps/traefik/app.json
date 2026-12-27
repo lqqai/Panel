@@ -1,0 +1,28 @@
+{
+  "slug": "traefik",
+  "name": "Traefik",
+  "category": "Web / 网关",
+  "description": "云原生自动反向代理与 HTTPS 路由器。",
+  "icon": "/app-icons/traefik.svg",
+  "homepage": "https://traefik.io",
+  "tags": [
+    "traefik",
+    "web"
+  ],
+  "version": "3.3",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8088",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

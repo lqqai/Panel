@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Card, Chip, Input, Label, Spinner } from '@heroui/react'
 import { api, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { StorageVirtualPanel } from '../components/disks/StorageVirtualPanel'
 import { useHashSubTab } from '../lib/nav'
 import {
   HeroCheckbox,
@@ -120,12 +121,13 @@ export function DisksView({
   const isViewer = role === 'viewer'
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useHashSubTab<'overview' | 'smart' | 'bench' | 'remotes' | 'fstab'>('overview', [
+  const [tab, setTab] = useHashSubTab<'overview' | 'smart' | 'bench' | 'remotes' | 'fstab' | 'pools'>('overview', [
     'overview',
     'smart',
     'bench',
     'remotes',
     'fstab',
+    'pools',
   ])
   const cachedMounts = getCached<{ mounts: MountInfo[]; swap_active: boolean; swap_label: string }>('/api/v1/disks/mounts')
   const [loaded, setLoaded] = useState(() => Boolean(cachedMounts))
@@ -263,6 +265,7 @@ export function DisksView({
           items={[
             { key: 'overview', label: t('分区 & 清理', 'Partitions & Cleaner') },
             { key: 'smart', label: t('S.M.A.R.T.', 'S.M.A.R.T.') },
+            { key: 'pools', label: t('存储池 / PVE', 'Pools / PVE') },
             ...(!isViewer
               ? [
                   { key: 'bench', label: t('磁盘测速', 'Benchmark') },
@@ -613,6 +616,12 @@ export function DisksView({
       </div>
       </>
       ))}
+
+      {tab === 'pools' && (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <StorageVirtualPanel toast={toast} isViewer={isViewer} />
+        </div>
+      )}
 
       {tab === 'smart' && (
         <ViewportCard

@@ -1,82 +1,193 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-20",
+  "updated_at": "2026-12-27",
   "templates": [
     {
-      "slug": "openresty",
-      "name": "OpenResty",
-      "category": "Web / 网关",
-      "description": "高性能 Web 平台与反向代理网关，兼容 Nginx 并内置 LuaJIT。",
-      "icon": "/app-icons/openresty.svg",
-      "homepage": "https://openresty.org",
+      "slug": "actual-budget",
+      "name": "Actual Budget",
+      "category": "效率 / 工具",
+      "description": "本地优先的开源个人记账与预算管理应用。",
+      "icon": "/app-icons/actual-budget.svg",
+      "homepage": "https://actualbudget.org",
       "tags": [
-        "proxy",
-        "web",
-        "nginx"
+        "actual-budget",
+        "效率"
       ],
-      "version": "1.27.1.1-alpine",
+      "version": "25.3",
       "fields": [
         {
-          "key": "HTTP_PORT",
-          "label_zh": "HTTP 端口",
-          "label_en": "HTTP Port",
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
           "type": "port",
-          "default": "80",
+          "default": "5006",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  actual-budget:\n    image: actualbudget/actual-server:25.3.1\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-5006}:5006\"\n    volumes:\n      - ./data:/data\n"
+    },
+    {
+      "slug": "adguard-home",
+      "name": "AdGuard Home",
+      "category": "网络 / DNS",
+      "description": "全网去广告、DNS 过滤与加密 DNS（DoH/DoT）服务器。",
+      "icon": "🛑",
+      "homepage": "https://adguard.com/adguard-home.html",
+      "tags": [
+        "dns",
+        "network"
+      ],
+      "version": "v0.107.57",
+      "fields": [
+        {
+          "key": "AGH_INIT_PORT",
+          "label_zh": "初始化向导端口",
+          "label_en": "Setup Port",
+          "type": "port",
+          "default": "3000",
           "required": true
         },
         {
-          "key": "HTTPS_PORT",
-          "label_zh": "HTTPS 端口",
-          "label_en": "HTTPS Port",
+          "key": "AGH_WEB_PORT",
+          "label_zh": "管理端口",
+          "label_en": "Web Port",
           "type": "port",
-          "default": "443",
+          "default": "8083",
+          "required": true
+        },
+        {
+          "key": "AGH_DNS_PORT",
+          "label_zh": "DNS 端口",
+          "label_en": "DNS Port",
+          "type": "port",
+          "default": "53",
           "required": true
         }
       ],
       "backup_paths": [
-        "./conf.d"
+        "./work",
+        "./conf"
       ],
-      "post_install": "配置目录位于 ./conf.d，可直接挂载站点反代规则。",
+      "post_install": "首次访问 :3000 完成初始化；若宿主机 53 端口被 systemd-resolved 占用可修改 DNS 端口。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  openresty:\n    image: openresty/openresty:1.27.1.1-alpine\n    restart: unless-stopped\n    ports:\n      - \"${HTTP_PORT:-80}:80\"\n      - \"${HTTPS_PORT:-443}:443\"\n    volumes:\n      - ./conf.d:/etc/nginx/conf.d\n"
+      "compose_yaml": "services:\r\n  adguardhome:\r\n    image: adguard/adguardhome:v0.107.57\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"${AGH_DNS_PORT:-53}:53/tcp\"\r\n      - \"${AGH_DNS_PORT:-53}:53/udp\"\r\n      - \"127.0.0.1:${AGH_INIT_PORT:-3000}:3000/tcp\"\r\n      - \"127.0.0.1:${AGH_WEB_PORT:-8083}:80/tcp\"\r\n    volumes:\r\n      - ./work:/opt/adguardhome/work\r\n      - ./conf:/opt/adguardhome/conf\r\n"
     },
     {
-      "slug": "nginx",
-      "name": "Nginx",
-      "category": "Web / 反代",
-      "description": "轻量稳定的静态文件服务器与反向代理。",
-      "icon": "/app-icons/nginx.svg",
-      "homepage": "https://nginx.org",
+      "slug": "alist",
+      "name": "AList / OpenList",
+      "category": "文件 / 网盘",
+      "description": "支持 115、阿里云盘、OneDrive、WebDAV 等多存储挂载的文件列表程序。",
+      "icon": "🗂️",
+      "homepage": "https://alist.nn.ci",
       "tags": [
-        "proxy",
-        "web",
-        "static"
+        "storage",
+        "webdav",
+        "115"
       ],
-      "version": "1.27-alpine",
+      "version": "v3.44.0",
       "fields": [
         {
-          "key": "HTTP_PORT",
-          "label_zh": "HTTP 端口",
-          "label_en": "HTTP Port",
+          "key": "ALIST_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
           "type": "port",
-          "default": "8080",
+          "default": "5244",
+          "required": true
+        },
+        {
+          "key": "PUID",
+          "label_zh": "运行 UID",
+          "label_en": "PUID",
+          "type": "text",
+          "default": "0",
+          "required": false
+        },
+        {
+          "key": "PGID",
+          "label_zh": "运行 GID",
+          "label_en": "PGID",
+          "type": "text",
+          "default": "0",
+          "required": false
+        }
+      ],
+      "backup_paths": [
+        "./alist-data"
+      ],
+      "post_install": "安装后在容器日志查看初始 admin 密码，或执行 alist admin set <密码>。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  alist:\r\n    image: xhofe/alist:v3.44.0\r\n    restart: unless-stopped\r\n    environment:\r\n      PUID: ${PUID:-0}\r\n      PGID: ${PGID:-0}\r\n    ports:\r\n      - \"127.0.0.1:${ALIST_PORT:-5244}:5244\"\r\n    volumes:\r\n      - ./alist-data:/opt/alist/data\r\n"
+    },
+    {
+      "slug": "audiobookshelf",
+      "name": "Audiobookshelf",
+      "category": "影音 / 下载",
+      "description": "自托管有声书与播客媒体服务器。",
+      "icon": "/app-icons/audiobookshelf.svg",
+      "homepage": "https://www.audiobookshelf.org",
+      "tags": [
+        "audiobookshelf",
+        "影音"
+      ],
+      "version": "2.19",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "13378",
           "required": true
         }
       ],
       "backup_paths": [
-        "./html",
-        "./conf.d"
+        "./data"
       ],
-      "post_install": "静态文件目录 ./html。",
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  nginx:\n    image: nginx:1.27-alpine\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${HTTP_PORT:-8080}:80\"\n    volumes:\n      - ./html:/usr/share/nginx/html\n      - ./conf.d:/etc/nginx/conf.d\n"
+      "compose_yaml": "services:\n  audiobookshelf:\n    image: ghcr.io/advplyr/audiobookshelf:2.19.5\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-13378}:80\"\n    volumes:\n      - ./data:/config\n"
+    },
+    {
+      "slug": "beszel",
+      "name": "Beszel Hub",
+      "category": "监控",
+      "description": "超轻量级多服务器历史指标与 Docker 容器监控平台。",
+      "icon": "📊",
+      "homepage": "https://beszel.dev",
+      "tags": [
+        "monitor",
+        "vps",
+        "docker"
+      ],
+      "version": "0.10",
+      "fields": [
+        {
+          "key": "BESZEL_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8095",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./beszel_data"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "打开 Web 界面创建管理员并按提示接入受控节点。",
+      "compose_yaml": "services:\n  beszel:\n    image: henrygd/beszel:0.10\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${BESZEL_PORT:-8095}:8090\"\n    volumes:\n      - ./beszel_data:/beszel_data\n"
     },
     {
       "slug": "caddy",
       "name": "Caddy",
       "category": "Web / 网关",
       "description": "自带自动 HTTPS 的现代 Web 服务器。",
-      "icon": "/app-icons/caddy.svg",
+      "icon": "🔒",
       "homepage": "https://caddyserver.com",
       "tags": [
         "proxy",
@@ -109,152 +220,825 @@
       ],
       "post_install": "编辑 ./Caddyfile 后重启容器即可自动签发证书。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  caddy:\n    image: caddy:2.9-alpine\n    restart: unless-stopped\n    ports:\n      - \"${HTTP_PORT:-80}:80\"\n      - \"${HTTPS_PORT:-443}:443\"\n    volumes:\n      - ./Caddyfile:/etc/caddy/Caddyfile\n      - ./data:/data\n      - ./config:/config\n"
+      "compose_yaml": "services:\r\n  caddy:\r\n    image: caddy:2.9-alpine\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"${HTTP_PORT:-80}:80\"\r\n      - \"${HTTPS_PORT:-443}:443\"\r\n    volumes:\r\n      - ./Caddyfile:/etc/caddy/Caddyfile\r\n      - ./data:/data\r\n      - ./config:/config\r\n"
     },
     {
-      "slug": "postgres",
-      "name": "PostgreSQL",
+      "slug": "clickhouse",
+      "name": "ClickHouse",
       "category": "数据库",
-      "description": "功能强大的开源关系型数据库（Alpine 精简镜像）。",
-      "icon": "/app-icons/postgres.svg",
-      "homepage": "https://www.postgresql.org",
+      "description": "高性能列式分析型 OLAP 数据库。",
+      "icon": "/app-icons/clickhouse.svg",
+      "homepage": "https://clickhouse.com",
       "tags": [
-        "database",
-        "sql"
+        "clickhouse",
+        "数据库"
       ],
-      "version": "17-alpine",
+      "version": "25.2",
       "fields": [
         {
-          "key": "PG_PORT",
-          "label_zh": "监听端口",
-          "label_en": "Port",
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
           "type": "port",
-          "default": "5432",
-          "required": true
-        },
-        {
-          "key": "POSTGRES_USER",
-          "label_zh": "管理员用户",
-          "label_en": "Admin User",
-          "type": "text",
-          "default": "postgres",
-          "required": true
-        },
-        {
-          "key": "POSTGRES_PASSWORD",
-          "label_zh": "管理员密码",
-          "label_en": "Admin Password",
-          "type": "password",
-          "default": "",
-          "required": false,
-          "random": true
-        },
-        {
-          "key": "POSTGRES_DB",
-          "label_zh": "默认数据库",
-          "label_en": "Default DB",
-          "type": "text",
-          "default": "app",
+          "default": "8123",
           "required": true
         }
       ],
       "backup_paths": [
-        "./pgdata"
+        "./data"
       ],
-      "post_install": "仅绑定 127.0.0.1；密码留空时由服务端自动生成。",
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  postgres:\n    image: postgres:17-alpine\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PG_PORT:-5432}:5432\"\n    environment:\n      POSTGRES_USER: ${POSTGRES_USER:-postgres}\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pg_pass}\n      POSTGRES_DB: ${POSTGRES_DB:-app}\n    volumes:\n      - ./pgdata:/var/lib/postgresql/data\n"
+      "compose_yaml": "services:\n  clickhouse:\n    image: clickhouse/clickhouse-server:25.2-alpine\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8123}:8123\"\n    volumes:\n      - ./data:/var/lib/clickhouse\n"
     },
     {
-      "slug": "mysql",
-      "name": "MySQL",
+      "slug": "code-server",
+      "name": "code-server",
+      "category": "开发 / CI",
+      "description": "在浏览器中运行 VS Code 远程开发环境。",
+      "icon": "/app-icons/code-server.svg",
+      "homepage": "https://coder.com",
+      "tags": [
+        "code-server",
+        "开发"
+      ],
+      "version": "4.97",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8444",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  code-server:\n    image: codercom/code-server:4.97.2\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8444}:8080\"\n    volumes:\n      - ./data:/home/coder/project\n"
+    },
+    {
+      "slug": "copyparty",
+      "name": "copyparty",
+      "category": "存储 / 网盘",
+      "description": "极致轻量的全功能文件服务器（断点续传/WebDAV/检索）。",
+      "icon": "/app-icons/copyparty.svg",
+      "homepage": "https://github.com/9001/copyparty",
+      "tags": [
+        "copyparty",
+        "存储"
+      ],
+      "version": "1.16",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "3923",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  copyparty:\n    image: copyparty/ac:1.16.12\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-3923}:3923\"\n    volumes:\n      - ./data:/w\n"
+    },
+    {
+      "slug": "dify-web",
+      "name": "Dify",
+      "category": "AI / 大模型",
+      "description": "开源 LLM 应用开发平台与工作流编排器。",
+      "icon": "/app-icons/dify-web.svg",
+      "homepage": "https://dify.ai",
+      "tags": [
+        "dify-web",
+        "ai"
+      ],
+      "version": "1.0",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "3005",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "requires_db": "postgresql",
+      "compose_yaml": "services:\n  dify-web:\n    image: langgenius/dify-web:1.0.0\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-3005}:3000\"\n    volumes:\n      - ./data:/app/data\n"
+    },
+    {
+      "slug": "drone",
+      "name": "Drone CI",
+      "category": "开发 / CI",
+      "description": "容器原生的轻量级持续集成与发布系统。",
+      "icon": "/app-icons/drone.svg",
+      "homepage": "https://www.drone.io",
+      "tags": [
+        "drone",
+        "开发"
+      ],
+      "version": "2.24",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8087",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  drone:\n    image: drone/drone:2.24\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8087}:80\"\n    volumes:\n      - ./data:/data\n"
+    },
+    {
+      "slug": "emqx",
+      "name": "EMQX",
       "category": "数据库",
-      "description": "广泛使用的开源关系型数据库（8.4 LTS）。",
-      "icon": "/app-icons/mysql.svg",
-      "homepage": "https://www.mysql.com",
+      "description": "大规模分布式 MQTT 物联网消息服务器。",
+      "icon": "/app-icons/emqx.svg",
+      "homepage": "https://www.emqx.io",
       "tags": [
-        "database",
-        "sql"
+        "emqx",
+        "数据库"
       ],
-      "version": "8.4",
+      "version": "5.8",
       "fields": [
         {
-          "key": "MYSQL_PORT",
-          "label_zh": "监听端口",
-          "label_en": "Port",
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
           "type": "port",
-          "default": "3306",
-          "required": true
-        },
-        {
-          "key": "MYSQL_ROOT_PASSWORD",
-          "label_zh": "Root 密码",
-          "label_en": "Root Password",
-          "type": "password",
-          "default": "",
-          "required": false,
-          "random": true
-        },
-        {
-          "key": "MYSQL_DATABASE",
-          "label_zh": "默认数据库",
-          "label_en": "Default DB",
-          "type": "text",
-          "default": "app",
+          "default": "18083",
           "required": true
         }
       ],
       "backup_paths": [
-        "./mysqldata"
+        "./data"
       ],
-      "post_install": "仅绑定 127.0.0.1；Root 密码留空自动生成。",
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  mysql:\n    image: mysql:8.4\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${MYSQL_PORT:-3306}:3306\"\n    environment:\n      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-panel_mysql_pass}\n      MYSQL_DATABASE: ${MYSQL_DATABASE:-app}\n    volumes:\n      - ./mysqldata:/var/lib/mysql\n"
+      "compose_yaml": "services:\n  emqx:\n    image: emqx/emqx:5.8.5\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-18083}:18083\"\n    volumes:\n      - ./data:/opt/emqx/data\n"
     },
     {
-      "slug": "redis",
-      "name": "Redis",
-      "category": "缓存",
-      "description": "高速内存键值数据库与消息队列（默认开启 AOF 持久化）。",
-      "icon": "/app-icons/redis.svg",
-      "homepage": "https://redis.io",
+      "slug": "filebrowser",
+      "name": "FileBrowser",
+      "category": "存储 / 网盘",
+      "description": "轻巧单二进制 Web 文件浏览器与分享工具。",
+      "icon": "/app-icons/filebrowser.svg",
+      "homepage": "https://filebrowser.org",
       "tags": [
-        "cache",
-        "kv"
+        "filebrowser",
+        "存储"
       ],
-      "version": "7.4-alpine",
+      "version": "2.32",
       "fields": [
         {
-          "key": "REDIS_PORT",
-          "label_zh": "监听端口",
-          "label_en": "Port",
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
           "type": "port",
-          "default": "6379",
+          "default": "8082",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  filebrowser:\n    image: filebrowser/filebrowser:v2.32.0\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8082}:80\"\n    volumes:\n      - ./data:/srv\n"
+    },
+    {
+      "slug": "firefly-iii",
+      "name": "Firefly III",
+      "category": "效率 / 工具",
+      "description": "功能完备的开源个人财务管理系统。",
+      "icon": "/app-icons/firefly-iii.svg",
+      "homepage": "https://www.firefly-iii.org",
+      "tags": [
+        "firefly-iii",
+        "效率"
+      ],
+      "version": "6.2",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8091",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "requires_db": "mysql",
+      "compose_yaml": "services:\n  firefly-iii:\n    image: fireflyiii/core:version-6.2.9\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8091}:8080\"\n    volumes:\n      - ./data:/var/www/html/storage/upload\n"
+    },
+    {
+      "slug": "freshrss",
+      "name": "FreshRSS",
+      "category": "效率 / 阅读",
+      "description": "轻量高速的自托管 RSS 阅读器，支持 Fever / Google Reader API。",
+      "icon": "📡",
+      "homepage": "https://freshrss.org",
+      "tags": [
+        "rss",
+        "reader"
+      ],
+      "version": "1.25.0",
+      "fields": [
+        {
+          "key": "FRSS_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8087",
           "required": true
         },
         {
-          "key": "REDIS_PASSWORD",
-          "label_zh": "访问密码",
-          "label_en": "Password",
+          "key": "CRON_MIN",
+          "label_zh": "抓取间隔(分钟cron)",
+          "label_en": "Cron Minutes",
+          "type": "text",
+          "default": "15,45",
+          "required": false
+        }
+      ],
+      "backup_paths": [
+        "./data",
+        "./extensions"
+      ],
+      "post_install": "使用反代绑定域名后完成向导即可。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  freshrss:\r\n    image: freshrss/freshrss:1.25.0\r\n    restart: unless-stopped\r\n    environment:\r\n      TZ: ${TZ:-Asia/Shanghai}\r\n      CRON_MIN: \"${CRON_MIN:-15,45}\"\r\n    ports:\r\n      - \"127.0.0.1:${FRSS_PORT:-8087}:80\"\r\n    volumes:\r\n      - ./data:/var/www/FreshRSS/data\r\n      - ./extensions:/var/www/FreshRSS/extensions\r\n"
+    },
+    {
+      "slug": "garage",
+      "name": "Garage",
+      "category": "存储 / 网盘",
+      "description": "Rust 编写的轻量级 S3 兼容分布式对象存储。",
+      "icon": "/app-icons/garage.svg",
+      "homepage": "https://garagehq.deuxfleurs.fr",
+      "tags": [
+        "garage",
+        "存储"
+      ],
+      "version": "1.0",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "3900",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  garage:\n    image: dxflrs/garage:v1.0.1\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-3900}:3900\"\n    volumes:\n      - ./data:/var/lib/garage/data\n"
+    },
+    {
+      "slug": "ghost",
+      "name": "Ghost",
+      "category": "建站 / CMS",
+      "description": "现代化的开源专业博客与会员订阅发布平台。",
+      "icon": "/app-icons/ghost.svg",
+      "homepage": "https://ghost.org",
+      "tags": [
+        "ghost",
+        "建站"
+      ],
+      "version": "5.110",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "2368",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "requires_db": "mysql",
+      "compose_yaml": "services:\n  ghost:\n    image: ghost:5.110-alpine\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-2368}:2368\"\n    volumes:\n      - ./data:/var/lib/ghost/content\n"
+    },
+    {
+      "slug": "gitea",
+      "name": "Gitea",
+      "category": "开发工具",
+      "description": "轻量自托管 Git 代码托管与 CI/CD 平台，可配合 Panel Git 部署使用。",
+      "icon": "🍵",
+      "homepage": "https://about.gitea.com",
+      "tags": [
+        "git",
+        "ci",
+        "dev"
+      ],
+      "version": "1.23-rootless",
+      "fields": [
+        {
+          "key": "GITEA_HTTP_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "HTTP Port",
+          "type": "port",
+          "default": "3000",
+          "required": true
+        },
+        {
+          "key": "GITEA_SSH_PORT",
+          "label_zh": "Git SSH 端口",
+          "label_en": "SSH Port",
+          "type": "port",
+          "default": "2222",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data",
+        "./config"
+      ],
+      "post_install": "首次打开完成初始化向导；Push Webhook 可直接对接 Panel 的 Git 部署。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  gitea:\r\n    image: gitea/gitea:1.23-rootless\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${GITEA_HTTP_PORT:-3000}:3000\"\r\n      - \"${GITEA_SSH_PORT:-2222}:2222\"\r\n    volumes:\r\n      - ./data:/var/lib/gitea\r\n      - ./config:/etc/gitea\r\n"
+    },
+    {
+      "slug": "gitlab-runner",
+      "name": "GitLab Runner",
+      "category": "开发 / CI",
+      "description": "用于执行 GitLab CI/CD Job 的官方 Runner 容器。",
+      "icon": "/app-icons/gitlab-runner.svg",
+      "homepage": "https://docs.gitlab.com/runner",
+      "tags": [
+        "gitlab-runner",
+        "开发"
+      ],
+      "version": "17.9",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8093",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  gitlab-runner:\n    image: gitlab/gitlab-runner:v17.9.0\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8093}:8093\"\n    volumes:\n      - ./data:/etc/gitlab-runner\n"
+    },
+    {
+      "slug": "grafana",
+      "name": "Grafana",
+      "category": "监控 / 可观测",
+      "description": "专业时序监控仪表盘与告警可视化平台。",
+      "icon": "/app-icons/grafana.svg",
+      "homepage": "https://grafana.com",
+      "tags": [
+        "grafana",
+        "监控"
+      ],
+      "version": "11.5",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "3001",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  grafana:\n    image: grafana/grafana:11.5.2\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-3001}:3000\"\n    volumes:\n      - ./data:/var/lib/grafana\n"
+    },
+    {
+      "slug": "halo",
+      "name": "Halo",
+      "category": "建站 / CMS",
+      "description": "开源现代化的博客与内容管理系统（内嵌 H2 数据库开箱即用）。",
+      "icon": "✨",
+      "homepage": "https://halo.run",
+      "tags": [
+        "blog",
+        "cms"
+      ],
+      "version": "2.20",
+      "fields": [
+        {
+          "key": "HALO_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8090",
+          "required": true
+        },
+        {
+          "key": "HALO_EXTERNAL_URL",
+          "label_zh": "外部访问地址",
+          "label_en": "External URL",
+          "type": "text",
+          "default": "http://localhost:8090",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./halo2-data"
+      ],
+      "post_install": "生产环境建议将外部访问地址改为你的 HTTPS 域名并配置反代。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  halo:\r\n    image: halohub/halo:2.20\r\n    restart: unless-stopped\r\n    command:\r\n      - --halo.external-url=${HALO_EXTERNAL_URL:-http://localhost:8090}\r\n    ports:\r\n      - \"127.0.0.1:${HALO_PORT:-8090}:8090\"\r\n    volumes:\r\n      - ./halo2-data:/root/.halo2\r\n"
+    },
+    {
+      "slug": "headscale",
+      "name": "Headscale",
+      "category": "网络 / 穿透",
+      "description": "开源自托管 Tailscale 控制平面服务器。",
+      "icon": "/app-icons/headscale.svg",
+      "homepage": "https://headscale.net",
+      "tags": [
+        "headscale",
+        "网络"
+      ],
+      "version": "0.25",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8085",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  headscale:\n    image: headscale/headscale:0.25.1\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8085}:8080\"\n    volumes:\n      - ./data:/var/lib/headscale\n"
+    },
+    {
+      "slug": "homarr",
+      "name": "Homarr",
+      "category": "效率 / 工具",
+      "description": "拖拽式家庭实验室与服务状态导航面板。",
+      "icon": "/app-icons/homarr.svg",
+      "homepage": "https://homarr.dev",
+      "tags": [
+        "homarr",
+        "效率"
+      ],
+      "version": "1.11",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "7575",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  homarr:\n    image: ghcr.io/homarr-labs/homarr:v1.11.0\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-7575}:7575\"\n    volumes:\n      - ./data:/appdata\n"
+    },
+    {
+      "slug": "homepage",
+      "name": "Homepage",
+      "category": "效率 / 工具",
+      "description": "高度可定制、颜值出众的自托管导航仪表盘。",
+      "icon": "/app-icons/homepage.svg",
+      "homepage": "https://gethomepage.dev",
+      "tags": [
+        "homepage",
+        "效率"
+      ],
+      "version": "0.10",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "3003",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  homepage:\n    image: ghcr.io/gethomepage/homepage:v0.10.9\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-3003}:3000\"\n    volumes:\n      - ./data:/app/config\n"
+    },
+    {
+      "slug": "immich",
+      "name": "Immich",
+      "category": "影音媒体",
+      "description": "高性能自托管相册与照片备份服务（精简单栈编排）。",
+      "icon": "🖼️",
+      "homepage": "https://immich.app",
+      "tags": [
+        "photo",
+        "backup",
+        "media"
+      ],
+      "version": "v1.129.0",
+      "fields": [
+        {
+          "key": "IMMICH_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "2283",
+          "required": true
+        },
+        {
+          "key": "DB_PASSWORD",
+          "label_zh": "数据库密码",
+          "label_en": "DB Password",
           "type": "password",
           "default": "",
           "required": false,
           "random": true
+        },
+        {
+          "key": "UPLOAD_LOCATION",
+          "label_zh": "照片存储路径",
+          "label_en": "Upload Path",
+          "type": "path",
+          "default": "./library",
+          "required": true
         }
       ],
       "backup_paths": [
-        "./redisdata"
+        "./postgres",
+        "./library"
       ],
-      "post_install": "仅绑定 127.0.0.1；密码留空自动生成。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  redis:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-panel_redis_pass}\n    ports:\n      - \"127.0.0.1:${REDIS_PORT:-6379}:6379\"\n    volumes:\n      - ./redisdata:/data\n"
+      "post_install": "请至少预留 2 GiB 内存并配合 HTTPS 反向代理访问。",
+      "compose_yaml": "services:\n  redis:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n  database:\n    image: tensorchord/pgvecto-rs:pg14-v0.2.0\n    restart: unless-stopped\n    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD:-immich_pass}\n      POSTGRES_USER: postgres\n      POSTGRES_DB: immich\n    volumes:\n      - ./postgres:/var/lib/postgresql/data\n  immich-server:\n    image: ghcr.io/immich-app/immich-server:v1.129.0\n    restart: unless-stopped\n    depends_on:\n      - redis\n      - database\n    ports:\n      - \"127.0.0.1:${IMMICH_PORT:-2283}:2283\"\n    environment:\n      DB_HOSTNAME: database\n      DB_USERNAME: postgres\n      DB_PASSWORD: ${DB_PASSWORD:-immich_pass}\n      DB_DATABASE_NAME: immich\n      REDIS_HOSTNAME: redis\n    volumes:\n      - ${UPLOAD_LOCATION:-./library}:/usr/src/app/upload\n"
+    },
+    {
+      "slug": "it-tools",
+      "name": "IT-Tools",
+      "category": "效率 / 工具",
+      "description": "面向开发者与运维人员的 80+ 实用在线小工具合集。",
+      "icon": "/app-icons/it-tools.svg",
+      "homepage": "https://it-tools.tech",
+      "tags": [
+        "it-tools",
+        "效率"
+      ],
+      "version": "2024.10",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8090",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  it-tools:\n    image: corentinth/it-tools:2024.10.22-7ca5933\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8090}:80\"\n    volumes:\n      - ./data:/tmp\n"
+    },
+    {
+      "slug": "jellyfin",
+      "name": "Jellyfin",
+      "category": "影音媒体",
+      "description": "完全免费开源的私有流媒体服务器，支持硬解与多端客户端。",
+      "icon": "🎬",
+      "homepage": "https://jellyfin.org",
+      "tags": [
+        "media",
+        "video"
+      ],
+      "version": "10.10.6",
+      "fields": [
+        {
+          "key": "JF_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8096",
+          "required": true
+        },
+        {
+          "key": "MEDIA_DIR",
+          "label_zh": "媒体库目录",
+          "label_en": "Media Directory",
+          "type": "path",
+          "default": "./media",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./config"
+      ],
+      "post_install": "如需核显硬解，可在高级 YAML 中补充 devices: [/dev/dri:/dev/dri]。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  jellyfin:\r\n    image: jellyfin/jellyfin:10.10.6\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${JF_PORT:-8096}:8096\"\r\n    volumes:\r\n      - ./config:/config\r\n      - ./cache:/cache\r\n      - ${MEDIA_DIR:-./media}:/media:ro\r\n"
+    },
+    {
+      "slug": "jenkins",
+      "name": "Jenkins",
+      "category": "开发 / CI",
+      "description": "经典的自动化构建与 CI/CD 流水线平台。",
+      "icon": "/app-icons/jenkins.svg",
+      "homepage": "https://www.jenkins.io",
+      "tags": [
+        "jenkins",
+        "开发"
+      ],
+      "version": "2.492",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8086",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  jenkins:\n    image: jenkins/jenkins:2.492.2-lts-alpine\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8086}:8080\"\n    volumes:\n      - ./data:/var/jenkins_home\n"
+    },
+    {
+      "slug": "kavita",
+      "name": "Kavita",
+      "category": "影音 / 下载",
+      "description": "开源自托管电子书与漫画阅读服务器。",
+      "icon": "/app-icons/kavita.svg",
+      "homepage": "https://www.kavitareader.com",
+      "tags": [
+        "kavita",
+        "影音"
+      ],
+      "version": "0.8",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "5000",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  kavita:\n    image: jvmilazz0/kavita:0.8.5\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-5000}:5000\"\n    volumes:\n      - ./data:/kavita/config\n"
+    },
+    {
+      "slug": "loki",
+      "name": "Loki",
+      "category": "监控 / 可观测",
+      "description": "Grafana 出品的轻量日志聚合引擎。",
+      "icon": "/app-icons/loki.svg",
+      "homepage": "https://grafana.com/oss/loki",
+      "tags": [
+        "loki",
+        "监控"
+      ],
+      "version": "3.4",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "3100",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  loki:\n    image: grafana/loki:3.4.2\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-3100}:3100\"\n    volumes:\n      - ./data:/loki\n"
+    },
+    {
+      "slug": "meilisearch",
+      "name": "Meilisearch",
+      "category": "数据库",
+      "description": "极速开箱即用的开源全文搜索引擎。",
+      "icon": "/app-icons/meilisearch.svg",
+      "homepage": "https://www.meilisearch.com",
+      "tags": [
+        "meilisearch",
+        "数据库"
+      ],
+      "version": "1.13",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "7700",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  meilisearch:\n    image: getmeili/meilisearch:v1.13\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-7700}:7700\"\n    volumes:\n      - ./data:/meili_data\n"
+    },
+    {
+      "slug": "memos",
+      "name": "Memos",
+      "category": "笔记 / 知识库",
+      "description": "极简隐私优先的碎片化笔记与微博客平台。",
+      "icon": "📝",
+      "homepage": "https://usememos.com",
+      "tags": [
+        "notes",
+        "wiki"
+      ],
+      "version": "0.24",
+      "fields": [
+        {
+          "key": "MEMOS_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "5230",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./memos-data"
+      ],
+      "post_install": "使用反代绑定域名访问即可。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  memos:\r\n    image: neosmemo/memos:0.24\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${MEMOS_PORT:-5230}:5230\"\r\n    volumes:\r\n      - ./memos-data:/var/opt/memos\r\n"
     },
     {
       "slug": "minio",
       "name": "MinIO S3",
       "category": "对象存储",
       "description": "兼容 AWS S3 协议的高性能私有对象存储。",
-      "icon": "/app-icons/minio.svg",
+      "icon": "🪣",
       "homepage": "https://min.io",
       "tags": [
         "s3",
@@ -302,40 +1086,127 @@
       ],
       "post_install": "可通过反代暴露控制台端口，并在「备份 → 存储目标」中接入。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  minio:\n    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z\n    restart: unless-stopped\n    command: server /data --console-address \":9001\"\n    environment:\n      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}\n      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-panel_minio_pass}\n    ports:\n      - \"127.0.0.1:${MINIO_API_PORT:-9000}:9000\"\n      - \"127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001\"\n    volumes:\n      - ./data:/data\n"
+      "compose_yaml": "services:\r\n  minio:\r\n    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z\r\n    restart: unless-stopped\r\n    command: server /data --console-address \":9001\"\r\n    environment:\r\n      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}\r\n      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-panel_minio_pass}\r\n    ports:\r\n      - \"127.0.0.1:${MINIO_API_PORT:-9000}:9000\"\r\n      - \"127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001\"\r\n    volumes:\r\n      - ./data:/data\r\n"
     },
     {
-      "slug": "vaultwarden",
-      "name": "Vaultwarden",
-      "category": "密码库",
-      "description": "轻量级 Bitwarden 兼容服务端，Rust 编写低内存占用。",
-      "icon": "/app-icons/vaultwarden.svg",
-      "homepage": "https://github.com/dani-garcia/vaultwarden",
+      "slug": "mongodb",
+      "name": "MongoDB",
+      "category": "数据库",
+      "description": "流行的文档型 NoSQL 数据库引擎。",
+      "icon": "/app-icons/mongodb.svg",
+      "homepage": "https://www.mongodb.com",
       "tags": [
-        "password",
-        "security"
+        "mongodb",
+        "数据库"
       ],
-      "version": "1.33.2",
+      "version": "8.0",
       "fields": [
         {
-          "key": "VW_PORT",
+          "key": "APP_PORT",
           "label_zh": "访问端口",
           "label_en": "Web Port",
           "type": "port",
-          "default": "8088",
+          "default": "27017",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  mongodb:\n    image: mongo:8.0\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-27017}:27017\"\n    volumes:\n      - ./data:/data/db\n"
+    },
+    {
+      "slug": "mysql",
+      "name": "MySQL",
+      "category": "数据库",
+      "description": "广泛使用的开源关系型数据库（8.4 LTS）。",
+      "icon": "🐬",
+      "homepage": "https://www.mysql.com",
+      "tags": [
+        "database",
+        "sql"
+      ],
+      "version": "8.4",
+      "fields": [
+        {
+          "key": "MYSQL_PORT",
+          "label_zh": "监听端口",
+          "label_en": "Port",
+          "type": "port",
+          "default": "3306",
           "required": true
         },
         {
-          "key": "SIGNUPS_ALLOWED",
-          "label_zh": "允许注册",
-          "label_en": "Allow Signups",
-          "type": "bool",
-          "default": "true"
+          "key": "MYSQL_ROOT_PASSWORD",
+          "label_zh": "Root 密码",
+          "label_en": "Root Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
         },
         {
-          "key": "ADMIN_TOKEN",
-          "label_zh": "管理后台 Token",
-          "label_en": "Admin Token",
+          "key": "MYSQL_DATABASE",
+          "label_zh": "默认数据库",
+          "label_en": "Default DB",
+          "type": "text",
+          "default": "app",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./mysqldata"
+      ],
+      "post_install": "仅绑定 127.0.0.1；Root 密码留空自动生成。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  mysql:\r\n    image: mysql:8.4\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${MYSQL_PORT:-3306}:3306\"\r\n    environment:\r\n      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-panel_mysql_pass}\r\n      MYSQL_DATABASE: ${MYSQL_DATABASE:-app}\r\n    volumes:\r\n      - ./mysqldata:/var/lib/mysql\r\n"
+    },
+    {
+      "slug": "n8n",
+      "name": "n8n",
+      "category": "自动化",
+      "description": "强大的开源工作流自动化平台，支持数百个 API 与 Webhook 节点。",
+      "icon": "🔄",
+      "homepage": "https://n8n.io",
+      "tags": [
+        "automation",
+        "workflow"
+      ],
+      "version": "1.82.3",
+      "fields": [
+        {
+          "key": "N8N_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "5678",
+          "required": true
+        },
+        {
+          "key": "N8N_HOST",
+          "label_zh": "访问域名或 IP",
+          "label_en": "Host / Domain",
+          "type": "text",
+          "default": "localhost",
+          "required": true
+        },
+        {
+          "key": "N8N_PROTOCOL",
+          "label_zh": "协议",
+          "label_en": "Protocol",
+          "type": "select",
+          "options": [
+            "https",
+            "http"
+          ],
+          "default": "https"
+        },
+        {
+          "key": "N8N_ENCRYPTION_KEY",
+          "label_zh": "加密密钥",
+          "label_en": "Encryption Key",
           "type": "password",
           "default": "",
           "required": false,
@@ -343,161 +1214,619 @@
         }
       ],
       "backup_paths": [
-        "./vw-data"
+        "./n8n-data"
       ],
-      "post_install": "Bitwarden 客户端要求 HTTPS，请通过「网站」添加反向代理并签发证书；注册完毕建议关闭 SIGNUPS_ALLOWED。",
+      "post_install": "建议配合 HTTPS 反向代理使用；N8N_ENCRYPTION_KEY 请妥善备份。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  vaultwarden:\n    image: vaultwarden/server:1.33.2\n    restart: unless-stopped\n    environment:\n      SIGNUPS_ALLOWED: ${SIGNUPS_ALLOWED:-true}\n      ADMIN_TOKEN: ${ADMIN_TOKEN:-}\n    ports:\n      - \"127.0.0.1:${VW_PORT:-8088}:80\"\n    volumes:\n      - ./vw-data:/data\n"
+      "compose_yaml": "services:\r\n  n8n:\r\n    image: docker.n8n.io/n8nio/n8n:1.82.3\r\n    restart: unless-stopped\r\n    environment:\r\n      N8N_HOST: ${N8N_HOST:-localhost}\r\n      N8N_PORT: \"5678\"\r\n      N8N_PROTOCOL: ${N8N_PROTOCOL:-https}\r\n      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-panel_n8n_key}\r\n      GENERIC_TIMEZONE: ${TZ:-Asia/Shanghai}\r\n    ports:\r\n      - \"127.0.0.1:${N8N_PORT:-5678}:5678\"\r\n    volumes:\r\n      - ./n8n-data:/home/node/.n8n\r\n"
     },
     {
-      "slug": "uptime-kuma",
-      "name": "Uptime Kuma",
-      "category": "监控",
-      "description": "颜值出众的自托管可用性监控与公开状态页工具。",
-      "icon": "/app-icons/uptime-kuma.svg",
-      "homepage": "https://uptime.kuma.pet",
+      "slug": "navidrome",
+      "name": "Navidrome",
+      "category": "影音媒体",
+      "description": "兼容 Subsonic 协议的轻量自托管音乐服务器。",
+      "icon": "🎵",
+      "homepage": "https://www.navidrome.org",
       "tags": [
-        "monitor",
-        "status"
+        "music",
+        "media"
       ],
-      "version": "1.23.16",
+      "version": "0.55.1",
       "fields": [
         {
-          "key": "KUMA_PORT",
-          "label_zh": "访问端口",
+          "key": "ND_PORT",
+          "label_zh": "Web 端口",
           "label_en": "Web Port",
           "type": "port",
-          "default": "3001",
+          "default": "4533",
+          "required": true
+        },
+        {
+          "key": "MUSIC_DIR",
+          "label_zh": "音乐目录",
+          "label_en": "Music Directory",
+          "type": "path",
+          "default": "./music",
           "required": true
         }
       ],
       "backup_paths": [
-        "./kuma-data"
+        "./data"
       ],
-      "post_install": "首次访问 http://127.0.0.1:<端口>（建议配置域名反代）创建管理员。",
+      "post_install": "手机端可使用 Symfonium / 音流等 Subsonic 客户端连接。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  uptime-kuma:\n    image: louislam/uptime-kuma:1.23.16\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${KUMA_PORT:-3001}:3001\"\n    volumes:\n      - ./kuma-data:/app/data\n"
+      "compose_yaml": "services:\r\n  navidrome:\r\n    image: deluan/navidrome:0.55.1\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${ND_PORT:-4533}:4533\"\r\n    volumes:\r\n      - ./data:/data\r\n      - ${MUSIC_DIR:-./music}:/music:ro\r\n"
     },
     {
-      "slug": "gitea",
-      "name": "Gitea",
-      "category": "开发工具",
-      "description": "轻量自托管 Git 代码托管与 CI/CD 平台，可配合 Panel Git 部署使用。",
-      "icon": "/app-icons/gitea.svg",
-      "homepage": "https://about.gitea.com",
+      "slug": "nextcloud",
+      "name": "Nextcloud",
+      "category": "文件 / 网盘",
+      "description": "开源全功能私有云盘、协同文档、日历与联系人套件。",
+      "icon": "☁️",
+      "homepage": "https://nextcloud.com",
       "tags": [
-        "git",
-        "ci",
-        "dev"
+        "cloud",
+        "storage",
+        "sync"
       ],
-      "version": "1.23-rootless",
+      "version": "30-apache",
       "fields": [
         {
-          "key": "GITEA_HTTP_PORT",
+          "key": "NC_PORT",
           "label_zh": "Web 端口",
-          "label_en": "HTTP Port",
+          "label_en": "Web Port",
           "type": "port",
-          "default": "3000",
+          "default": "8086",
           "required": true
         },
         {
-          "key": "GITEA_SSH_PORT",
-          "label_zh": "Git SSH 端口",
-          "label_en": "SSH Port",
+          "key": "NEXTCLOUD_ADMIN_USER",
+          "label_zh": "管理员账号",
+          "label_en": "Admin User",
+          "type": "text",
+          "default": "admin",
+          "required": true
+        },
+        {
+          "key": "NEXTCLOUD_ADMIN_PASSWORD",
+          "label_zh": "管理员密码",
+          "label_en": "Admin Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "默认使用 SQLite 开箱即用；绑定域名 HTTPS 后可在后台配置可信域名。",
+      "compose_yaml": "services:\n  nextcloud:\n    image: nextcloud:30-apache\n    restart: unless-stopped\n    environment:\n      SQLITE_DATABASE: nextcloud\n      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER:-admin}\n      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:-panel_nc_pass}\n    ports:\n      - \"127.0.0.1:${NC_PORT:-8086}:80\"\n    volumes:\n      - ./data:/var/www/html\n"
+    },
+    {
+      "slug": "nezha",
+      "name": "哪吒监控 (Nezha v1)",
+      "category": "监控",
+      "description": "轻量多服务器探针与状态展示面板（v1 架构单容器 Dashboard）。",
+      "icon": "🛰️",
+      "homepage": "https://nezha.wiki",
+      "tags": [
+        "monitor",
+        "vps",
+        "probe"
+      ],
+      "version": "v1.11.0",
+      "fields": [
+        {
+          "key": "NZ_PORT",
+          "label_zh": "Dashboard/Agent 端口",
+          "label_en": "Dashboard Port",
           "type": "port",
-          "default": "2222",
+          "default": "8008",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "默认账密 admin/admin，登录后立即修改并配置反代（支持 gRPC）。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  nezha-dashboard:\r\n    image: ghcr.io/nezhahq/nezha:v1.11.0\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"${NZ_PORT:-8008}:8008\"\r\n    volumes:\r\n      - ./data:/dashboard/data\r\n"
+    },
+    {
+      "slug": "nginx",
+      "name": "Nginx",
+      "category": "Web / 反代",
+      "description": "轻量稳定的静态文件服务器与反向代理。",
+      "icon": "🧱",
+      "homepage": "https://nginx.org",
+      "tags": [
+        "proxy",
+        "web",
+        "static"
+      ],
+      "version": "1.27-alpine",
+      "fields": [
+        {
+          "key": "HTTP_PORT",
+          "label_zh": "HTTP 端口",
+          "label_en": "HTTP Port",
+          "type": "port",
+          "default": "8080",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./html",
+        "./conf.d"
+      ],
+      "post_install": "静态文件目录 ./html。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  nginx:\r\n    image: nginx:1.27-alpine\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${HTTP_PORT:-8080}:80\"\r\n    volumes:\r\n      - ./html:/usr/share/nginx/html\r\n      - ./conf.d:/etc/nginx/conf.d\r\n"
+    },
+    {
+      "slug": "npm",
+      "name": "Nginx Proxy Manager",
+      "category": "Web / 网关",
+      "description": "可视化 Nginx 反向代理与 SSL 证书管理面板。",
+      "icon": "🧭",
+      "homepage": "https://nginxproxymanager.com",
+      "tags": [
+        "proxy",
+        "nginx",
+        "ssl"
+      ],
+      "version": "2.12.3",
+      "fields": [
+        {
+          "key": "NPM_HTTP_PORT",
+          "label_zh": "HTTP 端口",
+          "label_en": "HTTP Port",
+          "type": "port",
+          "default": "80",
+          "required": true
+        },
+        {
+          "key": "NPM_HTTPS_PORT",
+          "label_zh": "HTTPS 端口",
+          "label_en": "HTTPS Port",
+          "type": "port",
+          "default": "443",
+          "required": true
+        },
+        {
+          "key": "NPM_ADMIN_PORT",
+          "label_zh": "管理端口",
+          "label_en": "Admin Port",
+          "type": "port",
+          "default": "81",
           "required": true
         }
       ],
       "backup_paths": [
         "./data",
-        "./config"
+        "./letsencrypt"
       ],
-      "post_install": "首次打开完成初始化向导；Push Webhook 可直接对接 Panel 的 Git 部署。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  gitea:\n    image: gitea/gitea:1.23-rootless\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${GITEA_HTTP_PORT:-3000}:3000\"\n      - \"${GITEA_SSH_PORT:-2222}:2222\"\n    volumes:\n      - ./data:/var/lib/gitea\n      - ./config:/etc/gitea\n"
+      "post_install": "初始账号 admin@example.com / changeme，登录后立即修改。",
+      "compose_yaml": "services:\n  npm:\n    image: jc21/nginx-proxy-manager:2.12.3\n    restart: unless-stopped\n    ports:\n      - \"${NPM_HTTP_PORT:-80}:80\"\n      - \"${NPM_HTTPS_PORT:-443}:443\"\n      - \"127.0.0.1:${NPM_ADMIN_PORT:-81}:81\"\n    volumes:\n      - ./data:/data\n      - ./letsencrypt:/etc/letsencrypt\n"
     },
     {
-      "slug": "memos",
-      "name": "Memos",
-      "category": "笔记 / 知识库",
-      "description": "极简隐私优先的碎片化笔记与微博客平台。",
-      "icon": "/app-icons/memos.svg",
-      "homepage": "https://usememos.com",
+      "slug": "ollama",
+      "name": "Ollama",
+      "category": "AI / 大模型",
+      "description": "本地部署运行开源大语言模型（Llama/Qwen/DeepSeek）。",
+      "icon": "/app-icons/ollama.svg",
+      "homepage": "https://ollama.com",
       "tags": [
-        "notes",
-        "wiki"
+        "ollama",
+        "ai"
       ],
-      "version": "0.24",
+      "version": "0.6",
       "fields": [
         {
-          "key": "MEMOS_PORT",
+          "key": "APP_PORT",
           "label_zh": "访问端口",
           "label_en": "Web Port",
           "type": "port",
-          "default": "5230",
+          "default": "11434",
           "required": true
         }
       ],
       "backup_paths": [
-        "./memos-data"
+        "./data"
       ],
-      "post_install": "使用反代绑定域名访问即可。",
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  memos:\n    image: neosmemo/memos:0.24\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${MEMOS_PORT:-5230}:5230\"\n    volumes:\n      - ./memos-data:/var/opt/memos\n"
+      "compose_yaml": "services:\n  ollama:\n    image: ollama/ollama:0.6\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-11434}:11434\"\n    volumes:\n      - ./data:/root/.ollama\n"
     },
     {
-      "slug": "alist",
-      "name": "AList / OpenList",
-      "category": "文件 / 网盘",
-      "description": "支持 115、阿里云盘、OneDrive、WebDAV 等多存储挂载的文件列表程序。",
-      "icon": "/app-icons/alist.svg",
-      "homepage": "https://alist.nn.ci",
+      "slug": "open-webui",
+      "name": "Open WebUI",
+      "category": "AI / 大模型",
+      "description": "类似 ChatGPT 的本地大模型 Web 对话界面，兼容 Ollama 与 OpenAI API。",
+      "icon": "/app-icons/open-webui.svg",
+      "homepage": "https://openwebui.com",
       "tags": [
-        "storage",
-        "webdav",
-        "115"
+        "open-webui",
+        "ai"
       ],
-      "version": "v3.44.0",
+      "version": "0.5",
       "fields": [
         {
-          "key": "ALIST_PORT",
+          "key": "APP_PORT",
           "label_zh": "访问端口",
           "label_en": "Web Port",
           "type": "port",
-          "default": "5244",
+          "default": "3000",
           "required": true
-        },
-        {
-          "key": "PUID",
-          "label_zh": "运行 UID",
-          "label_en": "PUID",
-          "type": "text",
-          "default": "0",
-          "required": false
-        },
-        {
-          "key": "PGID",
-          "label_zh": "运行 GID",
-          "label_en": "PGID",
-          "type": "text",
-          "default": "0",
-          "required": false
         }
       ],
       "backup_paths": [
-        "./alist-data"
+        "./data"
       ],
-      "post_install": "安装后在容器日志查看初始 admin 密码，或执行 alist admin set <密码>。",
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  alist:\n    image: xhofe/alist:v3.44.0\n    restart: unless-stopped\n    environment:\n      PUID: ${PUID:-0}\n      PGID: ${PGID:-0}\n    ports:\n      - \"127.0.0.1:${ALIST_PORT:-5244}:5244\"\n    volumes:\n      - ./alist-data:/opt/alist/data\n"
+      "compose_yaml": "services:\n  open-webui:\n    image: ghcr.io/open-webui/open-webui:v0.5.20\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-3000}:8080\"\n    volumes:\n      - ./data:/app/backend/data\n"
+    },
+    {
+      "slug": "openresty",
+      "name": "OpenResty",
+      "category": "Web / 网关",
+      "description": "高性能 Web 平台与反向代理网关，兼容 Nginx 并内置 LuaJIT。",
+      "icon": "🌐",
+      "homepage": "https://openresty.org",
+      "tags": [
+        "proxy",
+        "web",
+        "nginx"
+      ],
+      "version": "1.27.1.1-alpine",
+      "fields": [
+        {
+          "key": "HTTP_PORT",
+          "label_zh": "HTTP 端口",
+          "label_en": "HTTP Port",
+          "type": "port",
+          "default": "80",
+          "required": true
+        },
+        {
+          "key": "HTTPS_PORT",
+          "label_zh": "HTTPS 端口",
+          "label_en": "HTTPS Port",
+          "type": "port",
+          "default": "443",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./conf.d"
+      ],
+      "post_install": "配置目录位于 ./conf.d，可直接挂载站点反代规则。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  openresty:\r\n    image: openresty/openresty:1.27.1.1-alpine\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"${HTTP_PORT:-80}:80\"\r\n      - \"${HTTPS_PORT:-443}:443\"\r\n    volumes:\r\n      - ./conf.d:/etc/nginx/conf.d\r\n"
+    },
+    {
+      "slug": "owncloud",
+      "name": "ownCloud",
+      "category": "存储 / 网盘",
+      "description": "老牌自托管云存储与协作平台。",
+      "icon": "/app-icons/owncloud.svg",
+      "homepage": "https://owncloud.com",
+      "tags": [
+        "owncloud",
+        "存储"
+      ],
+      "version": "10.15",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8084",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "requires_db": "mysql",
+      "compose_yaml": "services:\n  owncloud:\n    image: owncloud/server:10.15\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8084}:8080\"\n    volumes:\n      - ./data:/mnt/data\n"
+    },
+    {
+      "slug": "paperless-ngx",
+      "name": "Paperless-ngx",
+      "category": "效率 / 阅读",
+      "description": "带 OCR 识别与全文检索的自托管电子文档管理系统。",
+      "icon": "📄",
+      "homepage": "https://docs.paperless-ngx.com",
+      "tags": [
+        "docs",
+        "ocr",
+        "archive"
+      ],
+      "version": "2.14",
+      "fields": [
+        {
+          "key": "PL_PORT",
+          "label_zh": "Web 端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8010",
+          "required": true
+        },
+        {
+          "key": "PAPERLESS_SECRET_KEY",
+          "label_zh": "Secret Key",
+          "label_en": "Secret Key",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        },
+        {
+          "key": "PAPERLESS_ADMIN_USER",
+          "label_zh": "管理员账号",
+          "label_en": "Admin User",
+          "type": "text",
+          "default": "admin",
+          "required": true
+        },
+        {
+          "key": "PAPERLESS_ADMIN_PASSWORD",
+          "label_zh": "管理员密码",
+          "label_en": "Admin Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        }
+      ],
+      "backup_paths": [
+        "./data",
+        "./media"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "密码与 Secret Key 留空自动生成；支持丢入 ./consume 自动归档。",
+      "compose_yaml": "services:\n  broker:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n  webserver:\n    image: ghcr.io/paperless-ngx/paperless-ngx:2.14\n    restart: unless-stopped\n    depends_on:\n      - broker\n    ports:\n      - \"127.0.0.1:${PL_PORT:-8010}:8000\"\n    environment:\n      PAPERLESS_REDIS: redis://broker:6379\n      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:-panel_pl_secret}\n      PAPERLESS_ADMIN_USER: ${PAPERLESS_ADMIN_USER:-admin}\n      PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_ADMIN_PASSWORD:-panel_pl_pass}\n      PAPERLESS_TIME_ZONE: ${TZ:-Asia/Shanghai}\n    volumes:\n      - ./data:/usr/src/paperless/data\n      - ./media:/usr/src/paperless/media\n      - ./consume:/usr/src/paperless/consume\n"
+    },
+    {
+      "slug": "pgvector",
+      "name": "PostgreSQL + pgvector",
+      "category": "数据库",
+      "description": "内置 pgvector 扩展的 PostgreSQL 17，适用于 RAG 与 AI 应用向量检索。",
+      "icon": "🧠",
+      "homepage": "https://github.com/pgvector/pgvector",
+      "tags": [
+        "database",
+        "ai",
+        "vector"
+      ],
+      "version": "pg17",
+      "fields": [
+        {
+          "key": "PGV_PORT",
+          "label_zh": "监听端口",
+          "label_en": "Port",
+          "type": "port",
+          "default": "5433",
+          "required": true
+        },
+        {
+          "key": "POSTGRES_USER",
+          "label_zh": "管理员用户",
+          "label_en": "Admin User",
+          "type": "text",
+          "default": "postgres",
+          "required": true
+        },
+        {
+          "key": "POSTGRES_PASSWORD",
+          "label_zh": "管理员密码",
+          "label_en": "Admin Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        },
+        {
+          "key": "POSTGRES_DB",
+          "label_zh": "默认数据库",
+          "label_en": "Default DB",
+          "type": "text",
+          "default": "vectors",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./pgdata"
+      ],
+      "upgrade_strategy": "recreate",
+      "post_install": "仅绑定 127.0.0.1；连接后执行 CREATE EXTENSION vector; 启用扩展。",
+      "compose_yaml": "services:\n  pgvector:\n    image: pgvector/pgvector:pg17\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PGV_PORT:-5433}:5432\"\n    environment:\n      POSTGRES_USER: ${POSTGRES_USER:-postgres}\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pgv_pass}\n      POSTGRES_DB: ${POSTGRES_DB:-vectors}\n    volumes:\n      - ./pgdata:/var/lib/postgresql/data\n"
+    },
+    {
+      "slug": "plausible",
+      "name": "Plausible",
+      "category": "监控 / 可观测",
+      "description": "无 Cookie 的开源网站分析平台。",
+      "icon": "/app-icons/plausible.svg",
+      "homepage": "https://plausible.io",
+      "tags": [
+        "plausible",
+        "监控"
+      ],
+      "version": "2.1",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8008",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "requires_db": "postgresql",
+      "compose_yaml": "services:\n  plausible:\n    image: ghcr.io/plausible/community-edition:v2.1.4\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8008}:8000\"\n    volumes:\n      - ./data:/var/lib/plausible\n"
+    },
+    {
+      "slug": "pocketbase",
+      "name": "PocketBase",
+      "category": "数据库",
+      "description": "单文件开源后端（SQLite + 实时订阅 + 鉴权 + 管理后台）。",
+      "icon": "/app-icons/pocketbase.svg",
+      "homepage": "https://pocketbase.io",
+      "tags": [
+        "pocketbase",
+        "数据库"
+      ],
+      "version": "0.25",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8094",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  pocketbase:\n    image: ghcr.io/muchobien/pocketbase:0.25.9\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8094}:8090\"\n    volumes:\n      - ./data:/pb_data\n"
+    },
+    {
+      "slug": "portainer",
+      "name": "Portainer CE",
+      "category": "容器工具",
+      "description": "经典 Docker 可视化管理界面，支持多环境与 Compose 栈。",
+      "icon": "🐳",
+      "homepage": "https://www.portainer.io",
+      "tags": [
+        "docker",
+        "admin"
+      ],
+      "version": "2.27.3",
+      "fields": [
+        {
+          "key": "PORTAINER_PORT",
+          "label_zh": "HTTPS 管理端口",
+          "label_en": "HTTPS Port",
+          "type": "port",
+          "default": "9443",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "访问 https://127.0.0.1:9443（或反代域名）设置管理员密码。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  portainer:\r\n    image: portainer/portainer-ce:2.27.3\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${PORTAINER_PORT:-9443}:9443\"\r\n    volumes:\r\n      - /var/run/docker.sock:/var/run/docker.sock\r\n      - ./data:/data\r\n"
+    },
+    {
+      "slug": "postgres",
+      "name": "PostgreSQL",
+      "category": "数据库",
+      "description": "功能强大的开源关系型数据库（Alpine 精简镜像）。",
+      "icon": "🐘",
+      "homepage": "https://www.postgresql.org",
+      "tags": [
+        "database",
+        "sql"
+      ],
+      "version": "17-alpine",
+      "fields": [
+        {
+          "key": "PG_PORT",
+          "label_zh": "监听端口",
+          "label_en": "Port",
+          "type": "port",
+          "default": "5432",
+          "required": true
+        },
+        {
+          "key": "POSTGRES_USER",
+          "label_zh": "管理员用户",
+          "label_en": "Admin User",
+          "type": "text",
+          "default": "postgres",
+          "required": true
+        },
+        {
+          "key": "POSTGRES_PASSWORD",
+          "label_zh": "管理员密码",
+          "label_en": "Admin Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        },
+        {
+          "key": "POSTGRES_DB",
+          "label_zh": "默认数据库",
+          "label_en": "Default DB",
+          "type": "text",
+          "default": "app",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./pgdata"
+      ],
+      "post_install": "仅绑定 127.0.0.1；密码留空时由服务端自动生成。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  postgres:\r\n    image: postgres:17-alpine\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${PG_PORT:-5432}:5432\"\r\n    environment:\r\n      POSTGRES_USER: ${POSTGRES_USER:-postgres}\r\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pg_pass}\r\n      POSTGRES_DB: ${POSTGRES_DB:-app}\r\n    volumes:\r\n      - ./pgdata:/var/lib/postgresql/data\r\n"
+    },
+    {
+      "slug": "prometheus",
+      "name": "Prometheus",
+      "category": "监控 / 可观测",
+      "description": "开源时序数据库与指标采集监控系统。",
+      "icon": "/app-icons/prometheus.svg",
+      "homepage": "https://prometheus.io",
+      "tags": [
+        "prometheus",
+        "监控"
+      ],
+      "version": "3.2",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "9090",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  prometheus:\n    image: prom/prometheus:v3.2.1\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-9090}:9090\"\n    volumes:\n      - ./data:/prometheus\n"
     },
     {
       "slug": "qbittorrent",
       "name": "qBittorrent",
       "category": "PT / 下载",
       "description": "LinuxServer 版 qBittorrent，适合 Seedbox 刷流与日常 BT/PT 下载。",
-      "icon": "/app-icons/qbittorrent.svg",
+      "icon": "📥",
       "homepage": "https://www.qbittorrent.org",
       "tags": [
         "pt",
@@ -552,14 +1881,343 @@
       ],
       "post_install": "安装后在容器日志中获取临时管理员密码，登录后立即修改。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  qbittorrent:\n    image: lscr.io/linuxserver/qbittorrent:5.0.4\n    restart: unless-stopped\n    environment:\n      PUID: ${PUID:-1000}\n      PGID: ${PGID:-1000}\n      TZ: ${TZ:-Asia/Shanghai}\n      WEBUI_PORT: ${QB_WEB_PORT:-8080}\n    ports:\n      - \"127.0.0.1:${QB_WEB_PORT:-8080}:${QB_WEB_PORT:-8080}\"\n      - \"${QB_PEER_PORT:-6881}:6881\"\n      - \"${QB_PEER_PORT:-6881}:6881/udp\"\n    volumes:\n      - ./config:/config\n      - ${DOWNLOAD_DIR:-./downloads}:/downloads\n"
+      "compose_yaml": "services:\r\n  qbittorrent:\r\n    image: lscr.io/linuxserver/qbittorrent:5.0.4\r\n    restart: unless-stopped\r\n    environment:\r\n      PUID: ${PUID:-1000}\r\n      PGID: ${PGID:-1000}\r\n      TZ: ${TZ:-Asia/Shanghai}\r\n      WEBUI_PORT: ${QB_WEB_PORT:-8080}\r\n    ports:\r\n      - \"127.0.0.1:${QB_WEB_PORT:-8080}:${QB_WEB_PORT:-8080}\"\r\n      - \"${QB_PEER_PORT:-6881}:6881\"\r\n      - \"${QB_PEER_PORT:-6881}:6881/udp\"\r\n    volumes:\r\n      - ./config:/config\r\n      - ${DOWNLOAD_DIR:-./downloads}:/downloads\r\n"
+    },
+    {
+      "slug": "qdrant",
+      "name": "Qdrant",
+      "category": "AI / 大模型",
+      "description": "高性能 Rust 向量搜索引擎，适合 RAG 与语义检索。",
+      "icon": "/app-icons/qdrant.svg",
+      "homepage": "https://qdrant.tech",
+      "tags": [
+        "qdrant",
+        "ai"
+      ],
+      "version": "1.13",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "6333",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  qdrant:\n    image: qdrant/qdrant:v1.13.4\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-6333}:6333\"\n    volumes:\n      - ./data:/qdrant/storage\n"
+    },
+    {
+      "slug": "rabbitmq",
+      "name": "RabbitMQ",
+      "category": "数据库",
+      "description": "广泛使用的开源消息队列中间件（含管理面板）。",
+      "icon": "/app-icons/rabbitmq.svg",
+      "homepage": "https://www.rabbitmq.com",
+      "tags": [
+        "rabbitmq",
+        "数据库"
+      ],
+      "version": "4.0",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "15672",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  rabbitmq:\n    image: rabbitmq:4.0-management-alpine\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-15672}:15672\"\n    volumes:\n      - ./data:/var/lib/rabbitmq\n"
+    },
+    {
+      "slug": "redis",
+      "name": "Redis",
+      "category": "缓存",
+      "description": "高速内存键值数据库与消息队列（默认开启 AOF 持久化）。",
+      "icon": "⚡",
+      "homepage": "https://redis.io",
+      "tags": [
+        "cache",
+        "kv"
+      ],
+      "version": "7.4-alpine",
+      "fields": [
+        {
+          "key": "REDIS_PORT",
+          "label_zh": "监听端口",
+          "label_en": "Port",
+          "type": "port",
+          "default": "6379",
+          "required": true
+        },
+        {
+          "key": "REDIS_PASSWORD",
+          "label_zh": "访问密码",
+          "label_en": "Password",
+          "type": "password",
+          "default": "",
+          "required": false,
+          "random": true
+        }
+      ],
+      "backup_paths": [
+        "./redisdata"
+      ],
+      "post_install": "仅绑定 127.0.0.1；密码留空自动生成。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  redis:\r\n    image: redis:7.4-alpine\r\n    restart: unless-stopped\r\n    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-panel_redis_pass}\r\n    ports:\r\n      - \"127.0.0.1:${REDIS_PORT:-6379}:6379\"\r\n    volumes:\r\n      - ./redisdata:/data\r\n"
+    },
+    {
+      "slug": "rustdesk-server",
+      "name": "RustDesk Server",
+      "category": "网络 / 穿透",
+      "description": "开源自托管远程桌面中继/ID 服务器（hbbs/hbbr）。",
+      "icon": "/app-icons/rustdesk-server.svg",
+      "homepage": "https://rustdesk.com",
+      "tags": [
+        "rustdesk-server",
+        "网络"
+      ],
+      "version": "1.1",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "21116",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  rustdesk-server:\n    image: rustdesk/rustdesk-server:1.1.14\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-21116}:21116\"\n    volumes:\n      - ./data:/root\n"
+    },
+    {
+      "slug": "seafile",
+      "name": "Seafile",
+      "category": "存储 / 网盘",
+      "description": "高性能开源企业/个人私有云盘与同步服务。",
+      "icon": "/app-icons/seafile.svg",
+      "homepage": "https://www.seafile.com",
+      "tags": [
+        "seafile",
+        "存储"
+      ],
+      "version": "11.0",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8083",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "requires_db": "mysql",
+      "compose_yaml": "services:\n  seafile:\n    image: seafileltd/seafile-mc:11.0-latest\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8083}:80\"\n    volumes:\n      - ./data:/shared\n"
+    },
+    {
+      "slug": "sing-box",
+      "name": "sing-box",
+      "category": "网络 / 代理",
+      "description": "通用高性能多协议网络代理平台，配置目录挂载 ./config。",
+      "icon": "🔀",
+      "homepage": "https://sing-box.sagernet.org",
+      "tags": [
+        "proxy",
+        "network",
+        "vps"
+      ],
+      "version": "v1.11.4",
+      "fields": [
+        {
+          "key": "NET_MODE",
+          "label_zh": "网络模式",
+          "label_en": "Network Mode",
+          "type": "select",
+          "options": [
+            "host",
+            "bridge"
+          ],
+          "default": "host"
+        },
+        {
+          "key": "CONFIG_FILE",
+          "label_zh": "配置文件名",
+          "label_en": "Config File",
+          "type": "text",
+          "default": "config.json",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./config"
+      ],
+      "post_install": "安装前或安装后请将有效的 config.json 放入实例目录 ./config/。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  sing-box:\r\n    image: ghcr.io/sagernet/sing-box:v1.11.4\r\n    restart: unless-stopped\r\n    network_mode: ${NET_MODE:-host}\r\n    command: run -c /etc/sing-box/${CONFIG_FILE:-config.json}\r\n    volumes:\r\n      - ./config:/etc/sing-box\r\n"
+    },
+    {
+      "slug": "sonarqube",
+      "name": "SonarQube",
+      "category": "开发 / CI",
+      "description": "代码质量、静态分析与安全漏洞扫描平台。",
+      "icon": "/app-icons/sonarqube.svg",
+      "homepage": "https://www.sonarsource.com",
+      "tags": [
+        "sonarqube",
+        "开发"
+      ],
+      "version": "25.2",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "9001",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "requires_db": "postgresql",
+      "compose_yaml": "services:\n  sonarqube:\n    image: sonarqube:25.2.0.102705-community\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-9001}:9000\"\n    volumes:\n      - ./data:/opt/sonarqube/data\n"
+    },
+    {
+      "slug": "stirling-pdf",
+      "name": "Stirling-PDF",
+      "category": "效率 / 工具",
+      "description": "本地部署的全能 PDF 合并/拆分/OCR/转换工具箱。",
+      "icon": "/app-icons/stirling-pdf.svg",
+      "homepage": "https://stirlingpdf.com",
+      "tags": [
+        "stirling-pdf",
+        "效率"
+      ],
+      "version": "0.43",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8089",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  stirling-pdf:\n    image: stirlingtools/stirling-pdf:0.43.1\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8089}:8080\"\n    volumes:\n      - ./data:/configs\n"
+    },
+    {
+      "slug": "syncthing",
+      "name": "Syncthing",
+      "category": "文件 / 网盘",
+      "description": "去中心化点对点持续文件同步工具，多设备加密互传。",
+      "icon": "🔁",
+      "homepage": "https://syncthing.net",
+      "tags": [
+        "sync",
+        "file"
+      ],
+      "version": "1.29.3",
+      "fields": [
+        {
+          "key": "ST_GUI_PORT",
+          "label_zh": "WebUI 端口",
+          "label_en": "WebUI Port",
+          "type": "port",
+          "default": "8384",
+          "required": true
+        },
+        {
+          "key": "ST_SYNC_PORT",
+          "label_zh": "同步端口",
+          "label_en": "Sync Port",
+          "type": "port",
+          "default": "22000",
+          "required": true
+        },
+        {
+          "key": "SYNC_DIR",
+          "label_zh": "同步数据目录",
+          "label_en": "Sync Directory",
+          "type": "path",
+          "default": "./sync",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./config"
+      ],
+      "post_install": "首次访问请在设置中开启 GUI 认证密码。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  syncthing:\r\n    image: lscr.io/linuxserver/syncthing:1.29.3\r\n    restart: unless-stopped\r\n    environment:\r\n      PUID: 1000\r\n      PGID: 1000\r\n      TZ: ${TZ:-Asia/Shanghai}\r\n    ports:\r\n      - \"127.0.0.1:${ST_GUI_PORT:-8384}:8384\"\r\n      - \"${ST_SYNC_PORT:-22000}:22000/tcp\"\r\n      - \"${ST_SYNC_PORT:-22000}:22000/udp\"\r\n    volumes:\r\n      - ./config:/config\r\n      - ${SYNC_DIR:-./sync}:/data1\r\n"
+    },
+    {
+      "slug": "traefik",
+      "name": "Traefik",
+      "category": "Web / 网关",
+      "description": "云原生自动反向代理与 HTTPS 路由器。",
+      "icon": "/app-icons/traefik.svg",
+      "homepage": "https://traefik.io",
+      "tags": [
+        "traefik",
+        "web"
+      ],
+      "version": "3.3",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8088",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  traefik:\n    image: traefik:v3.3\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8088}:80\"\n    volumes:\n      - ./data:/etc/traefik\n"
     },
     {
       "slug": "transmission",
       "name": "Transmission",
       "category": "PT / 下载",
       "description": "极低内存占用的轻量 BT/PT 下载客户端。",
-      "icon": "/app-icons/transmission.svg",
+      "icon": "🔽",
       "homepage": "https://transmissionbt.com",
       "tags": [
         "pt",
@@ -614,238 +2272,129 @@
       ],
       "post_install": "密码留空自动生成。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  transmission:\n    image: lscr.io/linuxserver/transmission:4.0.6\n    restart: unless-stopped\n    environment:\n      PUID: 1000\n      PGID: 1000\n      TZ: ${TZ:-Asia/Shanghai}\n      USER: ${TR_USER:-admin}\n      PASS: ${TR_PASS:-panel_tr_pass}\n    ports:\n      - \"127.0.0.1:${TR_WEB_PORT:-9091}:9091\"\n      - \"${TR_PEER_PORT:-51413}:51413\"\n      - \"${TR_PEER_PORT:-51413}:51413/udp\"\n    volumes:\n      - ./config:/config\n      - ${DOWNLOAD_DIR:-./downloads}:/downloads\n"
+      "compose_yaml": "services:\r\n  transmission:\r\n    image: lscr.io/linuxserver/transmission:4.0.6\r\n    restart: unless-stopped\r\n    environment:\r\n      PUID: 1000\r\n      PGID: 1000\r\n      TZ: ${TZ:-Asia/Shanghai}\r\n      USER: ${TR_USER:-admin}\r\n      PASS: ${TR_PASS:-panel_tr_pass}\r\n    ports:\r\n      - \"127.0.0.1:${TR_WEB_PORT:-9091}:9091\"\r\n      - \"${TR_PEER_PORT:-51413}:51413\"\r\n      - \"${TR_PEER_PORT:-51413}:51413/udp\"\r\n    volumes:\r\n      - ./config:/config\r\n      - ${DOWNLOAD_DIR:-./downloads}:/downloads\r\n"
     },
     {
-      "slug": "jellyfin",
-      "name": "Jellyfin",
-      "category": "影音媒体",
-      "description": "完全免费开源的私有流媒体服务器，支持硬解与多端客户端。",
-      "icon": "/app-icons/jellyfin.svg",
-      "homepage": "https://jellyfin.org",
+      "slug": "typecho",
+      "name": "Typecho",
+      "category": "建站 / CMS",
+      "description": "轻量快速的开源中文博客建站系统。",
+      "icon": "/app-icons/typecho.svg",
+      "homepage": "https://typecho.org",
       "tags": [
-        "media",
-        "video"
+        "typecho",
+        "建站"
       ],
-      "version": "10.10.6",
+      "version": "1.2",
       "fields": [
         {
-          "key": "JF_PORT",
-          "label_zh": "Web 端口",
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
           "label_en": "Web Port",
           "type": "port",
-          "default": "8096",
-          "required": true
-        },
-        {
-          "key": "MEDIA_DIR",
-          "label_zh": "媒体库目录",
-          "label_en": "Media Directory",
-          "type": "path",
-          "default": "./media",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./config"
-      ],
-      "post_install": "如需核显硬解，可在高级 YAML 中补充 devices: [/dev/dri:/dev/dri]。",
-      "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  jellyfin:\n    image: jellyfin/jellyfin:10.10.6\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${JF_PORT:-8096}:8096\"\n    volumes:\n      - ./config:/config\n      - ./cache:/cache\n      - ${MEDIA_DIR:-./media}:/media:ro\n"
-    },
-    {
-      "slug": "navidrome",
-      "name": "Navidrome",
-      "category": "影音媒体",
-      "description": "兼容 Subsonic 协议的轻量自托管音乐服务器。",
-      "icon": "/app-icons/navidrome.svg",
-      "homepage": "https://www.navidrome.org",
-      "tags": [
-        "music",
-        "media"
-      ],
-      "version": "0.55.1",
-      "fields": [
-        {
-          "key": "ND_PORT",
-          "label_zh": "Web 端口",
-          "label_en": "Web Port",
-          "type": "port",
-          "default": "4533",
-          "required": true
-        },
-        {
-          "key": "MUSIC_DIR",
-          "label_zh": "音乐目录",
-          "label_en": "Music Directory",
-          "type": "path",
-          "default": "./music",
+          "default": "8092",
           "required": true
         }
       ],
       "backup_paths": [
         "./data"
       ],
-      "post_install": "手机端可使用 Symfonium / 音流等 Subsonic 客户端连接。",
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  navidrome:\n    image: deluan/navidrome:0.55.1\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${ND_PORT:-4533}:4533\"\n    volumes:\n      - ./data:/data\n      - ${MUSIC_DIR:-./music}:/music:ro\n"
+      "requires_db": "mysql",
+      "compose_yaml": "services:\n  typecho:\n    image: joyqi/typecho:1.2.1-php8.2-apache\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8092}:80\"\n    volumes:\n      - ./data:/app/usr\n"
     },
     {
-      "slug": "nezha",
-      "name": "哪吒监控 (Nezha v1)",
+      "slug": "umami",
+      "name": "Umami",
+      "category": "监控 / 可观测",
+      "description": "轻量隐私友好的自托管网站访问统计分析。",
+      "icon": "/app-icons/umami.svg",
+      "homepage": "https://umami.is",
+      "tags": [
+        "umami",
+        "监控"
+      ],
+      "version": "2.16",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "3002",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "requires_db": "postgresql",
+      "compose_yaml": "services:\n  umami:\n    image: ghcr.io/umami-software/umami:postgresql-v2.16.0\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-3002}:3000\"\n    volumes:\n      - ./data:/app/data\n"
+    },
+    {
+      "slug": "uptime-kuma",
+      "name": "Uptime Kuma",
       "category": "监控",
-      "description": "轻量多服务器探针与状态展示面板（v1 架构单容器 Dashboard）。",
-      "icon": "/app-icons/nezha.svg",
-      "homepage": "https://nezha.wiki",
+      "description": "颜值出众的自托管可用性监控与公开状态页工具。",
+      "icon": "📈",
+      "homepage": "https://uptime.kuma.pet",
       "tags": [
         "monitor",
-        "vps",
-        "probe"
+        "status"
       ],
-      "version": "v1.11.0",
+      "version": "1.23.16",
       "fields": [
         {
-          "key": "NZ_PORT",
-          "label_zh": "Dashboard/Agent 端口",
-          "label_en": "Dashboard Port",
-          "type": "port",
-          "default": "8008",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./data"
-      ],
-      "post_install": "默认账密 admin/admin，登录后立即修改并配置反代（支持 gRPC）。",
-      "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  nezha-dashboard:\n    image: ghcr.io/nezhahq/nezha:v1.11.0\n    restart: unless-stopped\n    ports:\n      - \"${NZ_PORT:-8008}:8008\"\n    volumes:\n      - ./data:/dashboard/data\n"
-    },
-    {
-      "slug": "sing-box",
-      "name": "sing-box",
-      "category": "网络 / 代理",
-      "description": "通用高性能多协议网络代理平台，配置目录挂载 ./config。",
-      "icon": "/app-icons/sing-box.svg",
-      "homepage": "https://sing-box.sagernet.org",
-      "tags": [
-        "proxy",
-        "network",
-        "vps"
-      ],
-      "version": "v1.11.4",
-      "fields": [
-        {
-          "key": "NET_MODE",
-          "label_zh": "网络模式",
-          "label_en": "Network Mode",
-          "type": "select",
-          "options": [
-            "host",
-            "bridge"
-          ],
-          "default": "host"
-        },
-        {
-          "key": "CONFIG_FILE",
-          "label_zh": "配置文件名",
-          "label_en": "Config File",
-          "type": "text",
-          "default": "config.json",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./config"
-      ],
-      "post_install": "安装前或安装后请将有效的 config.json 放入实例目录 ./config/。",
-      "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  sing-box:\n    image: ghcr.io/sagernet/sing-box:v1.11.4\n    restart: unless-stopped\n    network_mode: ${NET_MODE:-host}\n    command: run -c /etc/sing-box/${CONFIG_FILE:-config.json}\n    volumes:\n      - ./config:/etc/sing-box\n"
-    },
-    {
-      "slug": "xray",
-      "name": "Xray-core",
-      "category": "网络 / 代理",
-      "description": "高性能可扩展网络代理核心，支持自定义 config.json。",
-      "icon": "/app-icons/xray.svg",
-      "homepage": "https://xtls.github.io",
-      "tags": [
-        "proxy",
-        "network",
-        "vps"
-      ],
-      "version": "25.3.6",
-      "fields": [
-        {
-          "key": "NET_MODE",
-          "label_zh": "网络模式",
-          "label_en": "Network Mode",
-          "type": "select",
-          "options": [
-            "host",
-            "bridge"
-          ],
-          "default": "host"
-        },
-        {
-          "key": "CONFIG_FILE",
-          "label_zh": "配置文件名",
-          "label_en": "Config File",
-          "type": "text",
-          "default": "config.json",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./config"
-      ],
-      "post_install": "请将 config.json 放入实例目录 ./config/ 后重启。",
-      "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  xray:\n    image: ghcr.io/xtls/xray-core:25.3.6\n    restart: unless-stopped\n    network_mode: ${NET_MODE:-host}\n    command: run -c /etc/xray/${CONFIG_FILE:-config.json}\n    volumes:\n      - ./config:/etc/xray\n"
-    },
-    {
-      "slug": "n8n",
-      "name": "n8n",
-      "category": "自动化",
-      "description": "强大的开源工作流自动化平台，支持数百个 API 与 Webhook 节点。",
-      "icon": "/app-icons/n8n.svg",
-      "homepage": "https://n8n.io",
-      "tags": [
-        "automation",
-        "workflow"
-      ],
-      "version": "1.82.3",
-      "fields": [
-        {
-          "key": "N8N_PORT",
-          "label_zh": "Web 端口",
+          "key": "KUMA_PORT",
+          "label_zh": "访问端口",
           "label_en": "Web Port",
           "type": "port",
-          "default": "5678",
+          "default": "3001",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./kuma-data"
+      ],
+      "post_install": "首次访问 http://127.0.0.1:<端口>（建议配置域名反代）创建管理员。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\r\n  uptime-kuma:\r\n    image: louislam/uptime-kuma:1.23.16\r\n    restart: unless-stopped\r\n    ports:\r\n      - \"127.0.0.1:${KUMA_PORT:-3001}:3001\"\r\n    volumes:\r\n      - ./kuma-data:/app/data\r\n"
+    },
+    {
+      "slug": "vaultwarden",
+      "name": "Vaultwarden",
+      "category": "密码库",
+      "description": "轻量级 Bitwarden 兼容服务端，Rust 编写低内存占用。",
+      "icon": "🔑",
+      "homepage": "https://github.com/dani-garcia/vaultwarden",
+      "tags": [
+        "password",
+        "security"
+      ],
+      "version": "1.33.2",
+      "fields": [
+        {
+          "key": "VW_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8088",
           "required": true
         },
         {
-          "key": "N8N_HOST",
-          "label_zh": "访问域名或 IP",
-          "label_en": "Host / Domain",
-          "type": "text",
-          "default": "localhost",
-          "required": true
+          "key": "SIGNUPS_ALLOWED",
+          "label_zh": "允许注册",
+          "label_en": "Allow Signups",
+          "type": "bool",
+          "default": "true"
         },
         {
-          "key": "N8N_PROTOCOL",
-          "label_zh": "协议",
-          "label_en": "Protocol",
-          "type": "select",
-          "options": [
-            "https",
-            "http"
-          ],
-          "default": "https"
-        },
-        {
-          "key": "N8N_ENCRYPTION_KEY",
-          "label_zh": "加密密钥",
-          "label_en": "Encryption Key",
+          "key": "ADMIN_TOKEN",
+          "label_zh": "管理后台 Token",
+          "label_en": "Admin Token",
           "type": "password",
           "default": "",
           "required": false,
@@ -853,18 +2402,76 @@
         }
       ],
       "backup_paths": [
-        "./n8n-data"
+        "./vw-data"
       ],
-      "post_install": "建议配合 HTTPS 反向代理使用；N8N_ENCRYPTION_KEY 请妥善备份。",
+      "post_install": "Bitwarden 客户端要求 HTTPS，请通过「网站」添加反向代理并签发证书；注册完毕建议关闭 SIGNUPS_ALLOWED。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  n8n:\n    image: docker.n8n.io/n8nio/n8n:1.82.3\n    restart: unless-stopped\n    environment:\n      N8N_HOST: ${N8N_HOST:-localhost}\n      N8N_PORT: \"5678\"\n      N8N_PROTOCOL: ${N8N_PROTOCOL:-https}\n      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-panel_n8n_key}\n      GENERIC_TIMEZONE: ${TZ:-Asia/Shanghai}\n    ports:\n      - \"127.0.0.1:${N8N_PORT:-5678}:5678\"\n    volumes:\n      - ./n8n-data:/home/node/.n8n\n"
+      "compose_yaml": "services:\r\n  vaultwarden:\r\n    image: vaultwarden/server:1.33.2\r\n    restart: unless-stopped\r\n    environment:\r\n      SIGNUPS_ALLOWED: ${SIGNUPS_ALLOWED:-true}\r\n      ADMIN_TOKEN: ${ADMIN_TOKEN:-}\r\n    ports:\r\n      - \"127.0.0.1:${VW_PORT:-8088}:80\"\r\n    volumes:\r\n      - ./vw-data:/data\r\n"
+    },
+    {
+      "slug": "wallos",
+      "name": "Wallos",
+      "category": "效率 / 工具",
+      "description": "开源个人订阅账单与续费周期追踪管理器。",
+      "icon": "/app-icons/wallos.svg",
+      "homepage": "https://wallosapp.com",
+      "tags": [
+        "wallos",
+        "效率"
+      ],
+      "version": "2.44",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "8282",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  wallos:\n    image: bellamy/wallos:2.44.1\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-8282}:80\"\n    volumes:\n      - ./data:/var/www/html/db\n"
+    },
+    {
+      "slug": "wg-easy",
+      "name": "wg-easy",
+      "category": "网络 / 穿透",
+      "description": "带极简 Web 管理界面与二维码的 WireGuard 容器。",
+      "icon": "/app-icons/wg-easy.svg",
+      "homepage": "https://github.com/wg-easy/wg-easy",
+      "tags": [
+        "wg-easy",
+        "网络"
+      ],
+      "version": "14",
+      "fields": [
+        {
+          "key": "APP_PORT",
+          "label_zh": "访问端口",
+          "label_en": "Web Port",
+          "type": "port",
+          "default": "51821",
+          "required": true
+        }
+      ],
+      "backup_paths": [
+        "./data"
+      ],
+      "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+      "upgrade_strategy": "recreate",
+      "compose_yaml": "services:\n  wg-easy:\n    image: ghcr.io/wg-easy/wg-easy:14\n    restart: unless-stopped\n    ports:\n      - \"${APP_PORT:-51821}:51821\"\n    volumes:\n      - ./data:/etc/wireguard\n"
     },
     {
       "slug": "wordpress",
       "name": "WordPress",
       "category": "建站 / CMS",
       "description": "WordPress + MariaDB 一体化容器编排（Panel 推荐通过此模板运行 PHP 建站）。",
-      "icon": "/app-icons/wordpress.svg",
+      "icon": "📰",
       "homepage": "https://wordpress.org",
       "tags": [
         "php",
@@ -922,486 +2529,48 @@
       ],
       "post_install": "通过「网站」创建反向代理指向 127.0.0.1:<端口> 即可完成域名与 HTTPS 绑定。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  db:\n    image: mariadb:11.4\n    restart: unless-stopped\n    environment:\n      MARIADB_DATABASE: ${DB_NAME:-wordpress}\n      MARIADB_USER: ${DB_USER:-wpuser}\n      MARIADB_PASSWORD: ${DB_PASSWORD:-wp_pass}\n      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-wp_root_pass}\n    volumes:\n      - ./mariadb:/var/lib/mysql\n  wordpress:\n    image: wordpress:6.7-apache\n    restart: unless-stopped\n    depends_on:\n      - db\n    ports:\n      - \"127.0.0.1:${WP_PORT:-8085}:80\"\n    environment:\n      WORDPRESS_DB_HOST: db:3306\n      WORDPRESS_DB_NAME: ${DB_NAME:-wordpress}\n      WORDPRESS_DB_USER: ${DB_USER:-wpuser}\n      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:-wp_pass}\n    volumes:\n      - ./wp-content:/var/www/html/wp-content\n"
+      "compose_yaml": "services:\r\n  db:\r\n    image: mariadb:11.4\r\n    restart: unless-stopped\r\n    environment:\r\n      MARIADB_DATABASE: ${DB_NAME:-wordpress}\r\n      MARIADB_USER: ${DB_USER:-wpuser}\r\n      MARIADB_PASSWORD: ${DB_PASSWORD:-wp_pass}\r\n      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-wp_root_pass}\r\n    volumes:\r\n      - ./mariadb:/var/lib/mysql\r\n  wordpress:\r\n    image: wordpress:6.7-apache\r\n    restart: unless-stopped\r\n    depends_on:\r\n      - db\r\n    ports:\r\n      - \"127.0.0.1:${WP_PORT:-8085}:80\"\r\n    environment:\r\n      WORDPRESS_DB_HOST: db:3306\r\n      WORDPRESS_DB_NAME: ${DB_NAME:-wordpress}\r\n      WORDPRESS_DB_USER: ${DB_USER:-wpuser}\r\n      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:-wp_pass}\r\n    volumes:\r\n      - ./wp-content:/var/www/html/wp-content\r\n"
     },
     {
-      "slug": "halo",
-      "name": "Halo",
-      "category": "建站 / CMS",
-      "description": "开源现代化的博客与内容管理系统（内嵌 H2 数据库开箱即用）。",
-      "icon": "/app-icons/halo.svg",
-      "homepage": "https://halo.run",
+      "slug": "xray",
+      "name": "Xray-core",
+      "category": "网络 / 代理",
+      "description": "高性能可扩展网络代理核心，支持自定义 config.json。",
+      "icon": "🛡️",
+      "homepage": "https://xtls.github.io",
       "tags": [
-        "blog",
-        "cms"
+        "proxy",
+        "network",
+        "vps"
       ],
-      "version": "2.20",
+      "version": "25.3.6",
       "fields": [
         {
-          "key": "HALO_PORT",
-          "label_zh": "Web 端口",
-          "label_en": "Web Port",
-          "type": "port",
-          "default": "8090",
-          "required": true
+          "key": "NET_MODE",
+          "label_zh": "网络模式",
+          "label_en": "Network Mode",
+          "type": "select",
+          "options": [
+            "host",
+            "bridge"
+          ],
+          "default": "host"
         },
         {
-          "key": "HALO_EXTERNAL_URL",
-          "label_zh": "外部访问地址",
-          "label_en": "External URL",
+          "key": "CONFIG_FILE",
+          "label_zh": "配置文件名",
+          "label_en": "Config File",
           "type": "text",
-          "default": "http://localhost:8090",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./halo2-data"
-      ],
-      "post_install": "生产环境建议将外部访问地址改为你的 HTTPS 域名并配置反代。",
-      "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  halo:\n    image: halohub/halo:2.20\n    restart: unless-stopped\n    command:\n      - --halo.external-url=${HALO_EXTERNAL_URL:-http://localhost:8090}\n    ports:\n      - \"127.0.0.1:${HALO_PORT:-8090}:8090\"\n    volumes:\n      - ./halo2-data:/root/.halo2\n"
-    },
-    {
-      "slug": "syncthing",
-      "name": "Syncthing",
-      "category": "文件 / 网盘",
-      "description": "去中心化点对点持续文件同步工具，多设备加密互传。",
-      "icon": "/app-icons/syncthing.svg",
-      "homepage": "https://syncthing.net",
-      "tags": [
-        "sync",
-        "file"
-      ],
-      "version": "1.29.3",
-      "fields": [
-        {
-          "key": "ST_GUI_PORT",
-          "label_zh": "WebUI 端口",
-          "label_en": "WebUI Port",
-          "type": "port",
-          "default": "8384",
-          "required": true
-        },
-        {
-          "key": "ST_SYNC_PORT",
-          "label_zh": "同步端口",
-          "label_en": "Sync Port",
-          "type": "port",
-          "default": "22000",
-          "required": true
-        },
-        {
-          "key": "SYNC_DIR",
-          "label_zh": "同步数据目录",
-          "label_en": "Sync Directory",
-          "type": "path",
-          "default": "./sync",
+          "default": "config.json",
           "required": true
         }
       ],
       "backup_paths": [
         "./config"
       ],
-      "post_install": "首次访问请在设置中开启 GUI 认证密码。",
+      "post_install": "请将 config.json 放入实例目录 ./config/ 后重启。",
       "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  syncthing:\n    image: lscr.io/linuxserver/syncthing:1.29.3\n    restart: unless-stopped\n    environment:\n      PUID: 1000\n      PGID: 1000\n      TZ: ${TZ:-Asia/Shanghai}\n    ports:\n      - \"127.0.0.1:${ST_GUI_PORT:-8384}:8384\"\n      - \"${ST_SYNC_PORT:-22000}:22000/tcp\"\n      - \"${ST_SYNC_PORT:-22000}:22000/udp\"\n    volumes:\n      - ./config:/config\n      - ${SYNC_DIR:-./sync}:/data1\n"
-    },
-    {
-      "slug": "adguard-home",
-      "name": "AdGuard Home",
-      "category": "网络 / DNS",
-      "description": "全网去广告、DNS 过滤与加密 DNS（DoH/DoT）服务器。",
-      "icon": "/app-icons/adguard-home.svg",
-      "homepage": "https://adguard.com/adguard-home.html",
-      "tags": [
-        "dns",
-        "network"
-      ],
-      "version": "v0.107.57",
-      "fields": [
-        {
-          "key": "AGH_INIT_PORT",
-          "label_zh": "初始化向导端口",
-          "label_en": "Setup Port",
-          "type": "port",
-          "default": "3000",
-          "required": true
-        },
-        {
-          "key": "AGH_WEB_PORT",
-          "label_zh": "管理端口",
-          "label_en": "Web Port",
-          "type": "port",
-          "default": "8083",
-          "required": true
-        },
-        {
-          "key": "AGH_DNS_PORT",
-          "label_zh": "DNS 端口",
-          "label_en": "DNS Port",
-          "type": "port",
-          "default": "53",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./work",
-        "./conf"
-      ],
-      "post_install": "首次访问 :3000 完成初始化；若宿主机 53 端口被 systemd-resolved 占用可修改 DNS 端口。",
-      "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  adguardhome:\n    image: adguard/adguardhome:v0.107.57\n    restart: unless-stopped\n    ports:\n      - \"${AGH_DNS_PORT:-53}:53/tcp\"\n      - \"${AGH_DNS_PORT:-53}:53/udp\"\n      - \"127.0.0.1:${AGH_INIT_PORT:-3000}:3000/tcp\"\n      - \"127.0.0.1:${AGH_WEB_PORT:-8083}:80/tcp\"\n    volumes:\n      - ./work:/opt/adguardhome/work\n      - ./conf:/opt/adguardhome/conf\n"
-    },
-    {
-      "slug": "freshrss",
-      "name": "FreshRSS",
-      "category": "效率 / 阅读",
-      "description": "轻量高速的自托管 RSS 阅读器，支持 Fever / Google Reader API。",
-      "icon": "/app-icons/freshrss.svg",
-      "homepage": "https://freshrss.org",
-      "tags": [
-        "rss",
-        "reader"
-      ],
-      "version": "1.25.0",
-      "fields": [
-        {
-          "key": "FRSS_PORT",
-          "label_zh": "Web 端口",
-          "label_en": "Web Port",
-          "type": "port",
-          "default": "8087",
-          "required": true
-        },
-        {
-          "key": "CRON_MIN",
-          "label_zh": "抓取间隔(分钟cron)",
-          "label_en": "Cron Minutes",
-          "type": "text",
-          "default": "15,45",
-          "required": false
-        }
-      ],
-      "backup_paths": [
-        "./data",
-        "./extensions"
-      ],
-      "post_install": "使用反代绑定域名后完成向导即可。",
-      "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  freshrss:\n    image: freshrss/freshrss:1.25.0\n    restart: unless-stopped\n    environment:\n      TZ: ${TZ:-Asia/Shanghai}\n      CRON_MIN: \"${CRON_MIN:-15,45}\"\n    ports:\n      - \"127.0.0.1:${FRSS_PORT:-8087}:80\"\n    volumes:\n      - ./data:/var/www/FreshRSS/data\n      - ./extensions:/var/www/FreshRSS/extensions\n"
-    },
-    {
-      "slug": "portainer",
-      "name": "Portainer CE",
-      "category": "容器工具",
-      "description": "经典 Docker 可视化管理界面，支持多环境与 Compose 栈。",
-      "icon": "/app-icons/portainer.svg",
-      "homepage": "https://www.portainer.io",
-      "tags": [
-        "docker",
-        "admin"
-      ],
-      "version": "2.27.3",
-      "fields": [
-        {
-          "key": "PORTAINER_PORT",
-          "label_zh": "HTTPS 管理端口",
-          "label_en": "HTTPS Port",
-          "type": "port",
-          "default": "9443",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./data"
-      ],
-      "post_install": "访问 https://127.0.0.1:9443（或反代域名）设置管理员密码。",
-      "upgrade_strategy": "recreate",
-      "compose_yaml": "services:\n  portainer:\n    image: portainer/portainer-ce:2.27.3\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PORTAINER_PORT:-9443}:9443\"\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n      - ./data:/data\n"
-    },
-    {
-      "slug": "nextcloud",
-      "name": "Nextcloud",
-      "category": "文件 / 网盘",
-      "description": "开源全功能私有云盘、协同文档、日历与联系人套件。",
-      "icon": "/app-icons/nextcloud.svg",
-      "homepage": "https://nextcloud.com",
-      "tags": [
-        "cloud",
-        "storage",
-        "sync"
-      ],
-      "version": "30-apache",
-      "fields": [
-        {
-          "key": "NC_PORT",
-          "label_zh": "Web 端口",
-          "label_en": "Web Port",
-          "type": "port",
-          "default": "8086",
-          "required": true
-        },
-        {
-          "key": "NEXTCLOUD_ADMIN_USER",
-          "label_zh": "管理员账号",
-          "label_en": "Admin User",
-          "type": "text",
-          "default": "admin",
-          "required": true
-        },
-        {
-          "key": "NEXTCLOUD_ADMIN_PASSWORD",
-          "label_zh": "管理员密码",
-          "label_en": "Admin Password",
-          "type": "password",
-          "default": "",
-          "required": false,
-          "random": true
-        }
-      ],
-      "backup_paths": [
-        "./data"
-      ],
-      "upgrade_strategy": "recreate",
-      "post_install": "默认使用 SQLite 开箱即用；绑定域名 HTTPS 后可在后台配置可信域名。",
-      "compose_yaml": "services:\n  nextcloud:\n    image: nextcloud:30-apache\n    restart: unless-stopped\n    environment:\n      SQLITE_DATABASE: nextcloud\n      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER:-admin}\n      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:-panel_nc_pass}\n    ports:\n      - \"127.0.0.1:${NC_PORT:-8086}:80\"\n    volumes:\n      - ./data:/var/www/html\n"
-    },
-    {
-      "slug": "paperless-ngx",
-      "name": "Paperless-ngx",
-      "category": "效率 / 阅读",
-      "description": "带 OCR 识别与全文检索的自托管电子文档管理系统。",
-      "icon": "/app-icons/paperless-ngx.svg",
-      "homepage": "https://docs.paperless-ngx.com",
-      "tags": [
-        "docs",
-        "ocr",
-        "archive"
-      ],
-      "version": "2.14",
-      "fields": [
-        {
-          "key": "PL_PORT",
-          "label_zh": "Web 端口",
-          "label_en": "Web Port",
-          "type": "port",
-          "default": "8010",
-          "required": true
-        },
-        {
-          "key": "PAPERLESS_SECRET_KEY",
-          "label_zh": "Secret Key",
-          "label_en": "Secret Key",
-          "type": "password",
-          "default": "",
-          "required": false,
-          "random": true
-        },
-        {
-          "key": "PAPERLESS_ADMIN_USER",
-          "label_zh": "管理员账号",
-          "label_en": "Admin User",
-          "type": "text",
-          "default": "admin",
-          "required": true
-        },
-        {
-          "key": "PAPERLESS_ADMIN_PASSWORD",
-          "label_zh": "管理员密码",
-          "label_en": "Admin Password",
-          "type": "password",
-          "default": "",
-          "required": false,
-          "random": true
-        }
-      ],
-      "backup_paths": [
-        "./data",
-        "./media"
-      ],
-      "upgrade_strategy": "recreate",
-      "post_install": "密码与 Secret Key 留空自动生成；支持丢入 ./consume 自动归档。",
-      "compose_yaml": "services:\n  broker:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n  webserver:\n    image: ghcr.io/paperless-ngx/paperless-ngx:2.14\n    restart: unless-stopped\n    depends_on:\n      - broker\n    ports:\n      - \"127.0.0.1:${PL_PORT:-8010}:8000\"\n    environment:\n      PAPERLESS_REDIS: redis://broker:6379\n      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:-panel_pl_secret}\n      PAPERLESS_ADMIN_USER: ${PAPERLESS_ADMIN_USER:-admin}\n      PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_ADMIN_PASSWORD:-panel_pl_pass}\n      PAPERLESS_TIME_ZONE: ${TZ:-Asia/Shanghai}\n    volumes:\n      - ./data:/usr/src/paperless/data\n      - ./media:/usr/src/paperless/media\n      - ./consume:/usr/src/paperless/consume\n"
-    },
-    {
-      "slug": "beszel",
-      "name": "Beszel Hub",
-      "category": "监控",
-      "description": "超轻量级多服务器历史指标与 Docker 容器监控平台。",
-      "icon": "/app-icons/beszel.svg",
-      "homepage": "https://beszel.dev",
-      "tags": [
-        "monitor",
-        "vps",
-        "docker"
-      ],
-      "version": "0.10",
-      "fields": [
-        {
-          "key": "BESZEL_PORT",
-          "label_zh": "Web 端口",
-          "label_en": "Web Port",
-          "type": "port",
-          "default": "8095",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./beszel_data"
-      ],
-      "upgrade_strategy": "recreate",
-      "post_install": "打开 Web 界面创建管理员并按提示接入受控节点。",
-      "compose_yaml": "services:\n  beszel:\n    image: henrygd/beszel:0.10\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${BESZEL_PORT:-8095}:8090\"\n    volumes:\n      - ./beszel_data:/beszel_data\n"
-    },
-    {
-      "slug": "immich",
-      "name": "Immich",
-      "category": "影音媒体",
-      "description": "高性能自托管相册与照片备份服务（精简单栈编排）。",
-      "icon": "/app-icons/immich.svg",
-      "homepage": "https://immich.app",
-      "tags": [
-        "photo",
-        "backup",
-        "media"
-      ],
-      "version": "v1.129.0",
-      "fields": [
-        {
-          "key": "IMMICH_PORT",
-          "label_zh": "Web 端口",
-          "label_en": "Web Port",
-          "type": "port",
-          "default": "2283",
-          "required": true
-        },
-        {
-          "key": "DB_PASSWORD",
-          "label_zh": "数据库密码",
-          "label_en": "DB Password",
-          "type": "password",
-          "default": "",
-          "required": false,
-          "random": true
-        },
-        {
-          "key": "UPLOAD_LOCATION",
-          "label_zh": "照片存储路径",
-          "label_en": "Upload Path",
-          "type": "path",
-          "default": "./library",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./postgres",
-        "./library"
-      ],
-      "upgrade_strategy": "recreate",
-      "post_install": "请至少预留 2 GiB 内存并配合 HTTPS 反向代理访问。",
-      "compose_yaml": "services:\n  redis:\n    image: redis:7.4-alpine\n    restart: unless-stopped\n  database:\n    image: tensorchord/pgvecto-rs:pg14-v0.2.0\n    restart: unless-stopped\n    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD:-immich_pass}\n      POSTGRES_USER: postgres\n      POSTGRES_DB: immich\n    volumes:\n      - ./postgres:/var/lib/postgresql/data\n  immich-server:\n    image: ghcr.io/immich-app/immich-server:v1.129.0\n    restart: unless-stopped\n    depends_on:\n      - redis\n      - database\n    ports:\n      - \"127.0.0.1:${IMMICH_PORT:-2283}:2283\"\n    environment:\n      DB_HOSTNAME: database\n      DB_USERNAME: postgres\n      DB_PASSWORD: ${DB_PASSWORD:-immich_pass}\n      DB_DATABASE_NAME: immich\n      REDIS_HOSTNAME: redis\n    volumes:\n      - ${UPLOAD_LOCATION:-./library}:/usr/src/app/upload\n"
-    },
-    {
-      "slug": "npm",
-      "name": "Nginx Proxy Manager",
-      "category": "Web / 网关",
-      "description": "可视化 Nginx 反向代理与 SSL 证书管理面板。",
-      "icon": "/app-icons/npm.svg",
-      "homepage": "https://nginxproxymanager.com",
-      "tags": [
-        "proxy",
-        "nginx",
-        "ssl"
-      ],
-      "version": "2.12.3",
-      "fields": [
-        {
-          "key": "NPM_HTTP_PORT",
-          "label_zh": "HTTP 端口",
-          "label_en": "HTTP Port",
-          "type": "port",
-          "default": "80",
-          "required": true
-        },
-        {
-          "key": "NPM_HTTPS_PORT",
-          "label_zh": "HTTPS 端口",
-          "label_en": "HTTPS Port",
-          "type": "port",
-          "default": "443",
-          "required": true
-        },
-        {
-          "key": "NPM_ADMIN_PORT",
-          "label_zh": "管理端口",
-          "label_en": "Admin Port",
-          "type": "port",
-          "default": "81",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./data",
-        "./letsencrypt"
-      ],
-      "upgrade_strategy": "recreate",
-      "post_install": "初始账号 admin@example.com / changeme，登录后立即修改。",
-      "compose_yaml": "services:\n  npm:\n    image: jc21/nginx-proxy-manager:2.12.3\n    restart: unless-stopped\n    ports:\n      - \"${NPM_HTTP_PORT:-80}:80\"\n      - \"${NPM_HTTPS_PORT:-443}:443\"\n      - \"127.0.0.1:${NPM_ADMIN_PORT:-81}:81\"\n    volumes:\n      - ./data:/data\n      - ./letsencrypt:/etc/letsencrypt\n"
-    },
-    {
-      "slug": "pgvector",
-      "name": "PostgreSQL + pgvector",
-      "category": "数据库",
-      "description": "内置 pgvector 扩展的 PostgreSQL 17，适用于 RAG 与 AI 应用向量检索。",
-      "icon": "/app-icons/pgvector.svg",
-      "homepage": "https://github.com/pgvector/pgvector",
-      "tags": [
-        "database",
-        "ai",
-        "vector"
-      ],
-      "version": "pg17",
-      "fields": [
-        {
-          "key": "PGV_PORT",
-          "label_zh": "监听端口",
-          "label_en": "Port",
-          "type": "port",
-          "default": "5433",
-          "required": true
-        },
-        {
-          "key": "POSTGRES_USER",
-          "label_zh": "管理员用户",
-          "label_en": "Admin User",
-          "type": "text",
-          "default": "postgres",
-          "required": true
-        },
-        {
-          "key": "POSTGRES_PASSWORD",
-          "label_zh": "管理员密码",
-          "label_en": "Admin Password",
-          "type": "password",
-          "default": "",
-          "required": false,
-          "random": true
-        },
-        {
-          "key": "POSTGRES_DB",
-          "label_zh": "默认数据库",
-          "label_en": "Default DB",
-          "type": "text",
-          "default": "vectors",
-          "required": true
-        }
-      ],
-      "backup_paths": [
-        "./pgdata"
-      ],
-      "upgrade_strategy": "recreate",
-      "post_install": "仅绑定 127.0.0.1；连接后执行 CREATE EXTENSION vector; 启用扩展。",
-      "compose_yaml": "services:\n  pgvector:\n    image: pgvector/pgvector:pg17\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PGV_PORT:-5433}:5432\"\n    environment:\n      POSTGRES_USER: ${POSTGRES_USER:-postgres}\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel_pgv_pass}\n      POSTGRES_DB: ${POSTGRES_DB:-vectors}\n    volumes:\n      - ./pgdata:/var/lib/postgresql/data\n"
+      "compose_yaml": "services:\r\n  xray:\r\n    image: ghcr.io/xtls/xray-core:25.3.6\r\n    restart: unless-stopped\r\n    network_mode: ${NET_MODE:-host}\r\n    command: run -c /etc/xray/${CONFIG_FILE:-config.json}\r\n    volumes:\r\n      - ./config:/etc/xray\r\n"
     }
   ]
 }

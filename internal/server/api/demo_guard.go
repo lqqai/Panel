@@ -47,6 +47,22 @@ var demoDeniedReadPrefixes = []string{
 	"/api/v1/snippets",
 	"/api/v1/crons",
 	"/api/v1/metrics/prometheus",
+	"/api/v1/automation",
+	"/api/v1/iac",
+	"/api/v1/mcp",
+	"/api/v1/network/mesh",
+	"/api/v1/settings/sso",
+	"/api/v1/ai/playbooks",
+	"/api/v1/backups/dr",
+	"/api/v1/backups/incremental",
+	"/api/v1/mobile/push-tokens",
+	"/api/v1/deploys/env-groups",
+	"/api/v1/plugins",
+	"/api/v1/zerotrust",
+	"/api/v1/pve",
+	"/api/v1/ai/infra",
+	"/api/v1/ai/gateway",
+	"/api/v1/disks/pools",
 }
 
 var demoDeniedReadSuffixes = []string{

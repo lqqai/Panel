@@ -12,6 +12,7 @@ import (
 type SiteConfig struct {
 	RateLimit  RateLimit `json:"rate_limit"`
 	Geo        GeoRule   `json:"geo"`
+	L7         *L7Config `json:"l7,omitempty"`
 	SkipGlobal bool      `json:"skip_global"` // true: ignore the global IP deny/allow lists for this site
 	DenyStatus int       `json:"deny_status"` // 403 (default) | 444
 }
@@ -99,7 +100,7 @@ func (c SiteConfig) UsesConnLimit() bool { return c.RateLimit.Enabled && c.RateL
 func (c SiteConfig) UsesGeo() bool       { return c.Geo.Mode == "block" || c.Geo.Mode == "allow" }
 
 // Active reports whether the site needs any WAF directive/zone of its own.
-func (c SiteConfig) Active() bool { return c.UsesRateLimit() || c.UsesConnLimit() || c.UsesGeo() }
+func (c SiteConfig) Active() bool { return c.UsesRateLimit() || c.UsesConnLimit() || c.UsesGeo() || (c.L7 != nil && c.L7.Enabled) }
 
 var reUnsafeID = regexp.MustCompile(`[^a-z0-9_]`)
 
@@ -152,6 +153,9 @@ func RenderServer(siteID string, c SiteConfig, globalActive bool) string {
 		}
 		fmt.Fprintf(&b, "    limit_conn_status %d;\n", st)
 		fmt.Fprintf(&b, "    limit_conn panel_lc_%s %d;\n", id, c.RateLimit.ConnLimit)
+	}
+	if c.L7 != nil && c.L7.Enabled {
+		b.WriteString(RenderL7ServerDirectives(*c.L7, deny))
 	}
 	return b.String()
 }

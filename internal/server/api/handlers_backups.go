@@ -120,7 +120,7 @@ func (s *Server) handleDeleteStorage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.st.DB.Query(`SELECT id, node_id, category, source_id, source_name, storage_id, object_path, size_bytes, COALESCE(sha256,''), is_encrypted, status, COALESCE(error_msg,''), created_at FROM backup_records ORDER BY created_at DESC LIMIT 80`)
+	rows, err := s.st.DB.Query(`SELECT id, node_id, category, source_id, source_name, storage_id, object_path, size_bytes, COALESCE(sha256,''), is_encrypted, status, COALESCE(error_msg,''), COALESCE(verified_at,0), COALESCE(verify_status,''), COALESCE(verify_msg,''), created_at FROM backup_records ORDER BY created_at DESC LIMIT 80`)
 	if err != nil {
 		auth.WriteJSON(w, 500, 50001, nil, err.Error())
 		return
@@ -128,14 +128,16 @@ func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	list := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, nid, cat, srcID, src, sid, obj, sum, st, emsg string
-		var sz, encFlag, ca int64
-		if rows.Scan(&id, &nid, &cat, &srcID, &src, &sid, &obj, &sz, &sum, &encFlag, &st, &emsg, &ca) == nil {
+		var id, nid, cat, srcID, src, sid, obj, sum, st, emsg, vstat, vmsg string
+		var sz, encFlag, vat, ca int64
+		if rows.Scan(&id, &nid, &cat, &srcID, &src, &sid, &obj, &sz, &sum, &encFlag, &st, &emsg, &vat, &vstat, &vmsg, &ca) == nil {
 			list = append(list, map[string]any{
 				"id": id, "node_id": nid, "category": cat, "source_id": srcID,
 				"source_name": src, "storage_id": sid, "object_path": obj,
 				"size_bytes": sz, "sha256": sum, "is_encrypted": encFlag == 1,
-				"status": st, "error_msg": emsg, "created_at": ca,
+				"status": st, "error_msg": emsg,
+				"verified_at": vat, "verify_status": vstat, "verify_msg": vmsg,
+				"created_at": ca,
 			})
 		}
 	}
@@ -361,7 +363,10 @@ func (s *Server) buildLocalBackupArchive(serverID, websiteID, sourcePath, dst st
 			return err
 		}
 		var workDir string
-		_ = s.st.DB.QueryRow(`SELECT work_dir FROM docker_stacks WHERE name=? ORDER BY updated_at DESC LIMIT 1`, stackName).Scan(&workDir)
+		_ = s.st.DB.QueryRow(`SELECT work_dir FROM compose_stacks WHERE name=? ORDER BY updated_at DESC LIMIT 1`, stackName).Scan(&workDir)
+		if strings.TrimSpace(workDir) == "" {
+			_ = s.st.DB.QueryRow(`SELECT work_dir FROM installed_apps WHERE name=? ORDER BY updated_at DESC LIMIT 1`, stackName).Scan(&workDir)
+		}
 		if strings.TrimSpace(workDir) == "" {
 			workDir = filepath.Join("/opt/panel/stacks", stackName)
 		}

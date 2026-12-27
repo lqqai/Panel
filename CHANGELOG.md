@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.1.1 (2026-12-27)
+
+- **Schema v8 & v9 全量架构与功能升级**：
+  - **备份与灾备闭环**：修复 `compose_stacks` 表名引用与 `docker_volume` / `compose` 恢复路径，新增跨节点异机恢复（`target_node_id`）、备份完整性校验（`/verify`）、纯 Go AWS SigV4 **S3 Multipart 分片上传**（突破 4.5 GiB 限制）、**Restic / Kopia 增量去重仓库**、主控定时加密云端冷备（DR）与 `panel restore-dr` / `install.sh --restore-from-s3`。
+  - **极限轻量探针 `panel-probe`（6.54 MB）**：全新零 SQLite 独立探针二进制（`cmd/panel-probe`），出站 WSS 指标采集与轻运维 RPC，体积较 `agent-lite`（27.3 MB）缩减 **76%**，适配 256M–512M 小内存 VPS；同步发布远程控制 CLI `panelctl`（含 `tunnel` 免 root 穿透子命令）。
+  - **自托管零信任穿透网关（Pangolin 思路）**：新增站点级 Forward Auth 策略（`/api/v1/zerotrust/verify`，对接 Nginx `auth_request`、角色/用户白名单、2FA 强制、CIDR 绕过）与免 root 用户态 WSS 反向穿透隧道。
+  - **L7 应用层 OWASP WAF**：扩展站点 WAF 引擎支持 SQLi / XSS / 路径穿越 / RCE / 恶意扫描器 / 敏感文件检测与在线规则测试（`POST /api/v1/waf/l7/test`），未启用时保持现有 vhost 配置字节不变。
+  - **插件化按需开关中心**：新增 `plugins` 管理中心（9 大内置垂直模块按需启停 + 外部 HTTP/Webhook 扩展注册）。
+  - **零配置 PaaS 与双向 GitOps**：Git 部署扩展 `auto` 自动框架识别（Next.js / Vite / Node / Go / Python / Dockerfile / Compose）、`dockerfile`/`compose` 运行时构建与回滚、共享环境变量组 `env_groups`，以及 Compose 栈双向 `git-sync` / `git-push`。
+  - **自动化熔断、日志实时追踪、WHOIS/硬件/GPU**：事件驱动 Runbook 自动化引擎（流量 95% 熔断、磁盘 90% 清理、证书续签自动重载）、日志 Live Tail WebSocket / 导出 / 保存查询 / 关键字告警、域名 WHOIS/RDAP 到期监控、通知渠道路由过滤与周期维护静默、硬件温度传感器与 NVIDIA GPU 采集、容器历史资源曲线（SVG）。
+  - **存储 / 虚拟化 / 代理 / 数据库 / 组网 / SSO / AI Gateway / IaC / MCP**：新增 ZFS/Btrfs 存储池快照、Proxmox VE/LXC 纳管、原生 Caddy 配置渲染、Nginx L4 `stream` 四层代理、多后端 Upstream 负载均衡与缓存/错误页、ACME GTS/Buypass/Custom CA 与续签 Hook、数据库表浏览/慢查询/用户授权及 MongoDB/ClickHouse、Tailscale/Headscale/EasyTier 与 WireGuard IPv6 双栈、纯 Go OIDC PKCE & LDAPv3 SSO、审计导出与 RFC 5424 SIEM 外发、多节点 AI 巡检剧本、原生 Function Calling、标准 **MCP Server**（`/api/v1/mcp`）、本地 Ollama/vLLM 探测与统一 OpenAI 兼容 **AI Gateway**（`pnl_ai_...`）、声明式 IaC 导出与 Dry-Run 应用、iOS WidgetKit 与 Android Capacitor 骨架、macOS `provider_darwin.go`、应用商店扩充至 **72 个模板**及 4 语键控 i18n（`zh` / `zh-TW` / `en` / `ja`）。
+- **稳定性修复与工程优化**：
+  - **P0 崩溃修复**：修复 `auth.GetPrincipal(nil)` 与 `fleetOnlineNodesFor(nil)` 在后台延迟探测任务中引发的空指针 panic（曾导致线上演示环境累计重启 815 次），并补充回归单测。
+  - **全局 `safeGo` / `safeTicker` 容错**：所有后台定时协程统一增加 `recover()` 保护，并在 `/api/v1/health` 与 Prometheus `panel_bg_panics_total` 暴露计数。
+  - **OpenAPI 与前端分包**：`docs/openapi.yaml` 自动对齐至 **490+** 条 REST 路由；Vite `manualChunks` 拆分 `vendor-react`/`vendor-xterm`/`vendor-yaml` 降低主包体积；新增 `scripts/e2e-live-smoke.py` 真机回归脚本。
+
 ## v1.0.12 (2026-12-26)
 
 - **HTTP/3 (QUIC) 完整接线**：打通既有 `http3_enabled` 字段，开启 HTTPS + HTTP/3 时自动生成 `listen 443 quic;`（含 IPv6）、`http3 on;` 与 `Alt-Svc 'h3=":443"; ma=86400' always;`（不加 `reuseport` 避免多站冲突）；站点编辑弹窗与 SSL 绑定支持开关，站点列表展示 `HTTPS · H3 ✓` 标识。

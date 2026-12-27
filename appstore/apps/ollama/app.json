@@ -1,0 +1,28 @@
+{
+  "slug": "ollama",
+  "name": "Ollama",
+  "category": "AI / 大模型",
+  "description": "本地部署运行开源大语言模型（Llama/Qwen/DeepSeek）。",
+  "icon": "/app-icons/ollama.svg",
+  "homepage": "https://ollama.com",
+  "tags": [
+    "ollama",
+    "ai"
+  ],
+  "version": "0.6",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "11434",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

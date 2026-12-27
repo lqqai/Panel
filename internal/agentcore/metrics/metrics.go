@@ -51,6 +51,7 @@ type Overview struct {
 	Latest        Sample       `json:"latest"`
 	Series        []Sample     `json:"series"`
 	TopProcesses  []TopProcess `json:"top_processes"`
+	Hardware      HardwareSnapshot `json:"hardware"`
 }
 
 type TopProcess struct {
@@ -94,6 +95,7 @@ type Collector struct {
 	uptimeSec  uint64
 	uptimeText string
 	topProcs   []TopProcess
+	hardware   HardwareSnapshot
 	tickCount  int
 }
 
@@ -168,6 +170,7 @@ func (c *Collector) sampleSlow() {
 	if procs == nil {
 		procs = []TopProcess{}
 	}
+	hw := CollectHardwareSnapshot()
 	var upSec uint64
 	var upText string
 	c.mu.RLock()
@@ -193,6 +196,7 @@ func (c *Collector) sampleSlow() {
 	c.swapActive = swapOn
 	c.swapLabel = swapLabel
 	c.topProcs = procs
+	c.hardware = hw
 	if upSec > 0 {
 		c.uptimeSec = upSec
 		c.uptimeText = upText
@@ -384,6 +388,7 @@ func (c *Collector) Overview() Overview {
 		Latest:       latest,
 		Series:       series,
 		TopProcesses: procs,
+		Hardware:     c.hardware,
 	}
 	c.mu.RUnlock()
 	return ov

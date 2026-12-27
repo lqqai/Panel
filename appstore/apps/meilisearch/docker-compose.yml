@@ -1,0 +1,8 @@
+services:
+  meilisearch:
+    image: getmeili/meilisearch:v1.13
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-7700}:7700"
+    volumes:
+      - ./data:/meili_data

@@ -30,6 +30,7 @@ const SwarmTab = lazy(() => import('../components/orchestrators/SwarmTab').then(
 const K3sTab = lazy(() => import('../components/orchestrators/K3sTab').then((m) => ({ default: m.K3sTab })))
 const GitDeployTab = lazy(() => import('../components/containers/GitDeployTab').then((m) => ({ default: m.GitDeployTab })))
 import { ContainerFilesModal } from '../components/containers/ContainerFilesModal'
+import { ContainerMetricsModal } from '../components/containers/ContainerMetricsModal'
 import {
   ConfirmDialog,
   EmptyBox,
@@ -101,6 +102,7 @@ export function ContainersView({
   const [quotaCPUs, setQuotaCPUs] = useState('0')
   const [quotaMemMB, setQuotaMemMB] = useState('0')
   const [filesTarget, setFilesTarget] = useState<ContainerItem | null>(null)
+  const [metricsTarget, setMetricsTarget] = useState<ContainerItem | null>(null)
   const { info: rtInfo, reload: reloadRtInfo } = useRuntimeInfo()
   const [rtModalOpen, setRtModalOpen] = useState(false)
   const orchTabs = visibleOrchestratorTabs(rtInfo)
@@ -1382,6 +1384,9 @@ export function ContainersView({
                         <Button size="sm" variant="outline" onPress={() => setFilesTarget(c)}>
                           {t('文件', 'Files')}
                         </Button>
+                        <Button size="sm" variant="outline" onPress={() => setMetricsTarget(c)}>
+                          {t('曲线', 'Metrics')}
+                        </Button>
                         {!isViewer && c.state === 'running' && (
                           <Button size="sm" variant="outline" onPress={() => setExecTarget(c)}>
                             {t('终端')}
@@ -2074,6 +2079,13 @@ export function ContainersView({
           isViewer={isViewer}
           onClose={() => setFilesTarget(null)}
           toast={toast}
+        />
+      )}
+
+      {metricsTarget && (
+        <ContainerMetricsModal
+          container={{ id: metricsTarget.id, name: metricsTarget.name }}
+          onClose={() => setMetricsTarget(null)}
         />
       )}
 

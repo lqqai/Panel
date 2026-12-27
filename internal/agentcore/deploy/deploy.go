@@ -25,8 +25,11 @@ type Project struct {
 	Token          string `json:"-"`
 	DeployKeyPriv  string `json:"-"`
 	DeployPubKey   string `json:"deploy_pub_key"`
-	Runtime        string `json:"runtime"` // node | python | go | static
+	Runtime        string `json:"runtime"` // node | python | go | static | dockerfile | compose
 	RuntimeVersion string `json:"runtime_version"`
+	EnvGroupID     string `json:"env_group_id,omitempty"`
+	DockerfilePath string `json:"dockerfile_path,omitempty"`
+	ComposeFile    string `json:"compose_file,omitempty"`
 	RootDir        string `json:"root_dir"`
 	InstallCmd     string `json:"install_cmd"`
 	BuildCmd       string `json:"build_cmd"`
@@ -57,6 +60,10 @@ func DefaultCommands(runtime string) (installCmd, buildCmd, startCmd string) {
 		return "go mod download", "go build -o app .", "./app"
 	case "static":
 		return "", "", ""
+	case "dockerfile":
+		return "", "docker build -t app .", ""
+	case "compose":
+		return "", "", "docker compose up -d --build"
 	default:
 		return "", "", ""
 	}
@@ -78,7 +85,7 @@ func ValidateProject(p Project) error {
 		return fmt.Errorf("无效分支/标签名: %q", p.Branch)
 	}
 	switch p.Runtime {
-	case "node", "python", "go", "static":
+	case "auto", "node", "python", "go", "static", "dockerfile", "compose":
 	default:
 		return fmt.Errorf("不支持的运行时: %s", p.Runtime)
 	}

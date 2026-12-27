@@ -1,0 +1,28 @@
+{
+  "slug": "kavita",
+  "name": "Kavita",
+  "category": "影音 / 下载",
+  "description": "开源自托管电子书与漫画阅读服务器。",
+  "icon": "/app-icons/kavita.svg",
+  "homepage": "https://www.kavitareader.com",
+  "tags": [
+    "kavita",
+    "影音"
+  ],
+  "version": "0.8",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "5000",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

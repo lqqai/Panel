@@ -202,7 +202,10 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 		path == "/api/v1/auth/logout",
 		strings.HasPrefix(path, "/api/v1/auth/2fa/"),
 		strings.HasPrefix(path, "/api/v1/auth/sessions"),
-		path == "/api/v1/settings/password":
+		strings.HasPrefix(path, "/api/v1/auth/passkeys"),
+		path == "/api/v1/settings/password",
+		path == "/api/v1/mobile/push-tokens",
+		strings.HasPrefix(path, "/api/v1/mobile/push-tokens/"):
 		return "self", defaultAct, true
 	}
 
@@ -215,6 +218,12 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 	}
 	if strings.HasPrefix(path, "/ws/v1/docker/") {
 		return "containers", "read", true
+	}
+	if path == "/ws/v1/logs/tail" {
+		return "monitors", "read", true
+	}
+	if strings.HasPrefix(path, "/ws/v1/deploys/") {
+		return "deploys", "read", true
 	}
 	if path == "/ws/v1/metrics/live" {
 		return "dashboard", "read", true
@@ -236,7 +245,10 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 		{"/api/v1/auth/users", "users"},
 		{"/api/v1/auth/api-keys", "users"},
 		{"/api/v1/settings", "settings"},
+		{"/api/v1/plugins", "settings"},
 		{"/api/v1/system", "system"},
+		{"/api/v1/pve", "nodes"},
+		{"/api/v1/zerotrust", "network"},
 		{"/api/v1/audits", "security"},
 		{"/api/v1/security", "security"},
 		{"/api/v1/nodes", "nodes"},
@@ -247,6 +259,7 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 		{"/api/v1/k3s", "containers"},
 		{"/api/v1/apps", "apps"},
 		{"/api/v1/websites", "websites"},
+		{"/api/v1/streams", "websites"},
 		{"/api/v1/certs", "websites"},
 		{"/api/v1/dns", "websites"},
 		{"/api/v1/cloudflare", "network"},
@@ -276,7 +289,11 @@ func ResolveRoutePermission(method, path string) (module, action string, mapped 
 		{"/api/v1/backups", "backups"},
 		{"/api/v1/notifications", "monitors"},
 		{"/api/v1/monitors", "monitors"},
+		{"/api/v1/automation", "monitors"},
 		{"/api/v1/ai", "ai"},
+		{"/api/v1/mcp", "ai"},
+		{"/api/v1/iac", "settings"},
+		{"/api/v1/mobile", "dashboard"},
 		{"/api/v1/waf", "security"},
 	}
 	for _, entry := range prefixTable {

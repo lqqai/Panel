@@ -1,0 +1,8 @@
+services:
+  loki:
+    image: grafana/loki:3.4.2
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3100}:3100"
+    volumes:
+      - ./data:/loki

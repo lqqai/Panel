@@ -40,6 +40,7 @@ export function AuthGate({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [demoInfo, setDemoInfo] = useState<{ enabled: boolean; username?: string; password?: string; note?: string } | null>(null)
+  const [ssoProviders, setSsoProviders] = useState<{ id: string; name: string; protocol: string }[]>([])
   const [serverOpen, setServerOpen] = useState(false)
   const [profiles, setProfiles] = useState<ServerProfile[]>(() => listServerProfiles())
   const [activeServer, setActiveServer] = useState(() => getActiveServerBase())
@@ -55,6 +56,11 @@ export function AuthGate({
           setDemoInfo(d)
           setUsername(d.username || 'demo')
         }
+      })
+      .catch(() => {})
+    api<{ id: string; name: string; protocol: string }[]>('/api/v1/auth/sso/providers', { silentError: true })
+      .then((list) => {
+        if (Array.isArray(list)) setSsoProviders(list)
       })
       .catch(() => {})
   }, [])
@@ -245,6 +251,26 @@ export function AuthGate({
                   </span>
                   <span className="mono truncate max-w-[180px]">{activeServer || t('当前域名', 'Current origin')}</span>
                 </button>
+                {ssoProviders.length > 0 && (
+                  <div className="space-y-1.5 pb-2">
+                    {ssoProviders.map((sp) => (
+                      <Button
+                        key={sp.id}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="w-full"
+                        onPress={() => {
+                          if (sp.protocol === 'oidc') {
+                            window.location.href = `/api/v1/auth/sso/${sp.id}/login`
+                          }
+                        }}
+                      >
+                        {t('使用 {name} 登录 ({proto})', 'Sign in with {name} ({proto})', { name: sp.name, proto: sp.protocol.toUpperCase() })}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 {serverOpen && (
                   <div className="mt-2 space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/50 p-2.5 text-[11px]">
                     <div

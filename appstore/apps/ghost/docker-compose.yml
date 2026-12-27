@@ -1,0 +1,8 @@
+services:
+  ghost:
+    image: ghost:5.110-alpine
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-2368}:2368"
+    volumes:
+      - ./data:/var/lib/ghost/content

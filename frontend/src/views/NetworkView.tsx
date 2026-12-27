@@ -5,6 +5,8 @@ import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { useHashSubTab, useHashTab } from '../lib/nav'
 import { WireGuardTab } from '../components/network/WireGuardTab'
+import { MeshVpnTab } from '../components/network/MeshVpnTab'
+import { ZeroTrustTab } from '../components/network/ZeroTrustTab'
 import { FirewallTab } from '../components/network/FirewallTab'
 import {
   InterfacesTab,
@@ -36,6 +38,7 @@ import { NodeSummary } from '../components/Shell'
 interface WGConfig {
   interface: string
   cidr: string
+  cidr_v6?: string
   listen_port: number
   hub_node_id: string
   mtu: number
@@ -137,11 +140,13 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
   const cachedLP = getCached<ListeningPort[]>('/api/v1/firewall/listening-ports')
   const cachedNodes = getCached<NodeSummary[]>('/api/v1/nodes', 'local')
 
-  const [tab, setTab] = useHashTab<'overview' | 'tools' | 'forward' | 'wg' | 'firewall' | 'cloudflare'>('overview', [
+  const [tab, setTab] = useHashTab<'overview' | 'tools' | 'forward' | 'wg' | 'mesh' | 'zerotrust' | 'firewall' | 'cloudflare'>('overview', [
     'overview',
     'tools',
     'forward',
     'wg',
+    'mesh',
+    'zerotrust',
     'firewall',
     'cloudflare',
   ])
@@ -383,6 +388,8 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
             { key: 'cloudflare', label: 'Cloudflare' },
             { key: 'forward', label: t('转发前置', 'Forwards') },
             { key: 'wg', label: 'WireGuard' },
+            { key: 'mesh', label: t('异地组网', 'Mesh VPN') },
+            { key: 'zerotrust', label: t('零信任', 'Zero Trust') },
             { key: 'firewall', label: t('防火墙', 'Firewall') },
           ]}
         />
@@ -1014,6 +1021,18 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
         <Suspense fallback={<LoadingCard rows={4} />}>
           <CloudflareTab toast={toast} isViewer={isViewer} />
         </Suspense>
+      )}
+
+      {tab === 'zerotrust' && (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <ZeroTrustTab toast={toast} isViewer={isViewer} />
+        </div>
+      )}
+
+      {tab === 'mesh' && (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <MeshVpnTab toast={toast} isViewer={isViewer} />
+        </div>
       )}
 
       {tab === 'wg' && (

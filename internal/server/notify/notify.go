@@ -28,13 +28,31 @@ type ActionButton struct {
 	CallbackData string `json:"callback_data"`
 }
 
+type RouteFilter struct {
+	Levels     []string `json:"levels,omitempty"`
+	NodeGroups []string `json:"node_groups,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+}
+
+type AlertContext struct {
+	Event     string
+	Level     string
+	NodeID    string
+	NodeGroup string
+	NodeTags  []string
+	Title     string
+	Body      string
+	Actions   []ActionButton
+}
+
 type Channel struct {
-	ID      string            `json:"id"`
-	Name    string            `json:"name"`
-	Type    string            `json:"channel_type"` // see SupportedChannelTypes
-	Config  map[string]string `json:"config"`
-	Events  []string          `json:"subscribed_events"`
-	Enabled bool              `json:"enabled"`
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Type        string            `json:"channel_type"` // see SupportedChannelTypes
+	Config      map[string]string `json:"config"`
+	Events      []string          `json:"subscribed_events"`
+	RouteFilter RouteFilter       `json:"route_filter"`
+	Enabled     bool              `json:"enabled"`
 }
 
 type Service struct {
@@ -46,7 +64,7 @@ func NewService(st *store.Store) *Service {
 }
 
 func (s *Service) ListChannels() ([]Channel, error) {
-	rows, err := s.st.DB.Query(`SELECT id, name, channel_type, config_enc, subscribed_events_json, enabled FROM notify_channels ORDER BY created_at DESC`)
+	rows, err := s.st.DB.Query(`SELECT id, name, channel_type, config_enc, subscribed_events_json, COALESCE(route_filter_json,'{}'), enabled FROM notify_channels ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -54,11 +72,12 @@ func (s *Service) ListChannels() ([]Channel, error) {
 	var out []Channel
 	for rows.Next() {
 		var c Channel
-		var cfgEnc, evJSON string
+		var cfgEnc, evJSON, rfJSON string
 		var en int
-		if rows.Scan(&c.ID, &c.Name, &c.Type, &cfgEnc, &evJSON, &en) == nil {
+		if rows.Scan(&c.ID, &c.Name, &c.Type, &cfgEnc, &evJSON, &rfJSON, &en) == nil {
 			c.Enabled = en == 1
 			_ = json.Unmarshal([]byte(evJSON), &c.Events)
+			_ = json.Unmarshal([]byte(rfJSON), &c.RouteFilter)
 			dec, _ := s.st.Vault.Decrypt(cfgEnc)
 			var raw map[string]string
 			_ = json.Unmarshal([]byte(dec), &raw)
@@ -104,14 +123,15 @@ func (s *Service) SaveChannel(c Channel) (Channel, error) {
 		return c, err
 	}
 	evBytes, _ := json.Marshal(c.Events)
+	rfBytes, _ := json.Marshal(c.RouteFilter)
 	enInt := 0
 	if c.Enabled {
 		enInt = 1
 	}
-	_, err = s.st.DB.Exec(`INSERT INTO notify_channels(id, name, channel_type, config_enc, subscribed_events_json, enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET name=excluded.name, channel_type=excluded.channel_type, config_enc=excluded.config_enc, subscribed_events_json=excluded.subscribed_events_json, enabled=excluded.enabled, updated_at=excluded.updated_at`,
-		c.ID, c.Name, c.Type, cfgEnc, string(evBytes), enInt, now, now)
+	_, err = s.st.DB.Exec(`INSERT INTO notify_channels(id, name, channel_type, config_enc, subscribed_events_json, route_filter_json, enabled, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET name=excluded.name, channel_type=excluded.channel_type, config_enc=excluded.config_enc, subscribed_events_json=excluded.subscribed_events_json, route_filter_json=excluded.route_filter_json, enabled=excluded.enabled, updated_at=excluded.updated_at`,
+		c.ID, c.Name, c.Type, cfgEnc, string(evBytes), string(rfBytes), enInt, now, now)
 	c.Config = maskConfig(c.Type, c.Config)
 	return c, err
 }
@@ -234,6 +254,57 @@ func (s *Service) Broadcast(event, title, body string) {
 
 // BroadcastWithActions sends an alert with optional Telegram inline action buttons.
 func (s *Service) BroadcastWithActions(event, title, body string, actions []ActionButton) {
+	s.BroadcastRouted(AlertContext{Event: event, Title: title, Body: body, Actions: actions})
+}
+
+func matchesRouteFilter(rf RouteFilter, ctx AlertContext) bool {
+	if len(rf.Levels) > 0 && ctx.Level != "" {
+		ok := false
+		for _, l := range rf.Levels {
+			if l == "*" || strings.EqualFold(strings.TrimSpace(l), ctx.Level) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	if len(rf.NodeGroups) > 0 && ctx.NodeGroup != "" {
+		ok := false
+		for _, g := range rf.NodeGroups {
+			if g == "*" || strings.EqualFold(strings.TrimSpace(g), ctx.NodeGroup) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	if len(rf.Tags) > 0 && len(ctx.NodeTags) > 0 {
+		ok := false
+		for _, want := range rf.Tags {
+			if want == "*" {
+				ok = true
+				break
+			}
+			for _, have := range ctx.NodeTags {
+				if strings.EqualFold(strings.TrimSpace(want), strings.TrimSpace(have)) {
+					ok = true
+					break
+				}
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// BroadcastRouted routes alerts by event, severity level, node group, and tags.
+func (s *Service) BroadcastRouted(ctx AlertContext) {
 	chans, err := s.ListChannels()
 	if err != nil {
 		return
@@ -242,9 +313,10 @@ func (s *Service) BroadcastWithActions(event, title, body string, actions []Acti
 		if !ch.Enabled {
 			continue
 		}
-		if MatchEvent(ch.Events, event) {
+		if MatchEvent(ch.Events, ctx.Event) && matchesRouteFilter(ch.RouteFilter, ctx) {
 			chID := ch.ID
-			acts := actions
+			acts := ctx.Actions
+			title, body, event := ctx.Title, ctx.Body, ctx.Event
 			go func() {
 				if err := s.sendWithActions(chID, title, body, acts); err != nil {
 					log.Printf("notify broadcast channel=%s event=%s failed: %v", chID, event, err)

@@ -96,6 +96,7 @@ func promEscape(s string) string {
 func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# HELP panel_build_info Panel server build metadata.\n# TYPE panel_build_info gauge\npanel_build_info{version=%q,os=%q,arch=%q} 1\n", version.Version, runtime.GOOS, runtime.GOARCH)
+	fmt.Fprintf(&b, "# HELP panel_bg_panics_total Total recovered background goroutine panics.\n# TYPE panel_bg_panics_total counter\npanel_bg_panics_total %d\n", s.BgPanics())
 
 	localOv := s.mc.Overview()
 	nodes, _ := s.hub.ListNodes()

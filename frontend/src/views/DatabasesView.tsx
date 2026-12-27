@@ -7,6 +7,7 @@ import { useUiMode } from '../lib/uiMode'
 import { navigateTo, useHashTab } from '../lib/nav'
 import { SimpleDatabasesHub } from '../components/databases/SimpleDatabasesHub'
 import { RedisKeyEditor } from '../components/databases/RedisKeyEditor'
+import { DbInspectModal } from '../components/databases/DbInspectModal'
 import {
   ConfirmDialog,
   EmptyBox,
@@ -38,8 +39,8 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
   const cachedServers = getCached<DBServer[]>('/api/v1/databases/servers')
 
   const [tab, setTab] = useHashTab<'instances' | 'sqlite'>('instances', ['instances', 'sqlite'])
-  const [engineFilter, setEngineFilter] = useState<'all' | 'postgresql' | 'mysql' | 'mariadb' | 'redis'>('all')
-  const [installEngine, setInstallEngine] = useState<'postgresql' | 'mysql' | 'mariadb' | 'redis'>('postgresql')
+  const [engineFilter, setEngineFilter] = useState<'all' | 'postgresql' | 'mysql' | 'mariadb' | 'redis' | 'mongodb' | 'clickhouse'>('all')
+  const [installEngine, setInstallEngine] = useState<'postgresql' | 'mysql' | 'mariadb' | 'redis' | 'mongodb' | 'clickhouse'>('postgresql')
   const [loaded, setLoaded] = useState(() => Boolean(cachedServers))
   const [servers, setServers] = useState<DBServer[]>(() => cachedServers || [])
 
@@ -62,6 +63,7 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
   }, [installModal, deployMode, externalMode])
   const [dropDbTarget, setDropDbTarget] = useState<{ serverId: string; dbName: string } | null>(null)
   const [delServer, setDelServer] = useState<DBServer | null>(null)
+  const [inspectServer, setInspectServer] = useState<DBServer | null>(null)
 
   const [manageServer, setManageServer] = useState<DBServer | null>(null)
   const [dbList, setDbList] = useState<{ id: string; db_name: string; username: string; charset: string; created_at: number }[]>([])
@@ -360,6 +362,8 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                 { key: 'mysql', label: 'MySQL' },
                 { key: 'mariadb', label: 'MariaDB' },
                 { key: 'redis', label: 'Redis' },
+                { key: 'mongodb', label: 'MongoDB' },
+                { key: 'clickhouse', label: 'ClickHouse' },
               ]}
             />
           </div>
@@ -462,6 +466,15 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
                             {!isViewer && (
                               <Button size="sm" variant="outline" onPress={() => openConfigModal(s)}>
                                 {t('配置', 'Config')}
+                              </Button>
+                            )}
+                            {!isViewer && s.engine !== 'redis' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onPress={() => setInspectServer(s)}
+                              >
+                                {t('表/慢查询', 'Inspect')}
                               </Button>
                             )}
                             {!isViewer && s.engine !== 'redis' && (
@@ -1581,6 +1594,14 @@ export function DatabasesView({ toast, role = 'admin' }: { toast: (m: string, er
           load()
         }}
       />
+
+      {inspectServer && (
+        <DbInspectModal
+          serverId={inspectServer.id}
+          serverName={inspectServer.name}
+          onClose={() => setInspectServer(null)}
+        />
+      )}
 
       <ConfirmDialog
         open={!!dropDbTarget}

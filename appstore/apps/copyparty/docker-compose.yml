@@ -1,0 +1,8 @@
+services:
+  copyparty:
+    image: copyparty/ac:1.16.12
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3923}:3923"
+    volumes:
+      - ./data:/w

@@ -1,0 +1,8 @@
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.2-alpine
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8123}:8123"
+    volumes:
+      - ./data:/var/lib/clickhouse

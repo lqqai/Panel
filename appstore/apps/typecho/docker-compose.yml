@@ -1,0 +1,8 @@
+services:
+  typecho:
+    image: joyqi/typecho:1.2.1-php8.2-apache
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8092}:80"
+    volumes:
+      - ./data:/app/usr

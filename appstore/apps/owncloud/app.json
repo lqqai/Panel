@@ -1,0 +1,29 @@
+{
+  "slug": "owncloud",
+  "name": "ownCloud",
+  "category": "存储 / 网盘",
+  "description": "老牌自托管云存储与协作平台。",
+  "icon": "/app-icons/owncloud.svg",
+  "homepage": "https://owncloud.com",
+  "tags": [
+    "owncloud",
+    "存储"
+  ],
+  "version": "10.15",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8084",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate",
+  "requires_db": "mysql"
+}

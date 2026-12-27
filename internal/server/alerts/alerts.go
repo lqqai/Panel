@@ -118,10 +118,49 @@ func (e *Engine) isSilenced(nodeID string) bool {
 	if e.st == nil || e.st.DB == nil {
 		return false
 	}
+	now := e.now()
+	nowUnix := now.Unix()
 	var cnt int
-	nowUnix := e.now().Unix()
-	_ = e.st.DB.QueryRow(`SELECT COUNT(1) FROM alert_silences WHERE expires_at > ? AND (node_id='*' OR node_id=?)`, nowUnix, nodeID).Scan(&cnt)
-	return cnt > 0
+	_ = e.st.DB.QueryRow(`SELECT COUNT(1) FROM alert_silences WHERE expires_at > ? AND (node_id='*' OR node_id=?) AND COALESCE(recur_start_hm,'')=''`, nowUnix, nodeID).Scan(&cnt)
+	if cnt > 0 {
+		return true
+	}
+	rows, err := e.st.DB.Query(`SELECT COALESCE(recur_weekdays,''), COALESCE(recur_start_hm,''), COALESCE(recur_end_hm,'') FROM alert_silences WHERE (node_id='*' OR node_id=?) AND COALESCE(recur_start_hm,'')<>'' AND COALESCE(recur_end_hm,'')<>''`, nodeID)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	curWD := strconv.Itoa(int(now.Weekday()))
+	curHM := now.Format("15:04")
+	for rows.Next() {
+		var wds, startHM, endHM string
+		if rows.Scan(&wds, &startHM, &endHM) != nil {
+			continue
+		}
+		if strings.TrimSpace(wds) != "" && wds != "*" {
+			matchedWD := false
+			for _, p := range strings.Split(wds, ",") {
+				if strings.TrimSpace(p) == curWD {
+					matchedWD = true
+					break
+				}
+			}
+			if !matchedWD {
+				continue
+			}
+		}
+		if startHM <= endHM {
+			if curHM >= startHM && curHM <= endHM {
+				return true
+			}
+		} else {
+			// Overnight window (e.g. 23:00 - 02:00)
+			if curHM >= startHM || curHM <= endHM {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (e *Engine) notify(nodeID, event, title, body string) {
@@ -428,6 +467,31 @@ func (e *Engine) evaluate() {
 
 	e.evaluateCerts(certDaysLimit, panelCertDaysLimit)
 	e.evaluateCustomRules(consec, notifyRec, nsFn)
+	e.evaluateDomainExpiry()
+}
+
+func (e *Engine) evaluateDomainExpiry() {
+	if e.st == nil || e.st.DB == nil {
+		return
+	}
+	rows, err := e.st.DB.Query(`SELECT domain, expires_at, days_left, warn_days FROM domain_monitors WHERE enabled=1 AND expires_at > 0`)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var dom string
+		var expAt int64
+		var dl, wd int
+		if rows.Scan(&dom, &expAt, &dl, &wd) == nil {
+			if dl >= 0 && dl <= wd && e.shouldFireWithCooldown("domain_exp_"+dom, 24*time.Hour) {
+				title := fmt.Sprintf("[Panel Alert] 域名即将到期: %s (%d天)", dom, dl)
+				body := fmt.Sprintf("域名 %s 将在 %s 到期（剩余 %d 天，阈值 %d 天）", dom, time.Unix(expAt, 0).Format("2006-01-02"), dl, wd)
+				e.notify("local", "alert", title, body)
+				e.st.RecordAlertEvent("local", "domain", "warn", title, body)
+			}
+		}
+	}
 }
 
 func (e *Engine) evaluateCustomRules(consec int, notifyRec bool, nsFn func() []NodeMetric) {

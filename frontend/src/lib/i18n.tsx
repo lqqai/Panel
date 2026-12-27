@@ -1,8 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { EN_DICT, ERROR_CODE_EN } from './locales/en'
 import { EN_PATTERNS } from './locales/en.extra'
+import { KEYED_MESSAGES, SupportedLocale } from './locales/messages'
 
-export type Lang = 'zh' | 'en'
+export type Lang = SupportedLocale
+
+/** Collapse extended locales to the legacy 'zh' | 'en' pair for binary dictionaries. */
+export function biLang(lang: Lang): 'zh' | 'en' {
+  return lang === 'en' || lang === 'ja' ? 'en' : 'zh'
+}
 
 export const LANG_KEY = 'panel-lang'
 
@@ -13,13 +19,13 @@ const hasOwn = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o,
 /**
  * Resolve the UI language.
  * 1. An explicit choice stored in localStorage ('panel-lang') always wins.
- * 2. Otherwise follow the browser: any `zh*` locale -> zh, everything else -> en.
+ * 2. Otherwise follow the browser locale: zh-TW/zh-HK -> zh-TW, ja -> ja, zh -> zh, others -> en.
  * 3. Fall back to zh when no navigator is available (SSR / tests).
  */
 export function detectLang(): Lang {
   try {
     const stored = localStorage.getItem(LANG_KEY)
-    if (stored === 'en' || stored === 'zh') return stored
+    if (stored === 'en' || stored === 'zh' || stored === 'zh-TW' || stored === 'ja') return stored
   } catch {
     // ignore storage errors
   }
@@ -27,7 +33,10 @@ export function detectLang(): Lang {
     if (typeof navigator === 'undefined') return 'zh'
     const first = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase()
     if (!first) return 'zh'
-    return first.startsWith('zh') ? 'zh' : 'en'
+    if (first.startsWith('zh-tw') || first.startsWith('zh-hk') || first.startsWith('zh-mo') || first.startsWith('zh-hant')) return 'zh-TW'
+    if (first.startsWith('zh')) return 'zh'
+    if (first.startsWith('ja')) return 'ja'
+    return 'en'
   } catch {
     return 'zh'
   }
@@ -130,6 +139,7 @@ interface I18nCtx {
   setLang: (l: Lang) => void
   toggleLang: () => void
   t: (zh: string, enOrVars?: string | Record<string, string | number>, vars?: Record<string, string | number>) => string
+  tk: (key: string, vars?: Record<string, string | number>) => string
 }
 
 const I18nContext = createContext<I18nCtx>({
@@ -137,13 +147,14 @@ const I18nContext = createContext<I18nCtx>({
   setLang: () => {},
   toggleLang: () => {},
   t: (zh, enOrVars, vars) => interpolate(zh, typeof enOrVars === 'string' ? vars : enOrVars),
+  tk: (key, vars) => interpolate(KEYED_MESSAGES.zh[key] ?? key, vars),
 })
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => detectLang())
 
   useEffect(() => {
-    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN'
+    document.documentElement.lang = lang === 'en' ? 'en' : lang === 'ja' ? 'ja' : lang === 'zh-TW' ? 'zh-TW' : 'zh-CN'
   }, [lang])
 
   // Only an explicit choice is persisted; until then the UI keeps following the browser language.
@@ -157,22 +168,34 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const toggleLang = useCallback(() => {
-    setLang(lang === 'zh' ? 'en' : 'zh')
+    const order: Lang[] = ['zh', 'zh-TW', 'en', 'ja']
+    const next = order[(order.indexOf(lang) + 1) % order.length]
+    setLang(next)
   }, [lang, setLang])
 
   const t = useCallback(
     (zh: string, enOrVars?: string | Record<string, string | number>, vars?: Record<string, string | number>) => {
       if (typeof enOrVars === 'string') {
-        const base = lang === 'en' ? enOrVars : zh
+        const useEn = lang === 'en' || lang === 'ja'
+        const base = useEn ? enOrVars : zh
         return interpolate(base, vars)
       }
-      const base = lang === 'en' ? (EN_DICT[zh] ?? zh) : zh
+      const useEn = lang === 'en' || lang === 'ja'
+      const base = useEn ? (EN_DICT[zh] ?? zh) : zh
       return interpolate(base, enOrVars)
     },
     [lang],
   )
 
-  return <I18nContext.Provider value={{ lang, setLang, toggleLang, t }}>{children}</I18nContext.Provider>
+  const tk = useCallback(
+    (key: string, vars?: Record<string, string | number>) => {
+      const msg = KEYED_MESSAGES[lang]?.[key] ?? KEYED_MESSAGES.en[key] ?? KEYED_MESSAGES.zh[key] ?? key
+      return interpolate(msg, vars)
+    },
+    [lang],
+  )
+
+  return <I18nContext.Provider value={{ lang, setLang, toggleLang, t, tk }}>{children}</I18nContext.Provider>
 }
 
 export function useI18n() {

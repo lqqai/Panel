@@ -4,6 +4,7 @@ import { Link2, RefreshCw, ScrollText, X } from 'lucide-react'
 import { api, copyText, getActiveNodeId } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { EmptyBox, HeroSelect, HeroSwitch, ViewportCard } from '../UiPrimitives'
+import { LogExtMode, LogExtensionsModal } from './LogExtensionsModal'
 import { TablePagination } from '../TablePagination'
 import {
   FLEET_NODE,
@@ -92,6 +93,7 @@ export function LogCenter({ toast }: { toast: (m: string, err?: boolean) => void
   const [sources, setSources] = useState<LogSource[]>([])
   const [sourceQuery, setSourceQuery] = useState('')
   const [showSources, setShowSources] = useState(false)
+  const [extModal, setExtModal] = useState<LogExtMode | null>(null)
   const [result, setResult] = useState<LogSearchResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -295,6 +297,23 @@ export function LogCenter({ toast }: { toast: (m: string, err?: boolean) => void
               />
               <Button size="sm" variant="primary" type="submit">
                 {t('搜索', 'Search')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                type="button"
+                onPress={() => window.open(`/api/v1/logs/export?format=txt&q=${encodeURIComponent(qDraft || '')}`, '_blank', 'noopener,noreferrer')}
+              >
+                {t('导出', 'Export')}
+              </Button>
+              <Button size="sm" variant="outline" type="button" onPress={() => setExtModal('tail')}>
+                {t('实时追踪', 'Live Tail')}
+              </Button>
+              <Button size="sm" variant="outline" type="button" onPress={() => setExtModal('saved')}>
+                {t('保存查询', 'Saved')}
+              </Button>
+              <Button size="sm" variant="outline" type="button" onPress={() => setExtModal('alerts')}>
+                {t('日志告警', 'Alerts')}
               </Button>
             </form>
           </div>
@@ -541,6 +560,15 @@ export function LogCenter({ toast }: { toast: (m: string, err?: boolean) => void
           </>
         )}
       </ViewportCard>
+      {extModal && (
+        <LogExtensionsModal
+          mode={extModal}
+          currentFilters={filters as unknown as Record<string, unknown>}
+          onApplyFilters={(q) => patch(q as Partial<LogFilters>)}
+          toast={toast}
+          onClose={() => setExtModal(null)}
+        />
+      )}
     </div>
   )
 }

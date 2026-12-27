@@ -497,7 +497,70 @@ rm -f /etc/nftables.d/panel_fw.nft /usr/local/bin/panel
 		_ = os.Remove(filepath.Join(st.DataDir, "panel-acme.crt"))
 		_ = os.Remove(filepath.Join(st.DataDir, "panel-acme.key"))
 		fmt.Println("[PANEL] Custom HTTPS certificate cleared and self-signed TLS files reset (production Linux always enforces HTTPS; restart panel-server to regenerate)")
+	case "restore-dr":
+		var s3URL, s3AK, s3SK, s3Region, pass, localFile string
+		for i := 0; i < len(rest); i++ {
+			switch rest[i] {
+			case "-h", "--help":
+				fmt.Println("Usage: panel restore-dr [--file <local.pmig> | --s3-url <url>] [--s3-ak <ak>] [--s3-sk <sk>] [--s3-region auto] --passphrase <pass>")
+				return
+			case "--file":
+				if i+1 < len(rest) {
+					localFile = rest[i+1]
+					i++
+				}
+			case "--s3-url":
+				if i+1 < len(rest) {
+					s3URL = rest[i+1]
+					i++
+				}
+			case "--s3-ak", "--access-key":
+				if i+1 < len(rest) {
+					s3AK = rest[i+1]
+					i++
+				}
+			case "--s3-sk", "--secret-key":
+				if i+1 < len(rest) {
+					s3SK = rest[i+1]
+					i++
+				}
+			case "--s3-region", "--region":
+				if i+1 < len(rest) {
+					s3Region = rest[i+1]
+					i++
+				}
+			case "--passphrase":
+				if i+1 < len(rest) {
+					pass = rest[i+1]
+					i++
+				}
+			}
+		}
+		if pass == "" {
+			pass = strings.TrimSpace(os.Getenv("PANEL_DR_PASSPHRASE"))
+		}
+		if s3AK == "" {
+			s3AK = strings.TrimSpace(os.Getenv("PANEL_DR_S3_AK"))
+		}
+		if s3SK == "" {
+			s3SK = strings.TrimSpace(os.Getenv("PANEL_DR_S3_SK"))
+		}
+		if s3Region == "" {
+			s3Region = strings.TrimSpace(os.Getenv("PANEL_DR_S3_REGION"))
+		}
+		if s3Region == "" {
+			s3Region = "auto"
+		}
+		if pass == "" {
+			log.Fatalf("restore-dr requires --passphrase (or PANEL_DR_PASSPHRASE)")
+		}
+		dataDir := st.DataDir
+		_ = st.Close()
+		if err := api.CLIRestoreDR(dataDir, localFile, s3URL, s3Region, s3AK, s3SK, pass); err != nil {
+			log.Fatalf("restore-dr failed: %v", err)
+		}
+		fmt.Println("[PANEL] Disaster recovery restore completed into", dataDir)
 	default:
-		fmt.Println("Usage: panel [info | version | update | uninstall | reset-password [newpass] | reset-2fa | reset-whitelist | reset-blacklist [ip] | reset-entrance [code] | reset-https]")
+		fmt.Println("Usage: panel [info | version | update | uninstall | restore-dr | reset-password [newpass] | reset-2fa | reset-whitelist | reset-blacklist [ip] | reset-entrance [code] | reset-https]")
 	}
 }

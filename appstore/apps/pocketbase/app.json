@@ -1,0 +1,28 @@
+{
+  "slug": "pocketbase",
+  "name": "PocketBase",
+  "category": "数据库",
+  "description": "单文件开源后端（SQLite + 实时订阅 + 鉴权 + 管理后台）。",
+  "icon": "/app-icons/pocketbase.svg",
+  "homepage": "https://pocketbase.io",
+  "tags": [
+    "pocketbase",
+    "数据库"
+  ],
+  "version": "0.25",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8094",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

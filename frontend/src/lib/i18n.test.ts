@@ -63,9 +63,9 @@ describe('detectLang', () => {
     setNavigatorLanguages(['en-US', 'en'])
     expect(detectLang()).toBe('en')
     setNavigatorLanguages(['zh-TW'])
-    expect(detectLang()).toBe('zh')
+    expect(detectLang()).toBe('zh-TW')
     setNavigatorLanguages(['ja-JP'])
-    expect(detectLang()).toBe('en')
+    expect(detectLang()).toBe('ja')
   })
 
   it('lets an explicit stored choice override the browser language', () => {

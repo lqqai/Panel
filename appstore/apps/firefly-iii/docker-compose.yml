@@ -1,0 +1,8 @@
+services:
+  firefly-iii:
+    image: fireflyiii/core:version-6.2.9
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8091}:8080"
+    volumes:
+      - ./data:/var/www/html/storage/upload

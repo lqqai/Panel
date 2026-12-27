@@ -1,0 +1,8 @@
+services:
+  sonarqube:
+    image: sonarqube:25.2.0.102705-community
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-9001}:9000"
+    volumes:
+      - ./data:/opt/sonarqube/data

@@ -1,0 +1,8 @@
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:v0.10.9
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3003}:3000"
+    volumes:
+      - ./data:/app/config

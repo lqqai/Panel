@@ -1,0 +1,28 @@
+{
+  "slug": "jenkins",
+  "name": "Jenkins",
+  "category": "开发 / CI",
+  "description": "经典的自动化构建与 CI/CD 流水线平台。",
+  "icon": "/app-icons/jenkins.svg",
+  "homepage": "https://www.jenkins.io",
+  "tags": [
+    "jenkins",
+    "开发"
+  ],
+  "version": "2.492",
+  "fields": [
+    {
+      "key": "APP_PORT",
+      "label_zh": "访问端口",
+      "label_en": "Web Port",
+      "type": "port",
+      "default": "8086",
+      "required": true
+    }
+  ],
+  "backup_paths": [
+    "./data"
+  ],
+  "post_install": "可在网站模块绑定反向代理域名并一键开启 HTTPS。",
+  "upgrade_strategy": "recreate"
+}

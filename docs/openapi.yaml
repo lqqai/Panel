@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Panel API
-  version: 1.0.10
+  version: 1.1.1
   description: |
     Panel 多节点 Linux 服务器集中运维面板 HTTP API。
     - 统一响应信封：`{ "code": 0, "data": ..., "message": "ok" }`（非 0 表示错误码）。
@@ -568,3 +568,2546 @@ paths:
       summary: 公开多节点探针状态页（脱敏无 JS，支持 ?theme=dark|light）
       security: []
       responses: { "200": { description: HTML } }
+  /api/v1/agent/acme-challenge:
+    post:
+      tags: [agent]
+      summary: "POST /api/v1/agent/acme-challenge"
+      responses: { "200": { description: ok } }
+  /api/v1/agent/acme-challenge/{token}:
+    delete:
+      tags: [agent]
+      summary: "DELETE /api/v1/agent/acme-challenge/{token}"
+      responses: { "200": { description: ok } }
+  /api/v1/agent/binary:
+    get:
+      tags: [agent]
+      summary: "GET /api/v1/agent/binary"
+      responses: { "200": { description: ok } }
+  /api/v1/agent/cert-sync:
+    post:
+      tags: [agent]
+      summary: "POST /api/v1/agent/cert-sync"
+      responses: { "200": { description: ok } }
+  /api/v1/agent/install.sh:
+    get:
+      tags: [agent]
+      summary: "GET /api/v1/agent/install.sh"
+      responses: { "200": { description: ok } }
+  /api/v1/agent/monitor-probe:
+    post:
+      tags: [agent]
+      summary: "POST /api/v1/agent/monitor-probe"
+      responses: { "200": { description: ok } }
+  /api/v1/agent/wg-apply:
+    post:
+      tags: [agent]
+      summary: "POST /api/v1/agent/wg-apply"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/inspect/latest:
+    get:
+      tags: [ai]
+      summary: "GET /api/v1/ai/inspect/latest"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/inspect/run:
+    post:
+      tags: [ai]
+      summary: "POST /api/v1/ai/inspect/run"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/playbooks:
+    get:
+      tags: [ai]
+      summary: "GET /api/v1/ai/playbooks"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [ai]
+      summary: "POST /api/v1/ai/playbooks"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/playbooks/{id}:
+    delete:
+      tags: [ai]
+      summary: "DELETE /api/v1/ai/playbooks/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [ai]
+      summary: "PUT /api/v1/ai/playbooks/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/playbooks/{id}/run:
+    post:
+      tags: [ai]
+      summary: "POST /api/v1/ai/playbooks/{id}/run"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/providers:
+    get:
+      tags: [ai]
+      summary: "GET /api/v1/ai/providers"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [ai]
+      summary: "POST /api/v1/ai/providers"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/providers/{id}:
+    delete:
+      tags: [ai]
+      summary: "DELETE /api/v1/ai/providers/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/apps/installed/{id}:
+    delete:
+      tags: [apps]
+      summary: "DELETE /api/v1/apps/installed/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/apps/installed/{id}/{action}:
+    post:
+      tags: [apps]
+      summary: "POST /api/v1/apps/installed/{id}/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/apps/templates/import-compose:
+    post:
+      tags: [apps]
+      summary: "POST /api/v1/apps/templates/import-compose"
+      responses: { "200": { description: ok } }
+  /api/v1/apps/templates/{id}:
+    delete:
+      tags: [apps]
+      summary: "DELETE /api/v1/apps/templates/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/audits/export:
+    get:
+      tags: [audits]
+      summary: "GET /api/v1/audits/export"
+      responses: { "200": { description: ok } }
+  /api/v1/audits/siem/test:
+    post:
+      tags: [audits]
+      summary: "POST /api/v1/audits/siem/test"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/2fa/disable:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/2fa/disable"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/2fa/enable:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/2fa/enable"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/2fa/setup:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/2fa/setup"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/api-keys:
+    get:
+      tags: [auth]
+      summary: "GET /api/v1/auth/api-keys"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/api-keys"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/api-keys/{id}:
+    delete:
+      tags: [auth]
+      summary: "DELETE /api/v1/auth/api-keys/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/logout"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/passkeys:
+    get:
+      tags: [auth]
+      summary: "GET /api/v1/auth/passkeys"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/passkeys/login/begin:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/passkeys/login/begin"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/passkeys/login/finish:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/passkeys/login/finish"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/passkeys/register/begin:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/passkeys/register/begin"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/passkeys/register/finish:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/passkeys/register/finish"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/passkeys/{id}:
+    delete:
+      tags: [auth]
+      summary: "DELETE /api/v1/auth/passkeys/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/roles/{id}:
+    delete:
+      tags: [auth]
+      summary: "DELETE /api/v1/auth/roles/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [auth]
+      summary: "PUT /api/v1/auth/roles/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/sessions:
+    get:
+      tags: [auth]
+      summary: "GET /api/v1/auth/sessions"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/sessions/{id}:
+    delete:
+      tags: [auth]
+      summary: "DELETE /api/v1/auth/sessions/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/sso/providers:
+    get:
+      tags: [auth]
+      summary: "GET /api/v1/auth/sso/providers"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/sso/{id}/callback:
+    get:
+      tags: [auth]
+      summary: "GET /api/v1/auth/sso/{id}/callback"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/sso/{id}/ldap-login:
+    post:
+      tags: [auth]
+      summary: "POST /api/v1/auth/sso/{id}/ldap-login"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/sso/{id}/login:
+    get:
+      tags: [auth]
+      summary: "GET /api/v1/auth/sso/{id}/login"
+      responses: { "200": { description: ok } }
+  /api/v1/auth/users/{id}:
+    delete:
+      tags: [auth]
+      summary: "DELETE /api/v1/auth/users/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [auth]
+      summary: "PUT /api/v1/auth/users/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/automation/presets:
+    get:
+      tags: [automation]
+      summary: "GET /api/v1/automation/presets"
+      responses: { "200": { description: ok } }
+  /api/v1/automation/rules:
+    get:
+      tags: [automation]
+      summary: "GET /api/v1/automation/rules"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [automation]
+      summary: "POST /api/v1/automation/rules"
+      responses: { "200": { description: ok } }
+  /api/v1/automation/rules/{id}:
+    delete:
+      tags: [automation]
+      summary: "DELETE /api/v1/automation/rules/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [automation]
+      summary: "PUT /api/v1/automation/rules/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/automation/rules/{id}/test:
+    post:
+      tags: [automation]
+      summary: "POST /api/v1/automation/rules/{id}/test"
+      responses: { "200": { description: ok } }
+  /api/v1/automation/rules/{id}/toggle:
+    post:
+      tags: [automation]
+      summary: "POST /api/v1/automation/rules/{id}/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/automation/runs:
+    get:
+      tags: [automation]
+      summary: "GET /api/v1/automation/runs"
+      responses: { "200": { description: ok } }
+  /api/v1/backups:
+    get:
+      tags: [backups]
+      summary: "GET /api/v1/backups"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/agent-archive:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/agent-archive"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/agent-restore:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/agent-restore"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/dr/config:
+    get:
+      tags: [backups]
+      summary: "GET /api/v1/backups/dr/config"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [backups]
+      summary: "PUT /api/v1/backups/dr/config"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/dr/history:
+    get:
+      tags: [backups]
+      summary: "GET /api/v1/backups/dr/history"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/dr/run:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/dr/run"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/engines:
+    get:
+      tags: [backups]
+      summary: "GET /api/v1/backups/incremental/engines"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/repos:
+    get:
+      tags: [backups]
+      summary: "GET /api/v1/backups/incremental/repos"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/incremental/repos"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/repos/{id}:
+    delete:
+      tags: [backups]
+      summary: "DELETE /api/v1/backups/incremental/repos/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/repos/{id}/check:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/incremental/repos/{id}/check"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/repos/{id}/init:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/incremental/repos/{id}/init"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/repos/{id}/prune:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/incremental/repos/{id}/prune"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/repos/{id}/restore:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/incremental/repos/{id}/restore"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/repos/{id}/snapshot:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/incremental/repos/{id}/snapshot"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/incremental/repos/{id}/snapshots:
+    get:
+      tags: [backups]
+      summary: "GET /api/v1/backups/incremental/repos/{id}/snapshots"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/run:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/run"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/{id}:
+    delete:
+      tags: [backups]
+      summary: "DELETE /api/v1/backups/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/{id}/download:
+    get:
+      tags: [backups]
+      summary: "GET /api/v1/backups/{id}/download"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/{id}/restore:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/{id}/restore"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/{id}/verify:
+    post:
+      tags: [backups]
+      summary: "POST /api/v1/backups/{id}/verify"
+      responses: { "200": { description: ok } }
+  /api/v1/catalog/versions:
+    get:
+      tags: [catalog]
+      summary: "GET /api/v1/catalog/versions"
+      responses: { "200": { description: ok } }
+  /api/v1/certs:
+    get:
+      tags: [certs]
+      summary: "GET /api/v1/certs"
+      responses: { "200": { description: ok } }
+  /api/v1/certs/issue:
+    post:
+      tags: [certs]
+      summary: "POST /api/v1/certs/issue"
+      responses: { "200": { description: ok } }
+  /api/v1/certs/upload:
+    post:
+      tags: [certs]
+      summary: "POST /api/v1/certs/upload"
+      responses: { "200": { description: ok } }
+  /api/v1/certs/{id}:
+    delete:
+      tags: [certs]
+      summary: "DELETE /api/v1/certs/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/certs/{id}/auto-renew:
+    put:
+      tags: [certs]
+      summary: "PUT /api/v1/certs/{id}/auto-renew"
+      responses: { "200": { description: ok } }
+  /api/v1/certs/{id}/renew:
+    post:
+      tags: [certs]
+      summary: "POST /api/v1/certs/{id}/renew"
+      responses: { "200": { description: ok } }
+  /api/v1/certs/{id}/sync-nodes:
+    put:
+      tags: [certs]
+      summary: "PUT /api/v1/certs/{id}/sync-nodes"
+      responses: { "200": { description: ok } }
+  /api/v1/crons:
+    get:
+      tags: [crons]
+      summary: "GET /api/v1/crons"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [crons]
+      summary: "POST /api/v1/crons"
+      responses: { "200": { description: ok } }
+  /api/v1/crons/{id}:
+    delete:
+      tags: [crons]
+      summary: "DELETE /api/v1/crons/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [crons]
+      summary: "PUT /api/v1/crons/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/crons/{id}/run:
+    post:
+      tags: [crons]
+      summary: "POST /api/v1/crons/{id}/run"
+      responses: { "200": { description: ok } }
+  /api/v1/crons/{id}/runs:
+    get:
+      tags: [crons]
+      summary: "GET /api/v1/crons/{id}/runs"
+      responses: { "200": { description: ok } }
+  /api/v1/crons/{id}/toggle:
+    post:
+      tags: [crons]
+      summary: "POST /api/v1/crons/{id}/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/engine/install:
+    post:
+      tags: [databases]
+      summary: "POST /api/v1/databases/engine/install"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/env:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/env"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}:
+    delete:
+      tags: [databases]
+      summary: "DELETE /api/v1/databases/servers/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/config:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/config"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [databases]
+      summary: "PUT /api/v1/databases/servers/{id}/config"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/dbs:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/dbs"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [databases]
+      summary: "POST /api/v1/databases/servers/{id}/dbs"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/dbs/{name}:
+    delete:
+      tags: [databases]
+      summary: "DELETE /api/v1/databases/servers/{id}/dbs/{name}"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/dbs/{name}/export:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/dbs/{name}/export"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/dbs/{name}/import:
+    post:
+      tags: [databases]
+      summary: "POST /api/v1/databases/servers/{id}/dbs/{name}/import"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/dbs/{name}/password:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/dbs/{name}/password"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/dbs/{name}/tables:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/dbs/{name}/tables"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/dbs/{name}/tables/{table}/rows:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/dbs/{name}/tables/{table}/rows"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/dbs/{name}/tables/{table}/schema:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/dbs/{name}/tables/{table}/schema"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/password:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/password"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/query:
+    post:
+      tags: [databases]
+      summary: "POST /api/v1/databases/servers/{id}/query"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/redis:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/redis"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/redis/key:
+    delete:
+      tags: [databases]
+      summary: "DELETE /api/v1/databases/servers/{id}/redis/key"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/redis/key"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [databases]
+      summary: "PUT /api/v1/databases/servers/{id}/redis/key"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/slow-queries:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/servers/{id}/slow-queries"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/users:
+    post:
+      tags: [databases]
+      summary: "POST /api/v1/databases/servers/{id}/users"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/servers/{id}/users/{username}/grants:
+    put:
+      tags: [databases]
+      summary: "PUT /api/v1/databases/servers/{id}/users/{username}/grants"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/sqlite/inspect:
+    get:
+      tags: [databases]
+      summary: "GET /api/v1/databases/sqlite/inspect"
+      responses: { "200": { description: ok } }
+  /api/v1/databases/sqlite/query:
+    post:
+      tags: [databases]
+      summary: "POST /api/v1/databases/sqlite/query"
+      responses: { "200": { description: ok } }
+  /api/v1/ddns:
+    get:
+      tags: [ddns]
+      summary: "GET /api/v1/ddns"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [ddns]
+      summary: "POST /api/v1/ddns"
+      responses: { "200": { description: ok } }
+  /api/v1/ddns/detect-ip:
+    get:
+      tags: [ddns]
+      summary: "GET /api/v1/ddns/detect-ip"
+      responses: { "200": { description: ok } }
+  /api/v1/ddns/{id}:
+    delete:
+      tags: [ddns]
+      summary: "DELETE /api/v1/ddns/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/ddns/{id}/run:
+    post:
+      tags: [ddns]
+      summary: "POST /api/v1/ddns/{id}/run"
+      responses: { "200": { description: ok } }
+  /api/v1/ddns/{id}/toggle:
+    post:
+      tags: [ddns]
+      summary: "POST /api/v1/ddns/{id}/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/deploys/agent-run:
+    post:
+      tags: [deploys]
+      summary: "POST /api/v1/deploys/agent-run"
+      responses: { "200": { description: ok } }
+  /api/v1/deploys/env-groups:
+    get:
+      tags: [deploys]
+      summary: "GET /api/v1/deploys/env-groups"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [deploys]
+      summary: "POST /api/v1/deploys/env-groups"
+      responses: { "200": { description: ok } }
+  /api/v1/deploys/env-groups/{id}:
+    delete:
+      tags: [deploys]
+      summary: "DELETE /api/v1/deploys/env-groups/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [deploys]
+      summary: "PUT /api/v1/deploys/env-groups/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/deploys/projects/{id}:
+    delete:
+      tags: [deploys]
+      summary: "DELETE /api/v1/deploys/projects/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [deploys]
+      summary: "PUT /api/v1/deploys/projects/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/deploys/projects/{id}/releases:
+    get:
+      tags: [deploys]
+      summary: "GET /api/v1/deploys/projects/{id}/releases"
+      responses: { "200": { description: ok } }
+  /api/v1/deploys/projects/{id}/rotate-key:
+    post:
+      tags: [deploys]
+      summary: "POST /api/v1/deploys/projects/{id}/rotate-key"
+      responses: { "200": { description: ok } }
+  /api/v1/deploys/projects/{id}/rotate-webhook:
+    post:
+      tags: [deploys]
+      summary: "POST /api/v1/deploys/projects/{id}/rotate-webhook"
+      responses: { "200": { description: ok } }
+  /api/v1/deploys/projects/{id}/website:
+    post:
+      tags: [deploys]
+      summary: "POST /api/v1/deploys/projects/{id}/website"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/analyze:
+    get:
+      tags: [disks]
+      summary: "GET /api/v1/disks/analyze"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/bench:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/bench"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/clean/execute:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/clean/execute"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/clean/scan:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/clean/scan"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/fstab:
+    get:
+      tags: [disks]
+      summary: "GET /api/v1/disks/fstab"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/fstab"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/fstab/mount-all:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/fstab/mount-all"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/fstab/verify:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/fstab/verify"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/fstab/{lineNo}:
+    delete:
+      tags: [disks]
+      summary: "DELETE /api/v1/disks/fstab/{lineNo}"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/mounts:
+    get:
+      tags: [disks]
+      summary: "GET /api/v1/disks/mounts"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/remotes:
+    get:
+      tags: [disks]
+      summary: "GET /api/v1/disks/remotes"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/remotes"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/remotes/{id}:
+    delete:
+      tags: [disks]
+      summary: "DELETE /api/v1/disks/remotes/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/remotes/{id}/mount:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/remotes/{id}/mount"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/remotes/{id}/unmount:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/remotes/{id}/unmount"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/smart:
+    get:
+      tags: [disks]
+      summary: "GET /api/v1/disks/smart"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/smart/install:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/smart/install"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/swap:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/swap"
+      responses: { "200": { description: ok } }
+  /api/v1/dns/accounts:
+    get:
+      tags: [dns]
+      summary: "GET /api/v1/dns/accounts"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [dns]
+      summary: "POST /api/v1/dns/accounts"
+      responses: { "200": { description: ok } }
+  /api/v1/dns/accounts/{id}:
+    delete:
+      tags: [dns]
+      summary: "DELETE /api/v1/dns/accounts/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/dns/accounts/{id}/records:
+    get:
+      tags: [dns]
+      summary: "GET /api/v1/dns/accounts/{id}/records"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [dns]
+      summary: "POST /api/v1/dns/accounts/{id}/records"
+      responses: { "200": { description: ok } }
+  /api/v1/dns/accounts/{id}/records/{rid}:
+    delete:
+      tags: [dns]
+      summary: "DELETE /api/v1/dns/accounts/{id}/records/{rid}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [dns]
+      summary: "PUT /api/v1/dns/accounts/{id}/records/{rid}"
+      responses: { "200": { description: ok } }
+  /api/v1/dns/accounts/{id}/zones:
+    get:
+      tags: [dns]
+      summary: "GET /api/v1/dns/accounts/{id}/zones"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/containers"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/containers"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/batch:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/containers/batch"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}:
+    delete:
+      tags: [docker]
+      summary: "DELETE /api/v1/docker/containers/{id}"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/containers/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [docker]
+      summary: "PUT /api/v1/docker/containers/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}/files:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/containers/{id}/files"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}/files/content:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/containers/{id}/files/content"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [docker]
+      summary: "PUT /api/v1/docker/containers/{id}/files/content"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}/files/download:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/containers/{id}/files/download"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}/files/upload:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/containers/{id}/files/upload"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}/metrics:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/containers/{id}/metrics"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}/resources:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/containers/{id}/resources"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}/rollback:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/containers/{id}/rollback"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/containers/{id}/{action}:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/containers/{id}/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/images:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/images"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/images/export:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/images/export"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/images/import:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/images/import"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/images/pull:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/images/pull"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/images/{id}:
+    delete:
+      tags: [docker]
+      summary: "DELETE /api/v1/docker/images/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/install:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/install"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/mirrors:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/mirrors"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/networks:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/networks"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/networks"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/networks/{id}:
+    delete:
+      tags: [docker]
+      summary: "DELETE /api/v1/docker/networks/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/prune:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/prune"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/registries:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/registries"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/registries"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/registries/{id}:
+    delete:
+      tags: [docker]
+      summary: "DELETE /api/v1/docker/registries/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [docker]
+      summary: "PUT /api/v1/docker/registries/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/run/exec:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/run/exec"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/run/parse:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/run/parse"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/stacks:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/stacks"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/stacks"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/stacks/{id}:
+    delete:
+      tags: [docker]
+      summary: "DELETE /api/v1/docker/stacks/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/stacks/{name}/{action}:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/stacks/{name}/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/stats:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/stats"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/volumes:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/volumes"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/volumes"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/volumes/{name}:
+    delete:
+      tags: [docker]
+      summary: "DELETE /api/v1/docker/volumes/{name}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/watch-policies:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/watch-policies"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [docker]
+      summary: "PUT /api/v1/docker/watch-policies"
+      responses: { "200": { description: ok } }
+  /api/v1/files/checksum:
+    get:
+      tags: [files]
+      summary: "GET /api/v1/files/checksum"
+      responses: { "200": { description: ok } }
+  /api/v1/files/chmod:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/chmod"
+      responses: { "200": { description: ok } }
+  /api/v1/files/chown:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/chown"
+      responses: { "200": { description: ok } }
+  /api/v1/files/compress:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/compress"
+      responses: { "200": { description: ok } }
+  /api/v1/files/content:
+    get:
+      tags: [files]
+      summary: "GET /api/v1/files/content"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [files]
+      summary: "PUT /api/v1/files/content"
+      responses: { "200": { description: ok } }
+  /api/v1/files/copy:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/copy"
+      responses: { "200": { description: ok } }
+  /api/v1/files/delete:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/delete"
+      responses: { "200": { description: ok } }
+  /api/v1/files/download:
+    get:
+      tags: [files]
+      summary: "GET /api/v1/files/download"
+      responses: { "200": { description: ok } }
+  /api/v1/files/extract:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/extract"
+      responses: { "200": { description: ok } }
+  /api/v1/files/list:
+    get:
+      tags: [files]
+      summary: "GET /api/v1/files/list"
+      responses: { "200": { description: ok } }
+  /api/v1/files/mkdir:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/mkdir"
+      responses: { "200": { description: ok } }
+  /api/v1/files/move:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/move"
+      responses: { "200": { description: ok } }
+  /api/v1/files/receive:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/receive"
+      responses: { "200": { description: ok } }
+  /api/v1/files/remote-download:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/remote-download"
+      responses: { "200": { description: ok } }
+  /api/v1/files/rename:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/rename"
+      responses: { "200": { description: ok } }
+  /api/v1/files/search:
+    get:
+      tags: [files]
+      summary: "GET /api/v1/files/search"
+      responses: { "200": { description: ok } }
+  /api/v1/files/shares:
+    get:
+      tags: [files]
+      summary: "GET /api/v1/files/shares"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/shares"
+      responses: { "200": { description: ok } }
+  /api/v1/files/shares/{id}:
+    delete:
+      tags: [files]
+      summary: "DELETE /api/v1/files/shares/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/files/transfer-node:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/transfer-node"
+      responses: { "200": { description: ok } }
+  /api/v1/files/trash:
+    delete:
+      tags: [files]
+      summary: "DELETE /api/v1/files/trash"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [files]
+      summary: "GET /api/v1/files/trash"
+      responses: { "200": { description: ok } }
+  /api/v1/files/trash/{id}:
+    delete:
+      tags: [files]
+      summary: "DELETE /api/v1/files/trash/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/files/trash/{id}/restore:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/trash/{id}/restore"
+      responses: { "200": { description: ok } }
+  /api/v1/files/upload:
+    post:
+      tags: [files]
+      summary: "POST /api/v1/files/upload"
+      responses: { "200": { description: ok } }
+  /api/v1/firewall/confirm:
+    post:
+      tags: [firewall]
+      summary: "POST /api/v1/firewall/confirm"
+      responses: { "200": { description: ok } }
+  /api/v1/firewall/listening-ports:
+    get:
+      tags: [firewall]
+      summary: "GET /api/v1/firewall/listening-ports"
+      responses: { "200": { description: ok } }
+  /api/v1/firewall/rollback:
+    post:
+      tags: [firewall]
+      summary: "POST /api/v1/firewall/rollback"
+      responses: { "200": { description: ok } }
+  /api/v1/firewall/rules:
+    delete:
+      tags: [firewall]
+      summary: "DELETE /api/v1/firewall/rules"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [firewall]
+      summary: "POST /api/v1/firewall/rules"
+      responses: { "200": { description: ok } }
+  /api/v1/firewall/status:
+    get:
+      tags: [firewall]
+      summary: "GET /api/v1/firewall/status"
+      responses: { "200": { description: ok } }
+  /api/v1/firewall/toggle:
+    post:
+      tags: [firewall]
+      summary: "POST /api/v1/firewall/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/fleet/latency:
+    get:
+      tags: [fleet]
+      summary: "GET /api/v1/fleet/latency"
+      responses: { "200": { description: ok } }
+  /api/v1/fleet/latency/probe:
+    post:
+      tags: [fleet]
+      summary: "POST /api/v1/fleet/latency/probe"
+      responses: { "200": { description: ok } }
+  /api/v1/fleet/ping-targets:
+    get:
+      tags: [fleet]
+      summary: "GET /api/v1/fleet/ping-targets"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [fleet]
+      summary: "PUT /api/v1/fleet/ping-targets"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards:
+    get:
+      tags: [forwards]
+      summary: "GET /api/v1/forwards"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [forwards]
+      summary: "POST /api/v1/forwards"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/agent-stats:
+    get:
+      tags: [forwards]
+      summary: "GET /api/v1/forwards/agent-stats"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/agent-sync:
+    post:
+      tags: [forwards]
+      summary: "POST /api/v1/forwards/agent-sync"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/dns-lb:
+    post:
+      tags: [forwards]
+      summary: "POST /api/v1/forwards/dns-lb"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/exposed-ports:
+    get:
+      tags: [forwards]
+      summary: "GET /api/v1/forwards/exposed-ports"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/local-ports:
+    get:
+      tags: [forwards]
+      summary: "GET /api/v1/forwards/local-ports"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/probe:
+    post:
+      tags: [forwards]
+      summary: "POST /api/v1/forwards/probe"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/sync-subscriptions:
+    post:
+      tags: [forwards]
+      summary: "POST /api/v1/forwards/sync-subscriptions"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/{id}:
+    delete:
+      tags: [forwards]
+      summary: "DELETE /api/v1/forwards/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [forwards]
+      summary: "PUT /api/v1/forwards/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/forwards/{id}/toggle:
+    post:
+      tags: [forwards]
+      summary: "POST /api/v1/forwards/{id}/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/host/exec:
+    post:
+      tags: [host]
+      summary: "POST /api/v1/host/exec"
+      responses: { "200": { description: ok } }
+  /api/v1/host/logs:
+    get:
+      tags: [host]
+      summary: "GET /api/v1/host/logs"
+      responses: { "200": { description: ok } }
+  /api/v1/host/logs/read:
+    get:
+      tags: [host]
+      summary: "GET /api/v1/host/logs/read"
+      responses: { "200": { description: ok } }
+  /api/v1/host/network-files:
+    get:
+      tags: [host]
+      summary: "GET /api/v1/host/network-files"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [host]
+      summary: "PUT /api/v1/host/network-files"
+      responses: { "200": { description: ok } }
+  /api/v1/host/packages:
+    get:
+      tags: [host]
+      summary: "GET /api/v1/host/packages"
+      responses: { "200": { description: ok } }
+  /api/v1/host/packages/action:
+    post:
+      tags: [host]
+      summary: "POST /api/v1/host/packages/action"
+      responses: { "200": { description: ok } }
+  /api/v1/host/power:
+    post:
+      tags: [host]
+      summary: "POST /api/v1/host/power"
+      responses: { "200": { description: ok } }
+  /api/v1/host/system:
+    get:
+      tags: [host]
+      summary: "GET /api/v1/host/system"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [host]
+      summary: "PUT /api/v1/host/system"
+      responses: { "200": { description: ok } }
+  /api/v1/host/tuning:
+    get:
+      tags: [host]
+      summary: "GET /api/v1/host/tuning"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [host]
+      summary: "PUT /api/v1/host/tuning"
+      responses: { "200": { description: ok } }
+  /api/v1/host/users:
+    get:
+      tags: [host]
+      summary: "GET /api/v1/host/users"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [host]
+      summary: "POST /api/v1/host/users"
+      responses: { "200": { description: ok } }
+  /api/v1/host/users/{username}:
+    delete:
+      tags: [host]
+      summary: "DELETE /api/v1/host/users/{username}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [host]
+      summary: "PUT /api/v1/host/users/{username}"
+      responses: { "200": { description: ok } }
+  /api/v1/iac/apply:
+    post:
+      tags: [iac]
+      summary: "POST /api/v1/iac/apply"
+      responses: { "200": { description: ok } }
+  /api/v1/iac/export:
+    get:
+      tags: [iac]
+      summary: "GET /api/v1/iac/export"
+      responses: { "200": { description: ok } }
+  /api/v1/journal:
+    get:
+      tags: [journal]
+      summary: "GET /api/v1/journal"
+      responses: { "200": { description: ok } }
+  /api/v1/logs/alert-rules:
+    get:
+      tags: [logs]
+      summary: "GET /api/v1/logs/alert-rules"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [logs]
+      summary: "POST /api/v1/logs/alert-rules"
+      responses: { "200": { description: ok } }
+  /api/v1/logs/alert-rules/{id}:
+    delete:
+      tags: [logs]
+      summary: "DELETE /api/v1/logs/alert-rules/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [logs]
+      summary: "PUT /api/v1/logs/alert-rules/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/logs/export:
+    get:
+      tags: [logs]
+      summary: "GET /api/v1/logs/export"
+      responses: { "200": { description: ok } }
+  /api/v1/logs/saved-queries:
+    get:
+      tags: [logs]
+      summary: "GET /api/v1/logs/saved-queries"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [logs]
+      summary: "POST /api/v1/logs/saved-queries"
+      responses: { "200": { description: ok } }
+  /api/v1/logs/saved-queries/{id}:
+    delete:
+      tags: [logs]
+      summary: "DELETE /api/v1/logs/saved-queries/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/mcp:
+    post:
+      tags: [mcp]
+      summary: "POST /api/v1/mcp"
+      responses: { "200": { description: ok } }
+  /api/v1/metrics/hardware:
+    get:
+      tags: [metrics]
+      summary: "GET /api/v1/metrics/hardware"
+      responses: { "200": { description: ok } }
+  /api/v1/metrics/history:
+    get:
+      tags: [metrics]
+      summary: "GET /api/v1/metrics/history"
+      responses: { "200": { description: ok } }
+  /api/v1/metrics/overview:
+    get:
+      tags: [metrics]
+      summary: "GET /api/v1/metrics/overview"
+      responses: { "200": { description: ok } }
+  /api/v1/mobile/push-tokens:
+    get:
+      tags: [mobile]
+      summary: "GET /api/v1/mobile/push-tokens"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [mobile]
+      summary: "POST /api/v1/mobile/push-tokens"
+      responses: { "200": { description: ok } }
+  /api/v1/mobile/push-tokens/{id}:
+    delete:
+      tags: [mobile]
+      summary: "DELETE /api/v1/mobile/push-tokens/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/mobile/widget-summary:
+    get:
+      tags: [mobile]
+      summary: "GET /api/v1/mobile/widget-summary"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/alerts/apply-preset:
+    post:
+      tags: [monitors]
+      summary: "POST /api/v1/monitors/alerts/apply-preset"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/domains:
+    get:
+      tags: [monitors]
+      summary: "GET /api/v1/monitors/domains"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [monitors]
+      summary: "POST /api/v1/monitors/domains"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/domains/{id}:
+    delete:
+      tags: [monitors]
+      summary: "DELETE /api/v1/monitors/domains/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/domains/{id}/check:
+    post:
+      tags: [monitors]
+      summary: "POST /api/v1/monitors/domains/{id}/check"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/events:
+    delete:
+      tags: [monitors]
+      summary: "DELETE /api/v1/monitors/events"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [monitors]
+      summary: "GET /api/v1/monitors/events"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/rules:
+    get:
+      tags: [monitors]
+      summary: "GET /api/v1/monitors/rules"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [monitors]
+      summary: "POST /api/v1/monitors/rules"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/rules/{id}:
+    delete:
+      tags: [monitors]
+      summary: "DELETE /api/v1/monitors/rules/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/silences:
+    get:
+      tags: [monitors]
+      summary: "GET /api/v1/monitors/silences"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [monitors]
+      summary: "POST /api/v1/monitors/silences"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/silences/{id}:
+    delete:
+      tags: [monitors]
+      summary: "DELETE /api/v1/monitors/silences/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/status-pages:
+    get:
+      tags: [monitors]
+      summary: "GET /api/v1/monitors/status-pages"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [monitors]
+      summary: "POST /api/v1/monitors/status-pages"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/status-pages/{id}:
+    delete:
+      tags: [monitors]
+      summary: "DELETE /api/v1/monitors/status-pages/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/uptime:
+    get:
+      tags: [monitors]
+      summary: "GET /api/v1/monitors/uptime"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [monitors]
+      summary: "POST /api/v1/monitors/uptime"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/uptime/{id}:
+    delete:
+      tags: [monitors]
+      summary: "DELETE /api/v1/monitors/uptime/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/uptime/{id}/history:
+    get:
+      tags: [monitors]
+      summary: "GET /api/v1/monitors/uptime/{id}/history"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/uptime/{id}/probe:
+    post:
+      tags: [monitors]
+      summary: "POST /api/v1/monitors/uptime/{id}/probe"
+      responses: { "200": { description: ok } }
+  /api/v1/monitors/zstatic-nodes:
+    get:
+      tags: [monitors]
+      summary: "GET /api/v1/monitors/zstatic-nodes"
+      responses: { "200": { description: ok } }
+  /api/v1/network/interfaces:
+    get:
+      tags: [network]
+      summary: "GET /api/v1/network/interfaces"
+      responses: { "200": { description: ok } }
+  /api/v1/network/mesh/status:
+    get:
+      tags: [network]
+      summary: "GET /api/v1/network/mesh/status"
+      responses: { "200": { description: ok } }
+  /api/v1/network/mesh/{engine}/down:
+    post:
+      tags: [network]
+      summary: "POST /api/v1/network/mesh/{engine}/down"
+      responses: { "200": { description: ok } }
+  /api/v1/network/mesh/{engine}/up:
+    post:
+      tags: [network]
+      summary: "POST /api/v1/network/mesh/{engine}/up"
+      responses: { "200": { description: ok } }
+  /api/v1/network/tables:
+    get:
+      tags: [network]
+      summary: "GET /api/v1/network/tables"
+      responses: { "200": { description: ok } }
+  /api/v1/network/traffic:
+    get:
+      tags: [network]
+      summary: "GET /api/v1/network/traffic"
+      responses: { "200": { description: ok } }
+  /api/v1/network/traffic/config:
+    put:
+      tags: [network]
+      summary: "PUT /api/v1/network/traffic/config"
+      responses: { "200": { description: ok } }
+  /api/v1/network/traffic/reset:
+    post:
+      tags: [network]
+      summary: "POST /api/v1/network/traffic/reset"
+      responses: { "200": { description: ok } }
+  /api/v1/nodes/assets/export.csv:
+    get:
+      tags: [nodes]
+      summary: "GET /api/v1/nodes/assets/export.csv"
+      responses: { "200": { description: ok } }
+  /api/v1/nodes/assets/fx-rates:
+    get:
+      tags: [nodes]
+      summary: "GET /api/v1/nodes/assets/fx-rates"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [nodes]
+      summary: "PUT /api/v1/nodes/assets/fx-rates"
+      responses: { "200": { description: ok } }
+  /api/v1/nodes/assets/fx-rates/sync:
+    post:
+      tags: [nodes]
+      summary: "POST /api/v1/nodes/assets/fx-rates/sync"
+      responses: { "200": { description: ok } }
+  /api/v1/nodes/batch-exec:
+    post:
+      tags: [nodes]
+      summary: "POST /api/v1/nodes/batch-exec"
+      responses: { "200": { description: ok } }
+  /api/v1/nodes/batch-file:
+    post:
+      tags: [nodes]
+      summary: "POST /api/v1/nodes/batch-file"
+      responses: { "200": { description: ok } }
+  /api/v1/nodes/reorder:
+    put:
+      tags: [nodes]
+      summary: "PUT /api/v1/nodes/reorder"
+      responses: { "200": { description: ok } }
+  /api/v1/nodes/{id}/rotate-token:
+    post:
+      tags: [nodes]
+      summary: "POST /api/v1/nodes/{id}/rotate-token"
+      responses: { "200": { description: ok } }
+  /api/v1/notifications/channels/{id}:
+    delete:
+      tags: [notifications]
+      summary: "DELETE /api/v1/notifications/channels/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/notifications/channels/{id}/test:
+    post:
+      tags: [notifications]
+      summary: "POST /api/v1/notifications/channels/{id}/test"
+      responses: { "200": { description: ok } }
+  /api/v1/processes:
+    get:
+      tags: [processes]
+      summary: "GET /api/v1/processes"
+      responses: { "200": { description: ok } }
+  /api/v1/processes/{pid}/kill:
+    post:
+      tags: [processes]
+      summary: "POST /api/v1/processes/{pid}/kill"
+      responses: { "200": { description: ok } }
+  /api/v1/public/demo-info:
+    get:
+      tags: [public]
+      summary: "GET /api/v1/public/demo-info"
+      responses: { "200": { description: ok } }
+  /api/v1/public/share/{token}/download:
+    get:
+      tags: [public]
+      summary: "GET /api/v1/public/share/{token}/download"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [public]
+      summary: "POST /api/v1/public/share/{token}/download"
+      responses: { "200": { description: ok } }
+  /api/v1/public/share/{token}/info:
+    get:
+      tags: [public]
+      summary: "GET /api/v1/public/share/{token}/info"
+      responses: { "200": { description: ok } }
+  /api/v1/public/status/{slug}:
+    get:
+      tags: [public]
+      summary: "GET /api/v1/public/status/{slug}"
+      responses: { "200": { description: ok } }
+  /api/v1/runtimes/python/venvs:
+    post:
+      tags: [runtimes]
+      summary: "POST /api/v1/runtimes/python/venvs"
+      responses: { "200": { description: ok } }
+  /api/v1/runtimes/python/venvs/{id}:
+    delete:
+      tags: [runtimes]
+      summary: "DELETE /api/v1/runtimes/python/venvs/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/runtimes/{lang}:
+    get:
+      tags: [runtimes]
+      summary: "GET /api/v1/runtimes/{lang}"
+      responses: { "200": { description: ok } }
+  /api/v1/runtimes/{lang}/install:
+    post:
+      tags: [runtimes]
+      summary: "POST /api/v1/runtimes/{lang}/install"
+      responses: { "200": { description: ok } }
+  /api/v1/runtimes/{lang}/mirror:
+    put:
+      tags: [runtimes]
+      summary: "PUT /api/v1/runtimes/{lang}/mirror"
+      responses: { "200": { description: ok } }
+  /api/v1/runtimes/{lang}/use:
+    post:
+      tags: [runtimes]
+      summary: "POST /api/v1/runtimes/{lang}/use"
+      responses: { "200": { description: ok } }
+  /api/v1/runtimes/{lang}/{version}:
+    delete:
+      tags: [runtimes]
+      summary: "DELETE /api/v1/runtimes/{lang}/{version}"
+      responses: { "200": { description: ok } }
+  /api/v1/security/baseline:
+    get:
+      tags: [security]
+      summary: "GET /api/v1/security/baseline"
+      responses: { "200": { description: ok } }
+  /api/v1/security/baseline/node:
+    get:
+      tags: [security]
+      summary: "GET /api/v1/security/baseline/node"
+      responses: { "200": { description: ok } }
+  /api/v1/security/cve/fix:
+    post:
+      tags: [security]
+      summary: "POST /api/v1/security/cve/fix"
+      responses: { "200": { description: ok } }
+  /api/v1/security/cve/fix-all:
+    post:
+      tags: [security]
+      summary: "POST /api/v1/security/cve/fix-all"
+      responses: { "200": { description: ok } }
+  /api/v1/security/cve/fix-security:
+    post:
+      tags: [security]
+      summary: "POST /api/v1/security/cve/fix-security"
+      responses: { "200": { description: ok } }
+  /api/v1/security/cve/latest:
+    get:
+      tags: [security]
+      summary: "GET /api/v1/security/cve/latest"
+      responses: { "200": { description: ok } }
+  /api/v1/security/cve/scan:
+    post:
+      tags: [security]
+      summary: "POST /api/v1/security/cve/scan"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ip-blacklist:
+    delete:
+      tags: [security]
+      summary: "DELETE /api/v1/security/ip-blacklist"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [security]
+      summary: "GET /api/v1/security/ip-blacklist"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [security]
+      summary: "POST /api/v1/security/ip-blacklist"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ip-blacklist/{ip}:
+    delete:
+      tags: [security]
+      summary: "DELETE /api/v1/security/ip-blacklist/{ip}"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ssh-guard:
+    get:
+      tags: [security]
+      summary: "GET /api/v1/security/ssh-guard"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ssh-guard/bans:
+    delete:
+      tags: [security]
+      summary: "DELETE /api/v1/security/ssh-guard/bans"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [security]
+      summary: "POST /api/v1/security/ssh-guard/bans"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ssh-guard/bans/{ip}:
+    delete:
+      tags: [security]
+      summary: "DELETE /api/v1/security/ssh-guard/bans/{ip}"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ssh-guard/config:
+    put:
+      tags: [security]
+      summary: "PUT /api/v1/security/ssh-guard/config"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ssh-guard/scan:
+    post:
+      tags: [security]
+      summary: "POST /api/v1/security/ssh-guard/scan"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ssh-recordings:
+    get:
+      tags: [security]
+      summary: "GET /api/v1/security/ssh-recordings"
+      responses: { "200": { description: ok } }
+  /api/v1/security/ssh-recordings/{id}:
+    delete:
+      tags: [security]
+      summary: "DELETE /api/v1/security/ssh-recordings/{id}"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [security]
+      summary: "GET /api/v1/security/ssh-recordings/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/services:
+    get:
+      tags: [services]
+      summary: "GET /api/v1/services"
+      responses: { "200": { description: ok } }
+  /api/v1/services/custom:
+    post:
+      tags: [services]
+      summary: "POST /api/v1/services/custom"
+      responses: { "200": { description: ok } }
+  /api/v1/services/custom/{name}:
+    delete:
+      tags: [services]
+      summary: "DELETE /api/v1/services/custom/{name}"
+      responses: { "200": { description: ok } }
+  /api/v1/services/daemon-reload:
+    post:
+      tags: [services]
+      summary: "POST /api/v1/services/daemon-reload"
+      responses: { "200": { description: ok } }
+  /api/v1/services/{name}/logs:
+    get:
+      tags: [services]
+      summary: "GET /api/v1/services/{name}/logs"
+      responses: { "200": { description: ok } }
+  /api/v1/services/{name}/unit:
+    get:
+      tags: [services]
+      summary: "GET /api/v1/services/{name}/unit"
+      responses: { "200": { description: ok } }
+  /api/v1/services/{name}/{action}:
+    post:
+      tags: [services]
+      summary: "POST /api/v1/services/{name}/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/settings:
+    get:
+      tags: [settings]
+      summary: "GET /api/v1/settings"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [settings]
+      summary: "PUT /api/v1/settings"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/migration/export:
+    post:
+      tags: [settings]
+      summary: "POST /api/v1/settings/migration/export"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/migration/import:
+    post:
+      tags: [settings]
+      summary: "POST /api/v1/settings/migration/import"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/password:
+    put:
+      tags: [settings]
+      summary: "PUT /api/v1/settings/password"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/sso/providers:
+    get:
+      tags: [settings]
+      summary: "GET /api/v1/settings/sso/providers"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [settings]
+      summary: "POST /api/v1/settings/sso/providers"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/sso/providers/{id}:
+    delete:
+      tags: [settings]
+      summary: "DELETE /api/v1/settings/sso/providers/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [settings]
+      summary: "PUT /api/v1/settings/sso/providers/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/tls:
+    get:
+      tags: [settings]
+      summary: "GET /api/v1/settings/tls"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/tls/custom:
+    delete:
+      tags: [settings]
+      summary: "DELETE /api/v1/settings/tls/custom"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/tls/issue:
+    post:
+      tags: [settings]
+      summary: "POST /api/v1/settings/tls/issue"
+      responses: { "200": { description: ok } }
+  /api/v1/settings/tls/upload:
+    post:
+      tags: [settings]
+      summary: "POST /api/v1/settings/tls/upload"
+      responses: { "200": { description: ok } }
+  /api/v1/snapshots:
+    get:
+      tags: [snapshots]
+      summary: "GET /api/v1/snapshots"
+      responses: { "200": { description: ok } }
+  /api/v1/snapshots/all:
+    get:
+      tags: [snapshots]
+      summary: "GET /api/v1/snapshots/all"
+      responses: { "200": { description: ok } }
+  /api/v1/snapshots/rollback:
+    post:
+      tags: [snapshots]
+      summary: "POST /api/v1/snapshots/rollback"
+      responses: { "200": { description: ok } }
+  /api/v1/snippets:
+    get:
+      tags: [snippets]
+      summary: "GET /api/v1/snippets"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [snippets]
+      summary: "POST /api/v1/snippets"
+      responses: { "200": { description: ok } }
+  /api/v1/snippets/{id}:
+    delete:
+      tags: [snippets]
+      summary: "DELETE /api/v1/snippets/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/authorize-pubkey:
+    post:
+      tags: [ssh]
+      summary: "POST /api/v1/ssh/authorize-pubkey"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/hosts:
+    get:
+      tags: [ssh]
+      summary: "GET /api/v1/ssh/hosts"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [ssh]
+      summary: "POST /api/v1/ssh/hosts"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/hosts/{id}:
+    delete:
+      tags: [ssh]
+      summary: "DELETE /api/v1/ssh/hosts/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [ssh]
+      summary: "PUT /api/v1/ssh/hosts/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/keys:
+    get:
+      tags: [ssh]
+      summary: "GET /api/v1/ssh/keys"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [ssh]
+      summary: "POST /api/v1/ssh/keys"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/keys/{id}:
+    delete:
+      tags: [ssh]
+      summary: "DELETE /api/v1/ssh/keys/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/keys/{id}/authorize:
+    post:
+      tags: [ssh]
+      summary: "POST /api/v1/ssh/keys/{id}/authorize"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/keys/{id}/private:
+    post:
+      tags: [ssh]
+      summary: "POST /api/v1/ssh/keys/{id}/private"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/known-hosts:
+    get:
+      tags: [ssh]
+      summary: "GET /api/v1/ssh/known-hosts"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/known-hosts/{host}:
+    delete:
+      tags: [ssh]
+      summary: "DELETE /api/v1/ssh/known-hosts/{host}"
+      responses: { "200": { description: ok } }
+  /api/v1/ssh/sshd-config:
+    get:
+      tags: [ssh]
+      summary: "GET /api/v1/ssh/sshd-config"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [ssh]
+      summary: "PUT /api/v1/ssh/sshd-config"
+      responses: { "200": { description: ok } }
+  /api/v1/storages:
+    get:
+      tags: [storages]
+      summary: "GET /api/v1/storages"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [storages]
+      summary: "POST /api/v1/storages"
+      responses: { "200": { description: ok } }
+  /api/v1/storages/{id}:
+    delete:
+      tags: [storages]
+      summary: "DELETE /api/v1/storages/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/storages/{id}/test:
+    post:
+      tags: [storages]
+      summary: "POST /api/v1/storages/{id}/test"
+      responses: { "200": { description: ok } }
+  /api/v1/system/uninstall:
+    post:
+      tags: [system]
+      summary: "POST /api/v1/system/uninstall"
+      responses: { "200": { description: ok } }
+  /api/v1/system/update:
+    post:
+      tags: [system]
+      summary: "POST /api/v1/system/update"
+      responses: { "200": { description: ok } }
+  /api/v1/system/update/status:
+    get:
+      tags: [system]
+      summary: "GET /api/v1/system/update/status"
+      responses: { "200": { description: ok } }
+  /api/v1/system/update/upload:
+    post:
+      tags: [system]
+      summary: "POST /api/v1/system/update/upload"
+      responses: { "200": { description: ok } }
+  /api/v1/tasks:
+    delete:
+      tags: [tasks]
+      summary: "DELETE /api/v1/tasks"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [tasks]
+      summary: "GET /api/v1/tasks"
+      responses: { "200": { description: ok } }
+  /api/v1/tasks/{id}/cancel:
+    post:
+      tags: [tasks]
+      summary: "POST /api/v1/tasks/{id}/cancel"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/catalog:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/catalog"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/diag:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/diag"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/emby-stack/install:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/emby-stack/install"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/emby/install:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/emby/install"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/emby/logs:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/emby/logs"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/emby/uninstall:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/emby/uninstall"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/emby/{action}:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/emby/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/iperf3/public-nodes:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/iperf3/public-nodes"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/iperf3/public-nodes/refresh:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/iperf3/public-nodes/refresh"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/iperf3/runs:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/iperf3/runs"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/iperf3/runs"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/iperf3/runs/{id}:
+    delete:
+      tags: [tools]
+      summary: "DELETE /api/v1/tools/iperf3/runs/{id}"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/iperf3/runs/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/iperf3/runs/{id}/cancel:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/iperf3/runs/{id}/cancel"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/iperf3/server:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/iperf3/server"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/iperf3/server"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/nodequality/runs:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/nodequality/runs"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/nodequality/runs"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/nodequality/runs/{id}:
+    delete:
+      tags: [tools]
+      summary: "DELETE /api/v1/tools/nodequality/runs/{id}"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/nodequality/runs/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/nodequality/runs/{id}/cancel:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/nodequality/runs/{id}/cancel"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qbittorrent/install:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/qbittorrent/install"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qbittorrent/logs:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/qbittorrent/logs"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qbittorrent/password:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/qbittorrent/password"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qbittorrent/uninstall:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/qbittorrent/uninstall"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qbittorrent/{action}:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/qbittorrent/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qmediasync/install:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/qmediasync/install"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qmediasync/logs:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/qmediasync/logs"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qmediasync/uninstall:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/qmediasync/uninstall"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/qmediasync/{action}:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/qmediasync/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/stack/install:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/stack/install"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/status:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/status"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/tunnels:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/tunnels"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/tunnels/{id}:
+    delete:
+      tags: [tools]
+      summary: "DELETE /api/v1/tools/tunnels/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/tunnels/{id}/config:
+    put:
+      tags: [tools]
+      summary: "PUT /api/v1/tools/tunnels/{id}/config"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/tunnels/{id}/install:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/tunnels/{id}/install"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/tunnels/{id}/logs:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/tunnels/{id}/logs"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/tunnels/{id}/{action}:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/tunnels/{id}/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/vertex/install:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/vertex/install"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/vertex/logs:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/vertex/logs"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/vertex/password:
+    get:
+      tags: [tools]
+      summary: "GET /api/v1/tools/vertex/password"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/vertex/uninstall:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/vertex/uninstall"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/vertex/{action}:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/vertex/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/websites:
+    get:
+      tags: [websites]
+      summary: "GET /api/v1/websites"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/adopt:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/adopt"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/default-block:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/default-block"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/discovered:
+    get:
+      tags: [websites]
+      summary: "GET /api/v1/websites/discovered"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/engine/install:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/engine/install"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/engine/uninstall:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/engine/uninstall"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/health:
+    get:
+      tags: [websites]
+      summary: "GET /api/v1/websites/health"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/nginx/reload:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/nginx/reload"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/nginx/test:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/nginx/test"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/preview-conf:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/preview-conf"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/streams:
+    get:
+      tags: [websites]
+      summary: "GET /api/v1/websites/streams"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/streams"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/streams/{id}:
+    delete:
+      tags: [websites]
+      summary: "DELETE /api/v1/websites/streams/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [websites]
+      summary: "PUT /api/v1/websites/streams/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/streams/{id}/toggle:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/streams/{id}/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}:
+    delete:
+      tags: [websites]
+      summary: "DELETE /api/v1/websites/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [websites]
+      summary: "PUT /api/v1/websites/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}/conf:
+    get:
+      tags: [websites]
+      summary: "GET /api/v1/websites/{id}/conf"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [websites]
+      summary: "PUT /api/v1/websites/{id}/conf"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}/deploy-zip:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/{id}/deploy-zip"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}/logs:
+    delete:
+      tags: [websites]
+      summary: "DELETE /api/v1/websites/{id}/logs"
+      responses: { "200": { description: ok } }
+    get:
+      tags: [websites]
+      summary: "GET /api/v1/websites/{id}/logs"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}/logs/stats:
+    get:
+      tags: [websites]
+      summary: "GET /api/v1/websites/{id}/logs/stats"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}/quick-https:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/{id}/quick-https"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}/security:
+    get:
+      tags: [websites]
+      summary: "GET /api/v1/websites/{id}/security"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [websites]
+      summary: "PUT /api/v1/websites/{id}/security"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}/ssl:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/{id}/ssl"
+      responses: { "200": { description: ok } }
+  /api/v1/websites/{id}/toggle:
+    post:
+      tags: [websites]
+      summary: "POST /api/v1/websites/{id}/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/clients:
+    post:
+      tags: [wg]
+      summary: "POST /api/v1/wg/clients"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/clients/{id}:
+    delete:
+      tags: [wg]
+      summary: "DELETE /api/v1/wg/clients/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/clients/{id}/export:
+    get:
+      tags: [wg]
+      summary: "GET /api/v1/wg/clients/{id}/export"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/deploy-ssh:
+    post:
+      tags: [wg]
+      summary: "POST /api/v1/wg/deploy-ssh"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/reconcile:
+    post:
+      tags: [wg]
+      summary: "POST /api/v1/wg/reconcile"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/sync:
+    post:
+      tags: [wg]
+      summary: "POST /api/v1/wg/sync"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/topology:
+    get:
+      tags: [wg]
+      summary: "GET /api/v1/wg/topology"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/traffic:
+    get:
+      tags: [wg]
+      summary: "GET /api/v1/wg/traffic"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/chat/tools:
+    post:
+      tags: [ai]
+      summary: "POST /api/v1/ai/chat/tools"
+      responses: { "200": { description: ok } }
+  /api/v1/streams:
+    get:
+      tags: [streams]
+      summary: "GET /api/v1/streams"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [streams]
+      summary: "POST /api/v1/streams"
+      responses: { "200": { description: ok } }
+  /api/v1/streams/{id}:
+    delete:
+      tags: [streams]
+      summary: "DELETE /api/v1/streams/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [streams]
+      summary: "PUT /api/v1/streams/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/streams/{id}/toggle:
+    post:
+      tags: [streams]
+      summary: "POST /api/v1/streams/{id}/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/system/openapi.yaml:
+    get:
+      tags: [system]
+      summary: "GET /api/v1/system/openapi.yaml"
+      responses: { "200": { description: ok } }
+  /api/v1/wg/config:
+    put:
+      tags: [wg]
+      summary: "PUT /api/v1/wg/config"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/gateway/keys:
+    get:
+      tags: [ai]
+      summary: "GET /api/v1/ai/gateway/keys"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [ai]
+      summary: "POST /api/v1/ai/gateway/keys"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/gateway/keys/{id}:
+    delete:
+      tags: [ai]
+      summary: "DELETE /api/v1/ai/gateway/keys/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/gateway/v1/chat/completions:
+    post:
+      tags: [ai]
+      summary: "POST /api/v1/ai/gateway/v1/chat/completions"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/gateway/v1/models:
+    get:
+      tags: [ai]
+      summary: "GET /api/v1/ai/gateway/v1/models"
+      responses: { "200": { description: ok } }
+  /api/v1/ai/infra/status:
+    get:
+      tags: [ai]
+      summary: "GET /api/v1/ai/infra/status"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/pools:
+    get:
+      tags: [disks]
+      summary: "GET /api/v1/disks/pools"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/pools/snapshots:
+    post:
+      tags: [disks]
+      summary: "POST /api/v1/disks/pools/snapshots"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/stacks/{id}/git-push:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/stacks/{id}/git-push"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/stacks/{id}/git-sync:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/stacks/{id}/git-sync"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins:
+    get:
+      tags: [plugins]
+      summary: "GET /api/v1/plugins"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/external:
+    post:
+      tags: [plugins]
+      summary: "POST /api/v1/plugins/external"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/external/{id}:
+    delete:
+      tags: [plugins]
+      summary: "DELETE /api/v1/plugins/external/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/{id}/toggle:
+    put:
+      tags: [plugins]
+      summary: "PUT /api/v1/plugins/{id}/toggle"
+      responses: { "200": { description: ok } }
+  /api/v1/pve/clusters:
+    get:
+      tags: [pve]
+      summary: "GET /api/v1/pve/clusters"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [pve]
+      summary: "POST /api/v1/pve/clusters"
+      responses: { "200": { description: ok } }
+  /api/v1/pve/clusters/{id}:
+    delete:
+      tags: [pve]
+      summary: "DELETE /api/v1/pve/clusters/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/pve/clusters/{id}/guests:
+    get:
+      tags: [pve]
+      summary: "GET /api/v1/pve/clusters/{id}/guests"
+      responses: { "200": { description: ok } }
+  /api/v1/pve/clusters/{id}/guests/{vmid}/{action}:
+    post:
+      tags: [pve]
+      summary: "POST /api/v1/pve/clusters/{id}/guests/{vmid}/{action}"
+      responses: { "200": { description: ok } }
+  /api/v1/waf/l7/test:
+    post:
+      tags: [waf]
+      summary: "POST /api/v1/waf/l7/test"
+      responses: { "200": { description: ok } }
+  /api/v1/zerotrust/policies:
+    get:
+      tags: [zerotrust]
+      summary: "GET /api/v1/zerotrust/policies"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [zerotrust]
+      summary: "POST /api/v1/zerotrust/policies"
+      responses: { "200": { description: ok } }
+  /api/v1/zerotrust/policies/{id}:
+    delete:
+      tags: [zerotrust]
+      summary: "DELETE /api/v1/zerotrust/policies/{id}"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [zerotrust]
+      summary: "PUT /api/v1/zerotrust/policies/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/zerotrust/tunnels:
+    get:
+      tags: [zerotrust]
+      summary: "GET /api/v1/zerotrust/tunnels"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [zerotrust]
+      summary: "POST /api/v1/zerotrust/tunnels"
+      responses: { "200": { description: ok } }
+  /api/v1/zerotrust/tunnels/{id}:
+    delete:
+      tags: [zerotrust]
+      summary: "DELETE /api/v1/zerotrust/tunnels/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/zerotrust/verify:
+    get:
+      tags: [zerotrust]
+      summary: "GET /api/v1/zerotrust/verify"
+      responses: { "200": { description: ok } }

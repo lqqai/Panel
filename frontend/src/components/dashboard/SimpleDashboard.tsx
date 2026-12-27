@@ -10,8 +10,6 @@ import {
   Lock,
   MemoryStick,
   Network,
-  ShieldAlert,
-  ShieldCheck,
   Unlock,
 } from 'lucide-react'
 import { fmtBps, fmtBytes } from '../../lib/api'
@@ -71,9 +69,7 @@ export function SimpleDashboard({
   publicIP,
   sites,
   containers,
-  summary,
   servicesLoading = false,
-  metaLoaded = true,
   isViewer,
   onNavigate,
 }: {
@@ -112,36 +108,12 @@ export function SimpleDashboard({
   const cpuWarn = cpuPct >= 85
   const cpuFeel = cpuPct < 50 ? t('轻松', 'Easy') : cpuPct < 80 ? t('正常', 'OK') : t('偏忙', 'High')
   const runningApps = containers.filter((c) => c.state === 'running')
-  const sitesMissingHTTPS = sites.filter((s) => s.enabled && !s.https_enabled).length
   const showSkeleton = servicesLoading && sites.length === 0 && runningApps.length === 0
 
   const quotaEnabled = (trafficSum?.limit_bytes || 0) > 0
   const trafficUsed = quotaEnabled
     ? trafficSum?.counted_bytes || 0
     : (trafficSum?.rx_bytes || 0) + (trafficSum?.tx_bytes || 0)
-
-  const attentions: { label: string; cta: string; onClick: () => void }[] = []
-  if (sitesMissingHTTPS > 0) {
-    attentions.push({
-      label: t('{n} 个网站还没开启 HTTPS 安全锁', '{n} site(s) missing HTTPS', { n: sitesMissingHTTPS }),
-      cta: t('去开启', 'Enable'),
-      onClick: () => onNavigate('websites'),
-    })
-  }
-  if (!summary.fwOn) {
-    attentions.push({
-      label: t('主机防火墙尚未开启', 'Firewall is not enabled yet'),
-      cta: t('去设置', 'Configure'),
-      onClick: () => navigateTo('network', 'firewall'),
-    })
-  }
-  if (summary.crons === 0) {
-    attentions.push({
-      label: t('还没有设置定期备份', 'No scheduled backup configured'),
-      cta: t('去备份', 'Backup'),
-      onClick: () => navigateTo('monitors', 'backups'),
-    })
-  }
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto space-y-5 pr-0.5 pb-4">
@@ -151,7 +123,7 @@ export function SimpleDashboard({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+              <span className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
                 <Cpu className="w-4 h-4" />
               </span>
               CPU
@@ -172,7 +144,7 @@ export function SimpleDashboard({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+              <span className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
                 <MemoryStick className="w-4 h-4" />
               </span>
               {t('内存', 'Memory')}
@@ -195,7 +167,7 @@ export function SimpleDashboard({
         >
           <div className="flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+              <span className="w-8 h-8 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400">
                 <HardDrive className="w-4 h-4" />
               </span>
               {t('硬盘', 'Disk')}
@@ -218,7 +190,7 @@ export function SimpleDashboard({
         >
           <div className="flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+              <span className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
                 <Network className="w-4 h-4" />
               </span>
               {t('网络', 'Network')}
@@ -445,35 +417,6 @@ export function SimpleDashboard({
           </div>
         )}
       </section>
-
-      {/* Bottom Slim Attention Bar — only render after meta loaded to avoid false flashes */}
-      {metaLoaded &&
-        (attentions.length === 0 ? (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 flex items-center gap-2 text-[12.5px] text-emerald-700 dark:text-emerald-300">
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>{t('安全与备份状态良好，暂时没有需要处理的事项。', 'Everything looks secure and backed up.')}</span>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
-            <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-amber-700 dark:text-amber-300">
-              <ShieldAlert className="w-4 h-4" />
-              <span>{t('建议顺手处理 ({n})', 'Recommended ({n})', { n: attentions.length })}</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {attentions.map((a, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border)] text-[12.5px]"
-                >
-                  <span>{a.label}</span>
-                  <Button size="sm" variant="outline" onPress={a.onClick}>
-                    {a.cta}
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
     </div>
   )
 }

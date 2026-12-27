@@ -66,6 +66,8 @@ function drawDualLineChart(
   fixedMax?: number,
   skin?: 'white' | 'black',
   hoverIdx?: number | null,
+  primaryHex?: string,
+  secondaryHex?: string,
 ) {
   if (!canvas) return
   const ctx = canvas.getContext('2d')
@@ -81,10 +83,10 @@ function drawDualLineChart(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, w, h)
 
-  const fg = skin === 'black' ? '#e4e4e7' : '#0b0b0c'
-  const fgSecondary = skin === 'black' ? '#71717a' : '#8b93a2'
-  const muted = skin === 'black' ? '#71717a' : '#7e828c'
-  const grid = skin === 'black' ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'
+  const fg = primaryHex || (skin === 'black' ? '#3b82f6' : '#2563eb')
+  const fgSecondary = secondaryHex || (skin === 'black' ? '#a78bfa' : '#7c3aed')
+  const muted = skin === 'black' ? '#94a3b8' : '#64748b'
+  const grid = skin === 'black' ? 'rgba(148,163,184,0.10)' : 'rgba(15,23,42,0.06)'
 
   const padL = 44
   const padR = 10
@@ -156,10 +158,30 @@ function drawDualLineChart(
   ctx.stroke()
   ctx.restore()
 
-  // Primary smooth curve
+  // Primary smooth curve with subtle area fill
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(coordsA[0].x, padT + ph)
+  for (let i = 0; i < coordsA.length; i++) {
+    if (i === 0) {
+      ctx.lineTo(coordsA[0].x, coordsA[0].y)
+    } else {
+      const p0 = coordsA[i - 1]
+      const p1 = coordsA[i]
+      const cx = (p0.x + p1.x) / 2
+      ctx.bezierCurveTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+    }
+  }
+  ctx.lineTo(coordsA[coordsA.length - 1].x, padT + ph)
+  ctx.closePath()
+  ctx.globalAlpha = skin === 'black' ? 0.14 : 0.10
+  ctx.fillStyle = fg
+  ctx.fill()
+  ctx.restore()
+
   ctx.save()
   ctx.strokeStyle = fg
-  ctx.lineWidth = 2
+  ctx.lineWidth = 2.1
   traceSmooth(coordsA)
   ctx.stroke()
   ctx.restore()
@@ -428,8 +450,12 @@ export function DashboardView({
 
   useEffect(() => {
     const drawAll = () => {
-      drawDualLineChart(cpuCanvasRef.current, series, (s) => s.cpu_pct, (s) => s.mem_pct, 100, skin, cpuHover)
-      drawDualLineChart(netCanvasRef.current, series, (s) => s.net_tx_bps, (s) => s.net_rx_bps, undefined, skin, netHover)
+      const cpuCol = skin === 'black' ? '#60a5fa' : '#2563eb'
+      const memCol = skin === 'black' ? '#a78bfa' : '#7c3aed'
+      const txCol = skin === 'black' ? '#38bdf8' : '#0284c7'
+      const rxCol = skin === 'black' ? '#34d399' : '#059669'
+      drawDualLineChart(cpuCanvasRef.current, series, (s) => s.cpu_pct, (s) => s.mem_pct, 100, skin, cpuHover, cpuCol, memCol)
+      drawDualLineChart(netCanvasRef.current, series, (s) => s.net_tx_bps, (s) => s.net_rx_bps, undefined, skin, netHover, txCol, rxCol)
     }
     drawAll()
     window.addEventListener('resize', drawAll)
@@ -488,7 +514,7 @@ export function DashboardView({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+              <span className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
                 <Cpu className="w-4 h-4" />
               </span>
               CPU
@@ -502,7 +528,7 @@ export function DashboardView({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+              <span className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
                 <MemoryStick className="w-4 h-4" />
               </span>
               {t('内存', 'Memory')}
@@ -518,7 +544,7 @@ export function DashboardView({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+              <span className="w-8 h-8 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-400">
                 <Activity className="w-4 h-4" />
               </span>
               {t('负载 (1/5/15)', 'Load (1/5/15)')}
@@ -534,7 +560,7 @@ export function DashboardView({
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
           <div className="flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
             <span className="flex items-center gap-2 font-medium">
-              <span className="w-8 h-8 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--text)]">
+              <span className="w-8 h-8 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400">
                 <HardDrive className="w-4 h-4" />
               </span>
               {t('磁盘 /', 'Disk /')}
@@ -588,8 +614,8 @@ export function DashboardView({
             />
             {cpuHoverSample && (
               <div className="pointer-events-none absolute top-1 right-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 backdrop-blur px-2.5 py-1.5 shadow-md text-[11px] mono flex items-center gap-3">
-                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />CPU {cpuHoverSample.cpu_pct.toFixed(1)}%</span>
-                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />{t('内存', 'MEM')} {cpuHoverSample.mem_pct.toFixed(1)}%</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />CPU {cpuHoverSample.cpu_pct.toFixed(1)}%</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-violet-600 dark:bg-violet-400" />{t('内存', 'MEM')} {cpuHoverSample.mem_pct.toFixed(1)}%</span>
               </div>
             )}
           </div>
@@ -614,8 +640,8 @@ export function DashboardView({
             />
             {netHoverSample && (
               <div className="pointer-events-none absolute top-1 right-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 backdrop-blur px-2.5 py-1.5 shadow-md text-[11px] mono flex items-center gap-3">
-                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />{t('上传', 'TX')} {fmtBps(netHoverSample.net_tx_bps)}</span>
-                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />{t('下载', 'RX')} {fmtBps(netHoverSample.net_rx_bps)}</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-sky-600 dark:bg-sky-400" />{t('上传', 'TX')} {fmtBps(netHoverSample.net_tx_bps)}</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />{t('下载', 'RX')} {fmtBps(netHoverSample.net_rx_bps)}</span>
               </div>
             )}
           </div>
@@ -774,7 +800,13 @@ export function DashboardView({
                       className="px-4 sm:px-5 py-2.5 flex items-center justify-between gap-4 hover:bg-[var(--surface-hover)]/40 transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className="w-5 h-5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] mono text-[10.5px] text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                        <span
+                          className={`w-5 h-5 rounded-md border mono text-[10.5px] font-medium flex items-center justify-center shrink-0 ${
+                            idx === 0
+                              ? 'bg-[var(--accent-soft)] border-blue-500/25 text-[var(--accent-soft-fg)]'
+                              : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-muted)]'
+                          }`}
+                        >
                           {idx + 1}
                         </span>
                         <div className="min-w-0">
@@ -788,7 +820,7 @@ export function DashboardView({
                         <div className="hidden sm:flex items-center gap-2.5 w-36 md:w-44">
                           <div className="flex-1 h-1.5 rounded-full bg-[var(--surface-2)] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[var(--text)] transition-all duration-300"
+                              className="h-full rounded-full bg-[var(--accent-bg)] transition-all duration-300"
                               style={{ width: `${pct}%` }}
                             />
                           </div>

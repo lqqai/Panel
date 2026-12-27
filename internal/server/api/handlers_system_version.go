@@ -237,7 +237,7 @@ func (s *Server) checkLatestVersion(ctx context.Context, force bool) cachedVersi
 	s.verCheckMu.RLock()
 	cur := s.verCache
 	s.verCheckMu.RUnlock()
-	if !force && cur.Repo == repo && !cur.CheckedAt.IsZero() && time.Since(cur.CheckedAt) < 15*time.Minute {
+	if !force && cur.Repo == repo && !cur.CheckedAt.IsZero() && time.Since(cur.CheckedAt) < 5*time.Minute {
 		cur.HasUpdate = computeHasUpdate(version.Version, version.BuildTime, cur.LatestVersion, cur.PublishedAt)
 		return cur
 	}
@@ -296,7 +296,7 @@ func (s *Server) startVersionCheckScheduler() {
 		select {
 		case <-s.pruneStop:
 			return
-		case <-time.After(20 * time.Second):
+		case <-time.After(3 * time.Second):
 		}
 		runOnce := func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -322,7 +322,7 @@ func (s *Server) startVersionCheckScheduler() {
 			}
 		}
 		runOnce()
-		ticker := time.NewTicker(30 * time.Minute)
+		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()
 		for {
 			select {
@@ -368,6 +368,13 @@ func (s *Server) handleSystemVersion(w http.ResponseWriter, r *http.Request) {
 		s.verCheckMu.RUnlock()
 		if chk.LatestVersion != "" {
 			chk.HasUpdate = computeHasUpdate(version.Version, version.BuildTime, chk.LatestVersion, chk.PublishedAt)
+		}
+		if !s.isAgentMode && (chk.CheckedAt.IsZero() || time.Since(chk.CheckedAt) >= 5*time.Minute) {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+				defer cancel()
+				s.checkLatestVersion(ctx, false)
+			}()
 		}
 	}
 	if chk.LatestVersion != "" {

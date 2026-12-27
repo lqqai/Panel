@@ -128,6 +128,7 @@ export function SettingsView({
   const [showErrorBanner, setShowErrorBanner] = useState(false)
   const updPollRef = useRef<number | null>(null)
   const updRetryRef = useRef(0)
+  const autoReloadRef = useRef<number | null>(null)
 
   const [uninstallModal, setUninstallModal] = useState(false)
   const [keepData, setKeepData] = useState(false)
@@ -221,7 +222,13 @@ export function SettingsView({
   }
 
   useEffect(() => {
-    return () => stopUpdatePolling()
+    return () => {
+      stopUpdatePolling()
+      if (autoReloadRef.current !== null) {
+        window.clearTimeout(autoReloadRef.current)
+        autoReloadRef.current = null
+      }
+    }
   }, [])
 
   const clearStoredUpdateId = () => {
@@ -268,7 +275,12 @@ export function SettingsView({
         setShowErrorBanner(false)
         setShowDoneBanner(true)
         await refreshVersionAfterDone(res)
-        toast(t('面板更新完成', 'Panel update completed'))
+        toast(t('面板更新完成，正在自动刷新页面...', 'Panel updated, reloading page...'))
+        if (autoReloadRef.current === null) {
+          autoReloadRef.current = window.setTimeout(() => {
+            window.location.reload()
+          }, 1000)
+        }
       } else if (res.status === 'failed') {
         stopUpdatePolling()
         clearStoredUpdateId()

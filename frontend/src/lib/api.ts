@@ -178,7 +178,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
         const activeLang = detectLang()
         const errCode = parsed?.code ?? res.status
         const rawMsg = parsed?.message || res.statusText
-        const displayMsg = activeLang === 'en' ? translateErrorCode('en', errCode, rawMsg) : rawMsg
+        const displayMsg = activeLang !== 'zh' ? translateErrorCode(activeLang, errCode, rawMsg) : rawMsg
         throw new ApiError(
           sanitizeErrorMessage(displayMsg, res.status, res.statusText),
           errCode,

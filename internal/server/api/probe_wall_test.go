@@ -51,11 +51,14 @@ func TestProbeWallPublicAndEmbedCSP(t *testing.T) {
 		t.Fatalf("expected frame-ancestors * on embed, got %q", errRec.Header().Get("Content-Security-Policy"))
 	}
 
-	// 4. Separate JS route served with application/javascript
+	// 4. Separate JS route served with application/javascript and inline SVG flag renderer
 	jrr := httptest.NewRecorder()
 	h.ServeHTTP(jrr, httptest.NewRequest(http.MethodGet, "/probe/app.js", nil))
 	if jrr.Code != http.StatusOK || !strings.Contains(jrr.Header().Get("Content-Type"), "javascript") {
 		t.Fatalf("expected /probe/app.js 200 JS, got %d %s", jrr.Code, jrr.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(jrr.Body.String(), "flagSVG") {
+		t.Fatalf("expected /probe/app.js to include flagSVG renderer")
 	}
 
 	// 5. Disable probe wall => 404

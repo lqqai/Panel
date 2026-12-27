@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { EN_DICT, ERROR_CODE_EN } from './locales/en'
 import { EN_PATTERNS } from './locales/en.extra'
+import { JA_DICT, JA_ERROR_CODE, JA_PATTERNS } from './locales/ja'
 import { KEYED_MESSAGES, SupportedLocale } from './locales/messages'
+import { toTraditionalZh } from './locales/zhTW'
 
 export type Lang = SupportedLocale
 
@@ -57,16 +59,13 @@ const NUMERIC_VARS = new Set(['n', 'm', 'h', 'v', 'ms', 'days', 'limit', 'left',
 interface CompiledPattern {
   re: RegExp
   names: string[]
-  en: string
+  out: string
   literalLen: number
 }
 
-let compiledPatterns: CompiledPattern[] | null = null
-
-function getPatterns(): CompiledPattern[] {
-  if (compiledPatterns) return compiledPatterns
+function compilePatternTable(table: Record<string, string>): CompiledPattern[] {
   const list: CompiledPattern[] = []
-  for (const [zh, en] of Object.entries(EN_PATTERNS)) {
+  for (const [zh, target] of Object.entries(table)) {
     const names: string[] = []
     let literalLen = 0
     const src = zh
@@ -81,47 +80,77 @@ function getPatterns(): CompiledPattern[] {
         return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       })
       .join('')
-    list.push({ re: new RegExp(`^${src}$`), names, en, literalLen })
+    list.push({ re: new RegExp(`^${src}$`), names, out: target, literalLen })
   }
-  // Most specific (longest literal text) first.
   list.sort((a, b) => b.literalLen - a.literalLen)
-  compiledPatterns = list
   return list
 }
 
-function translateWithPatterns(msg: string, depth: number): string | undefined {
-  for (const p of getPatterns()) {
+let compiledEnPatterns: CompiledPattern[] | null = null
+let compiledJaPatterns: CompiledPattern[] | null = null
+
+function getEnPatterns(): CompiledPattern[] {
+  if (!compiledEnPatterns) compiledEnPatterns = compilePatternTable(EN_PATTERNS)
+  return compiledEnPatterns
+}
+
+function getJaPatterns(): CompiledPattern[] {
+  if (!compiledJaPatterns) compiledJaPatterns = compilePatternTable(JA_PATTERNS)
+  return compiledJaPatterns
+}
+
+function matchPatterns(patterns: CompiledPattern[], msg: string, lang: 'en' | 'ja', depth: number): string | undefined {
+  for (const p of patterns) {
     const m = p.re.exec(msg)
     if (!m) continue
     const vars: Record<string, string> = {}
     p.names.forEach((name, i) => {
       const raw = m[i + 1]
-      vars[name] = name.endsWith('Msg') && depth < 3 ? translateDynamic('en', raw, depth + 1) : raw
+      vars[name] = name.endsWith('Msg') && depth < 3 ? translateDynamic(lang, raw, depth + 1) : raw
     })
-    return p.en.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : `{${k}}`))
+    return p.out.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : `{${k}}`))
   }
   return undefined
 }
 
 /**
  * Translate a Chinese message coming from the backend or built dynamically.
- * Lookup order: exact EN_DICT entry -> EN_PATTERNS template. Unknown messages are returned unchanged.
  */
 export function translateDynamic(lang: Lang, msg: string, depth = 0): string {
   if (lang === 'zh' || !msg) return msg
-  if (hasOwn(EN_DICT, msg)) return EN_DICT[msg]
+  if (lang === 'zh-TW') return toTraditionalZh(msg)
   const trimmed = msg.trim()
+  if (lang === 'ja') {
+    if (hasOwn(JA_DICT, msg)) return JA_DICT[msg]
+    if (trimmed !== msg && hasOwn(JA_DICT, trimmed)) return JA_DICT[trimmed]
+    const jaHit = matchPatterns(getJaPatterns(), trimmed, 'ja', depth)
+    if (jaHit) return jaHit
+    if (!HAN_RE.test(trimmed)) return msg
+    return translateDynamic('en', msg, depth)
+  }
+  if (hasOwn(EN_DICT, msg)) return EN_DICT[msg]
   if (trimmed !== msg && hasOwn(EN_DICT, trimmed)) return EN_DICT[trimmed]
   if (!HAN_RE.test(trimmed)) return msg
-  return translateWithPatterns(trimmed, depth) ?? msg
+  return matchPatterns(getEnPatterns(), trimmed, 'en', depth) ?? msg
 }
 
 /**
  * Pick the message to show for an API error.
- * English mode: keep the backend message when it is already English, translate known Chinese
- * messages, otherwise fall back to a generic text for the error code.
  */
 export function translateErrorCode(lang: Lang, code?: number, fallback?: string): string {
+  if (lang === 'zh-TW') {
+    return toTraditionalZh(fallback || '请求失败')
+  }
+  if (lang === 'ja') {
+    const fb = (fallback || '').trim()
+    if (fb) {
+      const tr = translateDynamic('ja', fb)
+      if (tr !== fb) return tr
+      if (!HAN_RE.test(tr)) return tr
+    }
+    if (code && JA_ERROR_CODE[code]) return JA_ERROR_CODE[code]
+    return translateErrorCode('en', code, fallback)
+  }
   if (lang === 'en') {
     const fb = (fallback || '').trim()
     if (fb) {
@@ -157,7 +186,6 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = lang === 'en' ? 'en' : lang === 'ja' ? 'ja' : lang === 'zh-TW' ? 'zh-TW' : 'zh-CN'
   }, [lang])
 
-  // Only an explicit choice is persisted; until then the UI keeps following the browser language.
   const setLang = useCallback((l: Lang) => {
     setLangState(l)
     try {
@@ -175,13 +203,27 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   const t = useCallback(
     (zh: string, enOrVars?: string | Record<string, string | number>, vars?: Record<string, string | number>) => {
-      if (typeof enOrVars === 'string') {
-        const useEn = lang === 'en' || lang === 'ja'
-        const base = useEn ? enOrVars : zh
-        return interpolate(base, vars)
+      const actualVars = typeof enOrVars === 'string' ? vars : enOrVars
+      if (lang === 'zh') {
+        return interpolate(zh, actualVars)
       }
-      const useEn = lang === 'en' || lang === 'ja'
-      const base = useEn ? (EN_DICT[zh] ?? zh) : zh
+      if (lang === 'zh-TW') {
+        return interpolate(toTraditionalZh(zh), actualVars)
+      }
+      if (lang === 'ja') {
+        if (hasOwn(JA_DICT, zh)) {
+          return interpolate(JA_DICT[zh], actualVars)
+        }
+        if (hasOwn(JA_PATTERNS, zh)) {
+          return interpolate(JA_PATTERNS[zh], actualVars)
+        }
+        const fallbackEn = typeof enOrVars === 'string' ? enOrVars : (EN_DICT[zh] ?? zh)
+        return interpolate(fallbackEn, actualVars)
+      }
+      if (typeof enOrVars === 'string') {
+        return interpolate(enOrVars, vars)
+      }
+      const base = EN_DICT[zh] ?? zh
       return interpolate(base, enOrVars)
     },
     [lang],

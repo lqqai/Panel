@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, Chip, Input, Label, Spinner } from '@heroui/react'
+import { Button, Card, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import {
   Activity,
   Copy,
@@ -684,12 +684,12 @@ export function NodeQualityModal({
                   {customAuth === 'key' && (
                     <div className="space-y-1">
                       <Label className="text-[11px] text-[var(--text-muted)]">{t('私钥内容 (PEM / OpenSSH)', 'Private Key (PEM / OpenSSH)')}</Label>
-                      <textarea
+                      <TextArea
                         rows={4}
                         value={customKey}
                         onChange={(e) => setCustomKey(e.target.value)}
                         placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                        className="w-full p-2.5 rounded-lg bg-[var(--field-background)] text-[var(--field-foreground)] border border-[var(--border)] mono text-[11px] outline-none focus:border-[var(--border-strong)]"
+                        className="w-full mono text-[11px]"
                       />
                     </div>
                   )}

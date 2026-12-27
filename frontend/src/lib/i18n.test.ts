@@ -68,6 +68,16 @@ describe('detectLang', () => {
     expect(detectLang()).toBe('ja')
   })
 
+  it('translates dynamic messages and errors for Traditional Chinese and Japanese', () => {
+    expect(translateDynamic('zh-TW', '服务器配置与网络日志已保存')).toContain('伺服器')
+    expect(translateDynamic('zh-TW', '服务器配置与网络日志已保存')).toContain('網路')
+    expect(translateDynamic('zh-TW', '服务器配置与网络日志已保存')).toContain('日誌')
+    expect(translateErrorCode('zh-TW', 40304, '只读账户无权修改设置')).toContain('唯讀')
+    expect(translateDynamic('ja', '概览')).toBe('概要')
+    expect(translateDynamic('ja', '升级完成，正在自动刷新页面...')).toContain('自動で再読み込み')
+    expect(translateErrorCode('ja', 40304, '未收录错误')).toContain('権限')
+  })
+
   it('lets an explicit stored choice override the browser language', () => {
     setNavigatorLanguages(['en-US'])
     localStorage.setItem('panel-lang', 'zh')

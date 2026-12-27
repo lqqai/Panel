@@ -12,6 +12,7 @@ import {
   Skeleton,
   Spinner,
   Switch,
+  Tabs,
 } from '@heroui/react'
 import { X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
@@ -103,11 +104,14 @@ export function HeroTabs({
 }) {
   const isSecondary = variant === 'secondary'
   return (
-    <div
+    <Tabs
+      selectedKey={value}
+      onSelectionChange={(k) => {
+        if (k != null) onChange(String(k))
+      }}
       className={`${fullWidth ? 'flex w-full' : 'inline-flex'} max-w-full overflow-x-auto no-scrollbar align-middle ${className}`}
     >
-      <div
-        role="tablist"
+      <Tabs.List
         className={`${fullWidth ? 'flex w-full' : 'inline-flex w-max'} items-center flex-nowrap border border-[var(--border)] ${
           isSecondary ? 'bg-[var(--bg-elevated)] p-0.5 rounded-xl gap-0.5' : 'bg-[var(--surface-2)] p-1 rounded-2xl gap-1'
         }`}
@@ -115,27 +119,23 @@ export function HeroTabs({
         {items.map((it) => {
           const selected = it.key === value
           return (
-            <button
+            <Tabs.Tab
               key={it.key}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              data-selected={selected ? 'true' : 'false'}
-              onClick={() => onChange(it.key)}
+              id={it.key}
               className={`${fullWidth ? 'flex-1 justify-center' : 'shrink-0 justify-center'} ${
                 isSecondary ? 'h-7 px-3 text-[12px] rounded-lg' : 'h-8 px-3.5 text-[13px] rounded-xl'
-              } font-medium whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 transition-colors select-none ${
+              } relative font-medium whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 transition-colors select-none outline-none ${
                 selected
                   ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-xs'
-                  : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]/60'
+                  : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]/80'
               }`}
             >
               {it.label}
-            </button>
+            </Tabs.Tab>
           )
         })}
-      </div>
-    </div>
+      </Tabs.List>
+    </Tabs>
   )
 }
 
@@ -534,10 +534,12 @@ export function HeroProgress({
   className?: string
 }) {
   const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0))
+  const fillCls =
+    clamped >= 92 ? 'bg-rose-500' : clamped >= 80 ? 'bg-amber-500' : 'bg-[var(--accent-bg)]'
   return (
     <ProgressBar value={clamped} aria-label={ariaLabel} size="sm" className={className}>
       <ProgressBar.Track className="h-2 bg-[var(--surface-2)] rounded-full overflow-hidden">
-        <ProgressBar.Fill className="h-full bg-[var(--text)] rounded-full transition-all duration-300" />
+        <ProgressBar.Fill className={`h-full ${fillCls} rounded-full transition-all duration-300`} />
       </ProgressBar.Track>
     </ProgressBar>
   )

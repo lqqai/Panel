@@ -34,6 +34,7 @@ export default defineConfig({
             { name: 'vendor-icons', test: /[\\/]node_modules[\\/]lucide-react[\\/]/ },
             { name: 'vendor-xterm', test: /[\\/]node_modules[\\/]@xterm[\\/]/ },
             { name: 'vendor-yaml', test: /[\\/]node_modules[\\/]yaml[\\/]/ },
+            { name: 'vendor-echarts', test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/ },
           ],
         },
       },

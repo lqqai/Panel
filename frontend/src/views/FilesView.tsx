@@ -1192,7 +1192,9 @@ export function FilesView({
                 <div
                   key={tk}
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] mono cursor-pointer ${
-                    tk === activeTabKey ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)]' : 'panel-badge'
+                    tk === activeTabKey
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)]'
+                      : 'bg-[var(--surface-2)] text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--text)]'
                   }`}
                   onClick={() => setActiveTabKey(tk)}
                 >

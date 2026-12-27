@@ -46,7 +46,7 @@ export function ApiKeysCard({
   toast: (m: string, err?: boolean) => void
   onReload: () => void
 }) {
-  const { lang, t } = useI18n()
+  const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const [name, setName] = useState('github-actions')
   const [scopes, setScopes] = useState<string[]>(['*'])
@@ -126,7 +126,7 @@ export function ApiKeysCard({
               key={opt.key}
               checked={scopes.includes(opt.key)}
               onChange={(checked) => toggleScope(opt.key, checked)}
-              label={lang === 'zh' ? opt.labelZh : opt.labelEn}
+              label={t(opt.labelZh, opt.labelEn)}
             />
           ))}
         </div>

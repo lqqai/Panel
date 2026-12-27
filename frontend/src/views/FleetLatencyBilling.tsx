@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Chip, Input, Label } from '@heroui/react'
+import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
 import { Download, RefreshCw } from 'lucide-react'
 import { api, fmtTime } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -170,8 +170,8 @@ export function FleetLatencyTab({ toast, isViewer }: { toast: (m: string, err?: 
             }}
           />
           <Label className="text-[11px]">{t('每行一个目标，格式：名称=IP/域名 或 域名:端口 (自动 TCPing)', 'One target per line: name=host or host:port (auto TCPing)')}</Label>
-          <textarea
-            className="w-full min-h-[80px] rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2 mono text-[11px]"
+          <TextArea
+            className="w-full min-h-[80px] mono text-[11px]"
             value={targetEdit}
             onChange={(e) => setTargetEdit(e.target.value)}
           />

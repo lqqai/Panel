@@ -46,7 +46,8 @@ import { PanelLogo } from './PanelLogo'
 import { TaskItem, TasksDrawer } from './TasksDrawer'
 import { CountryFlag } from './CountryFlag'
 import { MobileAppShell } from './mobile/MobileAppShell'
-import { HeroSelect, HeroTabs, Modal } from './UiPrimitives'
+import { HeroProgress, HeroSelect, HeroTabs, Modal } from './UiPrimitives'
+import { ACTIVE_UPDATE_STORAGE_KEY, SystemUpdateStatus } from './settings/SettingsSystemTab'
 
 export type { TaskItem }
 
@@ -199,7 +200,19 @@ export function Shell({
     release_notes?: string
     checked_at?: number
     has_update?: boolean
+    in_container?: boolean
+    update_repo?: string
+    update_url?: string
+    is_agent?: boolean
   } | null>(null)
+  const [bannerUpd, setBannerUpd] = useState<{
+    status: 'idle' | 'running' | 'restarting' | 'done' | 'failed'
+    progress: number
+    stage: string
+  }>({ status: 'idle', progress: 0, stage: '' })
+  const bannerUpdPollRef = useRef<number | null>(null)
+  const bannerUpdRetryRef = useRef(0)
+  const bannerReloadRef = useRef<number | null>(null)
   const [verDismissedKey, setVerDismissedKey] = useState(() => {
     try {
       return sessionStorage.getItem('panel:ver-dismissed') || ''
@@ -349,6 +362,144 @@ export function Shell({
     }
   }, [])
 
+  const stopBannerPolling = () => {
+    if (bannerUpdPollRef.current !== null) {
+      window.clearInterval(bannerUpdPollRef.current)
+      bannerUpdPollRef.current = null
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      stopBannerPolling()
+      if (bannerReloadRef.current !== null) {
+        window.clearTimeout(bannerReloadRef.current)
+        bannerReloadRef.current = null
+      }
+    }
+  }, [])
+
+  const pollBannerUpdateOnce = async () => {
+    try {
+      const res = await api<SystemUpdateStatus>('/api/v1/system/update/status', {
+        nodeId: 'local',
+        silentError: true,
+      })
+      bannerUpdRetryRef.current = 0
+      if (res.status === 'done') {
+        stopBannerPolling()
+        try {
+          sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
+        } catch {
+          // ignore
+        }
+        setBannerUpd({
+          status: 'done',
+          progress: 100,
+          stage: t('升级完成，正在自动刷新页面...', 'Update complete, reloading page...'),
+        })
+        notifyToast(t('升级完成，正在自动刷新页面...', 'Update complete, reloading page...'))
+        if (bannerReloadRef.current === null) {
+          bannerReloadRef.current = window.setTimeout(() => {
+            window.location.reload()
+          }, 800)
+        }
+      } else if (res.status === 'failed') {
+        stopBannerPolling()
+        try {
+          sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
+        } catch {
+          // ignore
+        }
+        const msg = res.stage || t('面板升级失败', 'Panel update failed')
+        setBannerUpd({ status: 'failed', progress: 100, stage: msg })
+        notifyToast(msg, true)
+      } else if (res.status === 'running' || res.status === 'uploading' || res.status === 'restarting') {
+        setBannerUpd({
+          status: 'running',
+          progress: Math.max(10, Math.round(res.progress || 12)),
+          stage: res.stage || t('正在下载并应用更新...', 'Downloading and applying update...'),
+        })
+      } else {
+        stopBannerPolling()
+        try {
+          sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
+        } catch {
+          // ignore
+        }
+        setBannerUpd({ status: 'idle', progress: 0, stage: '' })
+      }
+    } catch {
+      bannerUpdRetryRef.current += 1
+      if (bannerUpdRetryRef.current > 60) {
+        stopBannerPolling()
+        try {
+          sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
+        } catch {
+          // ignore
+        }
+        setBannerUpd({
+          status: 'failed',
+          progress: 100,
+          stage: t('等待服务重启超时，请检查 SSH 日志', 'Timed out waiting for restart'),
+        })
+        return
+      }
+      setBannerUpd((prev) => ({
+        status: 'restarting',
+        progress: Math.max(prev.progress, 78),
+        stage: t('正在重启服务并等待恢复...', 'Restarting service...'),
+      }))
+    }
+  }
+
+  const startBannerPolling = () => {
+    stopBannerPolling()
+    bannerUpdRetryRef.current = 0
+    void pollBannerUpdateOnce()
+    bannerUpdPollRef.current = window.setInterval(() => {
+      void pollBannerUpdateOnce()
+    }, 1500)
+  }
+
+  const triggerQuickUpdate = async () => {
+    if (sysVer?.in_container) {
+      navigateTo('settings', 'about')
+      return
+    }
+    setBannerUpd({
+      status: 'running',
+      progress: 12,
+      stage: t('正在初始化升级任务...', 'Initializing update...'),
+    })
+    try {
+      const res = await api<{ id?: string; message?: string }>('/api/v1/system/update', {
+        method: 'POST',
+        confirm: true,
+        nodeId: 'local',
+        body: JSON.stringify({
+          repo: (sysVer?.update_repo || '').trim(),
+          url: (sysVer?.update_url || '').trim(),
+        }),
+      })
+      if (res?.id) {
+        try {
+          sessionStorage.setItem(ACTIVE_UPDATE_STORAGE_KEY, res.id)
+        } catch {
+          // ignore
+        }
+      }
+      startBannerPolling()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      setBannerUpd({
+        status: 'failed',
+        progress: 100,
+        stage: msg || t('发起升级失败', 'Failed to start update'),
+      })
+    }
+  }
+
   const refreshSystemVersion = (forceCheck = false) => {
     const path = forceCheck ? '/api/v1/system/version?check=1' : '/api/v1/system/version'
     api<{
@@ -360,6 +511,10 @@ export function Shell({
       release_notes?: string
       checked_at?: number
       has_update?: boolean
+      in_container?: boolean
+      update_repo?: string
+      update_url?: string
+      is_agent?: boolean
     }>(path, {
       nodeId: 'local',
       silentError: true,
@@ -367,8 +522,8 @@ export function Shell({
       .then((res) => {
         if (!res) return
         setSysVer((prev) => ({ ...prev, ...res }))
-        if (!forceCheck && !isViewer && !res.checked_at && typeof window !== 'undefined' && !sessionStorage.getItem('panel:ver-checked')) {
-          sessionStorage.setItem('panel:ver-checked', '1')
+        const isStale = !res.checked_at || Date.now() / 1000 - res.checked_at > 300
+        if (!forceCheck && !isViewer && isStale) {
           refreshSystemVersion(true)
         }
       })
@@ -377,6 +532,26 @@ export function Shell({
 
   useEffect(() => {
     refreshSystemVersion(false)
+    if (!isViewer) {
+      let activeId = ''
+      try {
+        activeId = sessionStorage.getItem(ACTIVE_UPDATE_STORAGE_KEY) || ''
+      } catch {
+        activeId = ''
+      }
+      void api<SystemUpdateStatus>('/api/v1/system/update/status', {
+        nodeId: 'local',
+        silentError: true,
+      })
+        .then((st) => {
+          if (st && (st.status === 'running' || st.status === 'uploading')) {
+            startBannerPolling()
+          }
+        })
+        .catch(() => {
+          if (activeId) startBannerPolling()
+        })
+    }
     const onVerUpdated = (ev: Event) => {
       const detail = (ev as CustomEvent<{
         version?: string
@@ -387,6 +562,10 @@ export function Shell({
         release_notes?: string
         checked_at?: number
         has_update?: boolean
+        in_container?: boolean
+        update_repo?: string
+        update_url?: string
+        is_agent?: boolean
       } | undefined>).detail
       if (detail) setSysVer((prev) => ({ ...prev, ...detail }))
     }
@@ -397,7 +576,7 @@ export function Shell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isViewer])
 
-  useVisibilityInterval(() => refreshSystemVersion(false), isViewer ? null : 10 * 60 * 1000)
+  useVisibilityInterval(() => refreshSystemVersion(false), isViewer ? null : 3 * 60 * 1000)
 
   useEffect(() => {
     if (aiExternalPrompt) {
@@ -648,8 +827,11 @@ export function Shell({
           hasUpdate={hasUpdate}
           latestVersion={sysVer?.latest_version}
           showUpdateBanner={showUpdateBanner}
+          updatingPanel={bannerUpd.status === 'running' || bannerUpd.status === 'restarting' || bannerUpd.status === 'done'}
+          updateProgress={bannerUpd.progress}
+          updateStage={bannerUpd.stage}
           onDismissUpdate={dismissUpdateBanner}
-          onGoUpdate={() => navigateTo('settings', 'about')}
+          onGoUpdate={() => void triggerQuickUpdate()}
           onOpenAI={() => {
             setTasksOpen(false)
             setAiOpen(true)
@@ -890,27 +1072,75 @@ export function Shell({
         </div>
       </header>
 
-      {/* New Panel Version Available Banner */}
-      {showUpdateBanner && (
-        <div className="shrink-0 px-4 py-1.5 bg-[var(--surface-2)] border-b border-[var(--border-strong)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
-          <span className="inline-flex items-center gap-2 text-[var(--text)]">
-            <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-            <span>
-              {t('发现 Panel 新版本 {latest}（当前 {cur}）', 'Panel update available: {latest} (current {cur})', {
-                latest: sysVer?.latest_version || '',
-                cur: verText,
-              })}
+      {/* New Panel Version Available / Direct One-Click Upgrade Banner */}
+      {!isViewer && (showUpdateBanner || bannerUpd.status !== 'idle') && (
+        bannerUpd.status === 'running' || bannerUpd.status === 'restarting' || bannerUpd.status === 'done' ? (
+          <div
+            role="status"
+            className="shrink-0 px-4 py-2 bg-[var(--surface-2)] border-b border-[var(--border-strong)] flex flex-wrap items-center justify-between gap-3 text-[12px]"
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <span className="inline-block w-2 h-2 rounded-full bg-[var(--text)] animate-pulse shrink-0" />
+              <span className="truncate font-medium">{bannerUpd.stage}</span>
             </span>
-          </span>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="primary" onPress={() => navigateTo('settings', 'about')}>
-              {t('前往更新', 'Update Now')}
-            </Button>
-            <Button size="sm" variant="ghost" isIconOnly aria-label={t('忽略提示', 'Dismiss')} onPress={dismissUpdateBanner}>
-              <X className="w-3.5 h-3.5" />
-            </Button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <HeroProgress value={bannerUpd.progress} ariaLabel={t('系统升级进度', 'Panel upgrade progress')} className="w-36 sm:w-52" />
+              <span className="mono text-[11.5px] text-[var(--text-muted)] w-9 text-right">{Math.round(bannerUpd.progress)}%</span>
+            </div>
           </div>
-        </div>
+        ) : bannerUpd.status === 'failed' ? (
+          <div
+            role="alert"
+            className="shrink-0 px-4 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-[12px]"
+            style={{
+              background: 'var(--danger-bg)',
+              borderColor: 'var(--danger-border)',
+              color: 'var(--danger-text)',
+            }}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{bannerUpd.stage}</span>
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button size="sm" variant="outline" onPress={() => void triggerQuickUpdate()}>
+                {t('重试', 'Retry')}
+              </Button>
+              <Button size="sm" variant="ghost" onPress={() => navigateTo('settings', 'about')}>
+                {t('查看详情', 'Details')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                isIconOnly
+                aria-label={t('关闭提示', 'Dismiss')}
+                onPress={() => setBannerUpd({ status: 'idle', progress: 0, stage: '' })}
+              >
+                <X className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="shrink-0 px-4 py-1.5 bg-[var(--surface-2)] border-b border-[var(--border-strong)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <span className="inline-flex items-center gap-2 text-[var(--text)]">
+              <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+              <span>
+                {t('发现 Panel 新版本 {latest}（当前 {cur}）', 'Panel update available: {latest} (current {cur})', {
+                  latest: sysVer?.latest_version || '',
+                  cur: verText,
+                })}
+              </span>
+            </span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="primary" onPress={() => void triggerQuickUpdate()}>
+                {t('立即升级', 'Upgrade Now')}
+              </Button>
+              <Button size="sm" variant="ghost" isIconOnly aria-label={t('忽略提示', 'Dismiss')} onPress={dismissUpdateBanner}>
+                <X className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          </div>
+        )
       )}
 
       {/* Outdated Remote Agent Sync Banner */}

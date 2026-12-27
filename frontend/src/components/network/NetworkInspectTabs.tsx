@@ -1,3 +1,4 @@
+import { Suspense, lazy, useState } from 'react'
 import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { api, fmtBytes } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
@@ -10,6 +11,10 @@ import {
   StatusDot,
   ViewportCard,
 } from '../UiPrimitives'
+
+const DailyTrafficChart = lazy(() =>
+  import('./DailyTrafficChart').then((m) => ({ default: m.DailyTrafficChart })),
+)
 
 export interface NetworkOverview {
   interfaces: {
@@ -305,6 +310,7 @@ export function TrafficTab({
   onReload: () => void
 }) {
   const { t } = useI18n()
+  const [dailyView, setDailyView] = useState<'bar' | 'line' | 'table'>('bar')
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3">
       <div className="shrink-0 grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -314,8 +320,8 @@ export function TrafficTab({
             <span className="mono text-[11px] text-[var(--text-subtle)]">{traffic.cycle_start} ~ {traffic.cycle_end}</span>
           </div>
           <div className="grid grid-cols-2 gap-2 mono text-[12px] panel-surface p-2.5">
-            <div>RX: <strong>{fmtBytes(traffic.rx_bytes)}</strong></div>
-            <div>TX: <strong>{fmtBytes(traffic.tx_bytes)}</strong></div>
+            <div>{t('下载', 'RX')}: <strong>{fmtBytes(traffic.rx_bytes)}</strong></div>
+            <div>{t('上传', 'TX')}: <strong>{fmtBytes(traffic.tx_bytes)}</strong></div>
           </div>
           <div>
             <div className="flex justify-between mono text-[11px] mb-1">
@@ -381,9 +387,9 @@ export function TrafficTab({
                   value={traffic.config.mode}
                   onChange={(v) => setTraffic({ ...traffic, config: { ...traffic.config, mode: v as 'both' | 'tx_only' | 'max_dir' } })}
                   options={[
-                    { value: 'both', label: t('双向合计 (RX+TX)', 'Both (RX+TX)') },
+                    { value: 'both', label: t('双向合计', 'Both (RX+TX)') },
                     { value: 'tx_only', label: t('仅出站', 'Outbound (TX Only)') },
-                    { value: 'max_dir', label: t('单向取大 (Max(RX,TX))', 'Max Direction') },
+                    { value: 'max_dir', label: t('单向取大', 'Max Direction') },
                   ]}
                 />
               )}
@@ -430,36 +436,57 @@ export function TrafficTab({
         </Card>
       </div>
 
-      <ViewportCard header={<span className="font-semibold text-[12px]">{t('近 30 天每日流量明细', 'Daily Traffic History (Last 30d)')}</span>}>
-        <div className="table-wrap">
-          <table className="panel-table">
-            <thead>
-              <tr>
-                <th>{t('日期', 'Date')}</th>
-                <th>{t('入站 (RX)', 'Inbound (RX)')}</th>
-                <th>{t('出站 (TX)', 'Outbound (TX)')}</th>
-                <th>{t('合计 (RX+TX)', 'Total')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(traffic.daily || []).length === 0 && (
+      <ViewportCard
+        header={
+          <>
+            <span className="font-semibold text-[12.5px]">{t('近 30 天每日流量趋势', 'Daily Traffic History (Last 30d)')}</span>
+            <HeroTabs
+              variant="secondary"
+              value={dailyView}
+              onChange={(k) => setDailyView(k as typeof dailyView)}
+              items={[
+                { key: 'bar', label: t('柱状图', 'Bar') },
+                { key: 'line', label: t('折线图', 'Line') },
+                { key: 'table', label: t('明细表', 'Table') },
+              ]}
+            />
+          </>
+        }
+      >
+        {(traffic.daily || []).length === 0 ? (
+          <div className="text-center text-[var(--text-subtle)] py-14 text-[12.5px]">
+            {t('正在累计今日流量数据...', 'Accumulating today traffic...')}
+          </div>
+        ) : dailyView === 'table' ? (
+          <div className="table-wrap">
+            <table className="panel-table">
+              <thead>
                 <tr>
-                  <td colSpan={4} className="text-center text-[var(--text-subtle)] py-10">
-                    {t('正在累计今日流量数据...', 'Accumulating today traffic...')}
-                  </td>
+                  <th>{t('日期', 'Date')}</th>
+                  <th>{t('下载', 'Inbound (RX)')}</th>
+                  <th>{t('上传', 'Outbound (TX)')}</th>
+                  <th>{t('合计', 'Total')}</th>
                 </tr>
-              )}
-              {(traffic.daily || []).map((d) => (
-                <tr key={d.day_date}>
-                  <td className="mono font-medium">{d.day_date}</td>
-                  <td className="mono">{fmtBytes(d.rx_bytes)}</td>
-                  <td className="mono">{fmtBytes(d.tx_bytes)}</td>
-                  <td className="mono font-semibold">{fmtBytes(d.rx_bytes + d.tx_bytes)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {(traffic.daily || []).map((d) => (
+                  <tr key={d.day_date}>
+                    <td className="mono font-medium">{d.day_date}</td>
+                    <td className="mono">{fmtBytes(d.rx_bytes)}</td>
+                    <td className="mono">{fmtBytes(d.tx_bytes)}</td>
+                    <td className="mono font-semibold">{fmtBytes(d.rx_bytes + d.tx_bytes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-4">
+            <Suspense fallback={<div className="h-[290px] flex items-center justify-center text-[12px] text-[var(--text-subtle)]">{t('图表加载中...', 'Loading chart...')}</div>}>
+              <DailyTrafficChart daily={traffic.daily || []} chartType={dailyView} />
+            </Suspense>
+          </div>
+        )}
       </ViewportCard>
     </div>
   )

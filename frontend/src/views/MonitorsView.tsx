@@ -21,6 +21,33 @@ import {
   useConfirmDialog,
 } from '../components/UiPrimitives'
 
+type TFunc = (zh: string, en?: string, vars?: Record<string, string | number>) => string
+
+function formatAlertLevel(level: string, t: TFunc): string {
+  const lv = (level || '').toLowerCase()
+  if (lv === 'recovery' || lv === 'ok' || lv === 'resolved') return t('已恢复', 'Recovered')
+  if (lv === 'warn' || lv === 'warning') return t('警告', 'Warning')
+  if (lv === 'critical' || lv === 'crit') return t('严重', 'Critical')
+  if (lv === 'error' || lv === 'err') return t('错误', 'Error')
+  if (lv === 'info') return t('提示', 'Info')
+  return level || '—'
+}
+
+function formatAlertCategory(category: string, t: TFunc): string {
+  const c = (category || '').toLowerCase()
+  if (c === 'security') return t('安全', 'Security')
+  if (c === 'ssh_guard') return t('SSH 防护', 'SSH Guard')
+  if (c === 'uptime') return t('拨测', 'Uptime')
+  if (c === 'system' || c === 'host') return t('系统', 'System')
+  if (c === 'backup') return t('备份', 'Backup')
+  if (c === 'cert' || c === 'tls') return t('证书', 'Cert')
+  if (c === 'container' || c === 'docker') return t('容器', 'Container')
+  if (c === 'node') return t('节点', 'Node')
+  if (c === 'traffic') return t('流量', 'Traffic')
+  if (c === 'domain') return t('域名', 'Domain')
+  return category || '—'
+}
+
 interface UptimeMonitor {
   id: string
   name: string
@@ -626,8 +653,11 @@ export function MonitorsView({
             {events.map((ev) => (
               <Card key={ev.id} className="panel-surface p-3 space-y-1.5 text-[12px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="mono text-[11px] font-medium">
-                    <StatusDot ok={ev.level === 'recovery'} warn={ev.level !== 'recovery'} /> {ev.level} · {ev.node_id}
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium">
+                    <StatusDot ok={ev.level === 'recovery'} warn={ev.level !== 'recovery'} />
+                    <span>{formatAlertLevel(ev.level, t)}</span>
+                    <span className="text-[var(--text-subtle)]">·</span>
+                    <span className="mono text-[var(--text-muted)]">{ev.node_id === 'local' ? t('本机', 'Local') : ev.node_id}</span>
                   </span>
                   <span className="mono text-[10px] text-[var(--text-muted)]">{fmtTime(ev.created_at)}</span>
                 </div>
@@ -666,10 +696,13 @@ export function MonitorsView({
                 {events.map((ev) => (
                   <tr key={ev.id}>
                     <td className="mono text-[var(--text-muted)] whitespace-nowrap align-top">{fmtTime(ev.created_at)}</td>
-                    <td className="mono align-top">{ev.node_id}</td>
-                    <td className="mono align-top">{ev.category}</td>
-                    <td className="mono align-top">
-                      <StatusDot ok={ev.level === 'recovery'} warn={ev.level !== 'recovery'} /> {ev.level}
+                    <td className="mono align-top whitespace-nowrap">{ev.node_id === 'local' ? t('本机', 'Local') : ev.node_id}</td>
+                    <td className="align-top whitespace-nowrap text-[12px]">{formatAlertCategory(ev.category, t)}</td>
+                    <td className="align-top whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-[12px]">
+                        <StatusDot ok={ev.level === 'recovery'} warn={ev.level !== 'recovery'} />
+                        <span>{formatAlertLevel(ev.level, t)}</span>
+                      </span>
                     </td>
                     <td className="font-medium align-top">{ev.title}</td>
                     <td className="text-[11px] text-[var(--text-muted)] align-top space-y-1.5">

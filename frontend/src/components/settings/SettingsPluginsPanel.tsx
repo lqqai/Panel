@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Chip, Input, Label } from '@heroui/react'
 import { Activity, Send, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
-import { useI18n } from '../../lib/i18n'
+import { translateDynamic, useI18n } from '../../lib/i18n'
 import { usePlugins } from '../../lib/plugins'
 import { ToolPackMarketPanel } from '../tools/ToolPackMarketPanel'
 import { HeroSwitch, HeroTabs, StatusDot, ViewportCard } from '../UiPrimitives'
@@ -76,12 +76,12 @@ export function SettingsPluginsPanel({ toast }: { toast: (m: string, err?: boole
               <div key={p.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[13px] font-medium truncate">{lang === 'en' || lang === 'ja' ? p.name_en : p.name_zh}</span>
+                    <span className="text-[13px] font-medium truncate">{t(p.name_zh, p.name_en)}</span>
                     {DEFAULT_OFF_IDS.has(p.id) && (
                       <Chip size="sm" variant="soft" className="text-[9.5px] h-4 px-1.5">{t('按需', 'Optional')}</Chip>
                     )}
                   </div>
-                  <div className="text-[11px] text-[var(--text-subtle)] mt-1 leading-relaxed">{p.description}</div>
+                  <div className="text-[11px] text-[var(--text-subtle)] mt-1 leading-relaxed">{translateDynamic(lang, p.description)}</div>
                 </div>
                 <HeroSwitch
                   checked={p.enabled}

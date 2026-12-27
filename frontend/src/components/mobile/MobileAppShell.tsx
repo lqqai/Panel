@@ -18,6 +18,7 @@ import { isMobileAppLockEnabled } from '../../lib/serverProfiles'
 import { isPasskeySupported, loginWithPasskey } from '../../lib/webauthn'
 import { CountryFlag } from '../CountryFlag'
 import { NavKey, NodeSummary } from '../Shell'
+import { HeroProgress } from '../UiPrimitives'
 import { MobileAppsScreen } from './MobileAppsScreen'
 import { MobileMoreScreen } from './MobileMoreScreen'
 import { MobileOpsScreen } from './MobileOpsScreen'
@@ -45,6 +46,9 @@ export function MobileAppShell({
   hasUpdate,
   latestVersion,
   showUpdateBanner = false,
+  updatingPanel = false,
+  updateProgress = 0,
+  updateStage = '',
   onDismissUpdate,
   onGoUpdate,
   onOpenAI,
@@ -71,6 +75,9 @@ export function MobileAppShell({
   hasUpdate: boolean
   latestVersion?: string
   showUpdateBanner?: boolean
+  updatingPanel?: boolean
+  updateProgress?: number
+  updateStage?: string
   onDismissUpdate?: () => void
   onGoUpdate?: () => void
   onOpenAI: () => void
@@ -239,37 +246,47 @@ export function MobileAppShell({
         </div>
       </header>
 
-      {/* Panel New Version Banner */}
-      {!isViewer && showUpdateBanner && latestVersion && (
-        <div className="shrink-0 px-3.5 py-2 bg-[var(--surface-2)] border-b border-[var(--border-strong)] flex items-center justify-between gap-2 text-[12px]">
-          <span className="inline-flex items-center gap-1.5 text-[var(--text)] min-w-0 truncate">
-            <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-            <span className="truncate">{t('发现新版本 {v}', 'Update available: {v}', { v: latestVersion })}</span>
-          </span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Button
-              size="sm"
-              variant="primary"
-              className="h-8 px-2.5 rounded-lg text-[11.5px]"
-              onPress={() => {
-                onGoUpdate?.()
-                setInSubPage(true)
-              }}
-            >
-              {t('去更新', 'Update')}
-            </Button>
-            {onDismissUpdate && (
-              <button
-                type="button"
-                onClick={onDismissUpdate}
-                aria-label={t('忽略提示', 'Dismiss')}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-subtle)] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+      {/* Mobile Panel Update Banner */}
+      {!isViewer && (showUpdateBanner || updatingPanel) && (
+        updatingPanel ? (
+          <div className="shrink-0 px-3.5 py-2 bg-[var(--surface-2)] border-b border-[var(--border-strong)] space-y-1.5 text-[12px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                <span className="inline-block w-2 h-2 rounded-full bg-[var(--text)] animate-pulse shrink-0" />
+                <span className="truncate">{updateStage || t('正在升级...', 'Updating...')}</span>
+              </span>
+              <span className="mono text-[11px] text-[var(--text-muted)] shrink-0">{Math.round(updateProgress)}%</span>
+            </div>
+            <HeroProgress value={updateProgress} ariaLabel={t('系统升级进度', 'Panel upgrade progress')} />
           </div>
-        </div>
+        ) : latestVersion ? (
+          <div className="shrink-0 px-3.5 py-2 bg-[var(--surface-2)] border-b border-[var(--border-strong)] flex items-center justify-between gap-2 text-[12px]">
+            <span className="inline-flex items-center gap-1.5 text-[var(--text)] min-w-0 truncate">
+              <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+              <span className="truncate">{t('发现新版本 {v}', 'Update available: {v}', { v: latestVersion })}</span>
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                size="sm"
+                variant="primary"
+                className="h-8 px-2.5 rounded-lg text-[11.5px]"
+                onPress={() => onGoUpdate?.()}
+              >
+                {t('立即升级', 'Upgrade')}
+              </Button>
+              {onDismissUpdate && (
+                <button
+                  type="button"
+                  onClick={onDismissUpdate}
+                  aria-label={t('忽略提示', 'Dismiss')}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-subtle)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        ) : null
       )}
 
       {/* Outdated Agents Banner */}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Chip, Input, Label } from '@heroui/react'
+import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
 import { Plus, Shield, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
@@ -313,8 +313,8 @@ export function AccessControl({
               <Label className="text-[11px] mb-1 block">
                 {t('容器级白名单（可选，每行 node_id:容器1,容器2）', 'Container Allowlist (optional, node_id:c1,c2 per line)')}
               </Label>
-              <textarea
-                className="w-full min-h-[70px] rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2 mono text-[11px]"
+              <TextArea
+                className="w-full min-h-[70px] mono text-[11px]"
                 placeholder="local:nginx,redis"
                 value={gContainers}
                 onChange={(e) => setGContainers(e.target.value)}

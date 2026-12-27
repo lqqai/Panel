@@ -72,14 +72,15 @@ describe('SimpleDashboard component', () => {
     await rendered.unmount()
   })
 
-  it('shows empty desktop message only after services have finished loading', async () => {
+  it('shows empty desktop message only after services have finished loading without attention card', async () => {
     localStorage.setItem('panel_lang', 'zh')
     const rendered = await renderWithI18n(
       <SimpleDashboard {...baseProps} servicesLoading={false} metaLoaded />,
     )
     const text = rendered.container.textContent || ''
     expect(text).toContain('你的服务器桌面还是空的')
-    expect(text).toContain('主机防火墙尚未开启')
+    expect(text).not.toContain('建议顺手处理')
+    expect(text).not.toContain('主机防火墙尚未开启')
     await rendered.unmount()
   })
 })

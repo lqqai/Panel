@@ -1,4 +1,5 @@
-import { Button, Input } from '@heroui/react'
+import { useCallback, useEffect, useState } from 'react'
+import { Button, Input, Spinner } from '@heroui/react'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { AiAnalyzeButton } from '../AiAnalyzeButton'
@@ -30,79 +31,104 @@ export function WebsiteLogsTab(p: {
   setLogText: (v: string) => void
   logStats: WebsiteLogStats | null
   setLogStats: (v: WebsiteLogStats | null) => void
+  hideSiteSelect?: boolean
+  autoLoad?: boolean
+  inModal?: boolean
   confirm: (opts: ConfirmOptions) => void
   toast: (m: string, err?: boolean) => void
 }) {
   const { t } = useI18n()
-  return (
-    <ViewportCard
-      bodyClassName="p-3 flex flex-col gap-2"
-      header={
-        <div className="flex flex-wrap items-center gap-2 w-full">
-          <HeroSelect
-            size="sm"
-            className="w-44"
-            value={p.logSiteId}
-            onChange={p.setLogSiteId}
-            options={p.sites.map((s) => ({ value: s.id, label: s.name }))}
-          />
-          <HeroTabs
-            variant="secondary"
-            value={p.logKind}
-            onChange={(k) => p.setLogKind(k as 'access' | 'error')}
-            items={[
-              { key: 'access', label: 'access.log' },
-              { key: 'error', label: 'error.log' },
-            ]}
-          />
-          <Input
-            className="mono h-7 w-44"
-            placeholder={t('关键词过滤...', 'Grep...')}
-            value={p.logGrep}
-            onChange={(e) => p.setLogGrep(e.target.value)}
-          />
-          <Button
-            size="sm"
-            variant="primary"
-            isDisabled={!p.logSiteId}
-            onPress={async () => {
-              const res = await api<{ path: string; logs: string }>(
-                `/api/v1/websites/${p.logSiteId}/logs?kind=${p.logKind}&lines=300&grep=${encodeURIComponent(p.logGrep)}`,
-              )
-              p.setLogPath(res.path)
-              p.setLogText(res.logs)
-              if (p.logKind === 'access') {
-                const st = await api<WebsiteLogStats>(`/api/v1/websites/${p.logSiteId}/logs/stats`, { silentError: true }).catch(() => null)
-                p.setLogStats(st)
-              }
-            }}
-          >
-            {t('查询日志', 'Load Logs')}
-          </Button>
-          {!p.isViewer && (
-            <Button
-              size="sm"
-              variant="outline"
-              isDisabled={!p.logSiteId}
-              onPress={() => {
-                p.confirm({
-                  title: t('清空站点日志', 'Clear Website Logs'),
-                  message: t('确认清空当前所选站点的 {kind} 日志文件？', 'Truncate {kind} log file for selected website?', { kind: p.logKind }),
-                  danger: true,
-                  onConfirm: async () => {
-                    await api(`/api/v1/websites/${p.logSiteId}/logs?kind=${p.logKind}`, { method: 'DELETE' })
-                    p.setLogText('')
-                    p.toast(t('日志已清空', 'Logs cleared'))
-                  },
-                })
-              }}
-            >
-              {t('清空', 'Clear')}
-            </Button>
-          )}
-        </div>
+  const [loading, setLoading] = useState(false)
+
+  const fetchLogs = useCallback(async (siteId = p.logSiteId, kind = p.logKind, grep = p.logGrep) => {
+    if (!siteId) return
+    setLoading(true)
+    try {
+      const res = await api<{ path: string; logs: string }>(
+        `/api/v1/websites/${siteId}/logs?kind=${kind}&lines=300&grep=${encodeURIComponent(grep)}`,
+      )
+      p.setLogPath(res.path)
+      p.setLogText(res.logs)
+      if (kind === 'access') {
+        const st = await api<WebsiteLogStats>(`/api/v1/websites/${siteId}/logs/stats`, { silentError: true }).catch(() => null)
+        p.setLogStats(st)
       }
-    >
+    } finally {
+      setLoading(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.logSiteId, p.logKind, p.logGrep])
+
+  useEffect(() => {
+    if (!p.autoLoad || !p.logSiteId) return
+    void fetchLogs(p.logSiteId, p.logKind, p.logGrep)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.autoLoad, p.logSiteId, p.logKind])
+
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-2 w-full">
+      {!p.hideSiteSelect && (
+        <HeroSelect
+          size="sm"
+          className="w-44"
+          value={p.logSiteId}
+          onChange={p.setLogSiteId}
+          options={p.sites.map((s) => ({ value: s.id, label: s.name }))}
+        />
+      )}
+      <HeroTabs
+        variant="secondary"
+        value={p.logKind}
+        onChange={(k) => p.setLogKind(k as 'access' | 'error')}
+        items={[
+          { key: 'access', label: 'access.log' },
+          { key: 'error', label: 'error.log' },
+        ]}
+      />
+      <Input
+        className="mono h-7 w-44"
+        placeholder={t('关键词过滤...', 'Grep...')}
+        value={p.logGrep}
+        onChange={(e) => p.setLogGrep(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void fetchLogs()
+        }}
+      />
+      <Button
+        size="sm"
+        variant="primary"
+        isDisabled={!p.logSiteId || loading}
+        onPress={() => void fetchLogs()}
+      >
+        {loading && <Spinner size="sm" color="current" />}
+        {t('查询日志', 'Load Logs')}
+      </Button>
+      {!p.isViewer && (
+        <Button
+          size="sm"
+          variant="outline"
+          isDisabled={!p.logSiteId}
+          onPress={() => {
+            p.confirm({
+              title: t('清空站点日志', 'Clear Website Logs'),
+              message: t('确认清空当前所选站点的 {kind} 日志文件？', 'Truncate {kind} log file for selected website?', { kind: p.logKind }),
+              danger: true,
+              onConfirm: async () => {
+                await api(`/api/v1/websites/${p.logSiteId}/logs?kind=${p.logKind}`, { method: 'DELETE' })
+                p.setLogText('')
+                p.toast(t('日志已清空', 'Logs cleared'))
+              },
+            })
+          }}
+        >
+          {t('清空', 'Clear')}
+        </Button>
+      )}
+    </div>
+  )
+
+  const body = (
+    <>
       {p.logKind === 'access' && p.logStats && p.logStats.total_requests > 0 && (
         <div className="shrink-0 space-y-2 pb-1">
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mono text-[11px]">
@@ -144,8 +170,10 @@ export function WebsiteLogsTab(p: {
         </div>
       )}
       {p.logPath && <div className="mono text-[11px] text-[var(--text-subtle)]">{p.logPath}</div>}
-      <pre className="term-log-box flex-1 min-h-[280px] p-3 overflow-auto text-[11px] whitespace-pre-wrap">
-        {p.logText || t('点击「查询日志」拉取当前站点运行日志', 'Click Load Logs to fetch site logs')}
+      <pre className="term-log-box flex-1 min-h-[300px] max-h-[56vh] p-3 overflow-auto text-[11px] whitespace-pre-wrap">
+        {loading && !p.logText
+          ? t('正在加载日志...', 'Loading logs...')
+          : p.logText || t('暂无日志输出，可点击「查询日志」重试', 'No log output yet. Click Load Logs to retry.')}
       </pre>
       {!p.isViewer && p.logText && (
         <div className="flex justify-end pt-2">
@@ -156,6 +184,21 @@ export function WebsiteLogsTab(p: {
           />
         </div>
       )}
+    </>
+  )
+
+  if (p.inModal) {
+    return (
+      <div className="flex flex-col gap-3">
+        {toolbar}
+        {body}
+      </div>
+    )
+  }
+
+  return (
+    <ViewportCard bodyClassName="p-3 flex flex-col gap-2" header={toolbar}>
+      {body}
     </ViewportCard>
   )
 }

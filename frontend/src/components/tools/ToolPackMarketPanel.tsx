@@ -41,7 +41,7 @@ export function ToolPackMarketPanel({
   isViewer?: boolean
   compact?: boolean
 }) {
-  const { lang, t } = useI18n()
+  const { t } = useI18n()
   const [items, setItems] = useState<MarketToolPack[]>([])
   const [sources, setSources] = useState<string[]>([])
   const [cat, setCat] = useState('all')
@@ -71,7 +71,7 @@ export function ToolPackMarketPanel({
   }, [])
 
   const filtered = items.filter((it) => cat === 'all' || it.category === cat)
-  const pickName = (m: { zh: string; en: string }) => (lang === 'en' ? m.en : m.zh)
+  const pickName = (m: { zh: string; en: string }) => t(m.zh, m.en)
 
   const openInstall = (item: MarketToolPack) => {
     const init: Record<string, string> = {}
@@ -280,7 +280,7 @@ export function ToolPackMarketPanel({
             {(installTarget.ui?.fields || []).map((f) => (
               <div key={f.key}>
                 <Label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                  {lang === 'en' ? (f.label_en || f.label_zh) : f.label_zh}
+                  {t(f.label_zh, f.label_en || f.label_zh)}
                 </Label>
                 <Input
                   className="h-8 w-full mono"

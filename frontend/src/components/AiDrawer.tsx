@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Chip, Input, Spinner } from '@heroui/react'
+import { Button, Chip, Input, Spinner, TextArea } from '@heroui/react'
 import {
   ArrowDown,
   ChevronDown,
@@ -1071,10 +1071,10 @@ export function AiDrawer({
           void sendAI()
         }}
       >
-        <textarea
+        <TextArea
           ref={inputRef}
           rows={1}
-          className="flex-1 min-h-[36px] max-h-[120px] resize-none rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-2 text-[13px] leading-5 outline-none focus:border-[var(--text)] transition-colors"
+          className="flex-1 min-h-[36px] max-h-[120px] resize-none text-[13px] leading-5"
           placeholder={t('描述问题（Enter 发送，Shift+Enter 换行）...', 'Ask anything (Enter to send, Shift+Enter for newline)...')}
           value={aiInput}
           onChange={(e) => setAiInput(e.target.value)}

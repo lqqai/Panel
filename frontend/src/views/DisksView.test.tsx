@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DisksView } from './DisksView'
-import { findButtonByText, renderWithI18n } from '../test/renderHelper'
+import { renderWithI18n } from '../test/renderHelper'
 
 describe('DisksView phase 2 simplification and dedup regression', () => {
   beforeEach(() => {
@@ -53,7 +53,9 @@ describe('DisksView phase 2 simplification and dedup regression', () => {
     const tabs = Array.from(rendered.container.querySelectorAll('[role="tab"]')).map((el) => el.textContent?.trim())
     expect(tabs).toEqual(['分区与清理', '大文件分析', '健康与测速', '挂载与存储'])
 
-    const healthTab = findButtonByText(rendered.container, '健康与测速')
+    const healthTab = Array.from(rendered.container.querySelectorAll('[role="tab"]')).find(
+      (el) => el.textContent?.trim() === '健康与测速',
+    ) as HTMLElement | undefined
     expect(healthTab).toBeTruthy()
     await act(async () => {
       healthTab!.click()

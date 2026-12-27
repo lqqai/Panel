@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
+import { LOCALE_LABELS } from '../../lib/locales/messages'
 import { navigateTo } from '../../lib/nav'
 import {
   ServerProfile,
@@ -97,7 +98,7 @@ export function MobileMoreScreen({
   onLogout: () => void
   toast: (m: string, err?: boolean) => void
 }) {
-  const { lang, setLang, t } = useI18n()
+  const { lang, toggleLang, t } = useI18n()
   const [srvModal, setSrvModal] = useState(false)
   const [profiles, setProfiles] = useState<ServerProfile[]>(() => listServerProfiles())
   const [activeServer, setActiveServer] = useState(() => getActiveServerBase())
@@ -218,8 +219,8 @@ export function MobileMoreScreen({
           <GroupRow
             icon={<Languages className="w-4 h-4" />}
             label={t('界面语言', 'Language')}
-            trailing={<span className="text-[13.5px] mono">{lang === 'zh' ? '中文' : 'English'}</span>}
-            onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
+            trailing={<span className="text-[13.5px] mono">{LOCALE_LABELS[lang]}</span>}
+            onClick={() => toggleLang()}
           />
           {!isViewer && (
             <GroupRow

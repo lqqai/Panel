@@ -180,6 +180,7 @@ export function WebsitesView({
 
   // Site logs state
   const [logSiteId, setLogSiteId] = useState('')
+  const [simpleLogSite, setSimpleLogSite] = useState<{ id: string; name: string } | null>(null)
   const [logKind, setLogKind] = useState<'access' | 'error'>('access')
   const [logGrep, setLogGrep] = useState('')
   const [logText, setLogText] = useState('')
@@ -487,7 +488,12 @@ export function WebsitesView({
           }}
           onOpenLogs={(site) => {
             setLogSiteId(site.id)
-            setTab('logs')
+            setLogKind('access')
+            setLogGrep('')
+            setLogPath('')
+            setLogText('')
+            setLogStats(null)
+            setSimpleLogSite({ id: site.id, name: site.name })
           }}
           onOpenEdit={(site) => {
             const full = sites.find((x) => x.id === site.id)
@@ -978,6 +984,7 @@ export function WebsitesView({
           setLogText={setLogText}
           logStats={logStats}
           setLogStats={setLogStats}
+          autoLoad
           confirm={confirm}
           toast={toast}
         />
@@ -1677,6 +1684,35 @@ export function WebsitesView({
               </Button>
             </div>
           </div>
+        </Modal>
+      )}
+      {simpleLogSite && (
+        <Modal
+          title={`${t('站点日志', 'Site Logs')} · ${simpleLogSite.name}`}
+          onClose={() => setSimpleLogSite(null)}
+          widthClass="max-w-4xl"
+        >
+          <WebsiteLogsTab
+            sites={sites}
+            isViewer={isViewer}
+            logSiteId={simpleLogSite.id}
+            setLogSiteId={setLogSiteId}
+            logKind={logKind}
+            setLogKind={setLogKind}
+            logGrep={logGrep}
+            setLogGrep={setLogGrep}
+            logPath={logPath}
+            setLogPath={setLogPath}
+            logText={logText}
+            setLogText={setLogText}
+            logStats={logStats}
+            setLogStats={setLogStats}
+            hideSiteSelect
+            autoLoad
+            inModal
+            confirm={confirm}
+            toast={toast}
+          />
         </Modal>
       )}
       {cfExposeSite && (

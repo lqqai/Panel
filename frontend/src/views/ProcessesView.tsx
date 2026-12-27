@@ -383,7 +383,7 @@ export function ProcessesView({
                       <th>{t('名称')}</th>
                       <th>{t('用户', 'User')}</th>
                       <th>CPU</th>
-                      <th>{t('RSS 内存', 'RSS')}</th>
+                      <th>{t('物理内存', 'RSS Memory')}</th>
                       <th>{t('命令行', 'Command')}</th>
                       {!isViewer && <th className="text-right">{t('操作')}</th>}
                     </tr>

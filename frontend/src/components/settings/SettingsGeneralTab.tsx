@@ -128,7 +128,7 @@ export function SettingsGeneralTab({
               }`}
             >
               <div className="font-semibold text-[13px] flex items-center justify-between gap-2">
-                <span>{t('国外直连 Global', 'Global Direct')}</span>
+                <span>{t('国外直连', 'Global Direct')}</span>
                 <StatusDot ok={!isCN} />
               </div>
               <div className="mono text-[11px] text-[var(--text-muted)] mt-1">
@@ -142,7 +142,7 @@ export function SettingsGeneralTab({
               }`}
             >
               <div className="font-semibold text-[13px] flex items-center justify-between gap-2">
-                <span>{t('国内加速 CN', 'China Mirrors (CN)')}</span>
+                <span>{t('国内加速', 'China Mirrors')}</span>
                 <StatusDot ok={isCN} />
               </div>
               <div className="mono text-[11px] text-[var(--text-muted)] mt-1">

@@ -382,7 +382,7 @@ export function TrafficTab({
                   onChange={(v) => setTraffic({ ...traffic, config: { ...traffic.config, mode: v as 'both' | 'tx_only' | 'max_dir' } })}
                   options={[
                     { value: 'both', label: t('双向合计 (RX+TX)', 'Both (RX+TX)') },
-                    { value: 'tx_only', label: t('仅出站 (TX Only)', 'Outbound (TX Only)') },
+                    { value: 'tx_only', label: t('仅出站', 'Outbound (TX Only)') },
                     { value: 'max_dir', label: t('单向取大 (Max(RX,TX))', 'Max Direction') },
                   ]}
                 />

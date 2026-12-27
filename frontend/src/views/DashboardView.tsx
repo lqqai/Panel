@@ -7,8 +7,9 @@ import { useI18n } from '../lib/i18n'
 import { usePerm } from '../lib/perm'
 import { useUiMode } from '../lib/uiMode'
 import { navigateTo } from '../lib/nav'
+import { formatSensorReadings } from '../lib/hardwareLabels'
 import { SimpleContainerItem, SimpleDashboard, SimpleSiteItem } from '../components/dashboard/SimpleDashboard'
-import { HeroProgress, HeroTabs, PageShell, StatusDot, ViewportCard } from '../components/UiPrimitives'
+import { HeroProgress, HeroTabs, PageShell, StatusDot } from '../components/UiPrimitives'
 import { NavKey } from '../components/Shell'
 
 interface Sample {
@@ -267,6 +268,7 @@ export function DashboardView({
   const netCanvasRef = useRef<HTMLCanvasElement>(null)
   const [cpuHover, setCpuHover] = useState<number | null>(null)
   const [netHover, setNetHover] = useState<number | null>(null)
+  const [procSort, setProcSort] = useState<'cpu' | 'mem'>('cpu')
 
   const loadAll = (targetNodeId: string) => {
     const seq = ++reqSeqRef.current
@@ -480,7 +482,7 @@ export function DashboardView({
   }
 
   return (
-    <PageShell className="overflow-y-auto md:overflow-hidden">
+    <PageShell className="overflow-y-auto pb-4">
       {/* 4 KPI Cards */}
       <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-2.5 shadow-xs">
@@ -491,7 +493,7 @@ export function DashboardView({
               </span>
               CPU
             </span>
-            <span className="mono text-[11.5px]">{ov?.cpu_cores || 0} vCPU</span>
+            <span className="mono text-[11.5px]">{t('{n} 核', '{n} vCPU', { n: ov?.cpu_cores || 0 })}</span>
           </div>
           <div className="text-[26px] font-semibold mono leading-none tracking-tight">{(latest?.cpu_pct ?? 0).toFixed(1)}%</div>
           <HeroProgress value={latest?.cpu_pct || 0} ariaLabel="CPU Usage" />
@@ -521,7 +523,7 @@ export function DashboardView({
               </span>
               {t('负载 (1/5/15)', 'Load (1/5/15)')}
             </span>
-            <span className="mono text-[11.5px]">CORES {ov?.cpu_cores || 0}</span>
+            <span className="mono text-[11.5px]">{t('{n} 核心', '{n} CORES', { n: ov?.cpu_cores || 0 })}</span>
           </div>
           <div className="text-[26px] font-semibold mono leading-none tracking-tight">{(latest?.load1 ?? 0).toFixed(2)}</div>
           <div className="text-[12px] text-[var(--text-muted)] mono">
@@ -547,7 +549,7 @@ export function DashboardView({
               className="mono text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer underline"
               onClick={() => navigateTo('hostsys', 'disks')}
             >
-              {ov?.swap_active ? ov.swap_label : 'Swap 0B'}
+              {ov?.swap_active ? ov.swap_label : t('交换分区 0B', 'Swap 0B')}
             </button>
           </div>
           <HeroProgress value={ov?.disk_pct || 0} ariaLabel="Disk Usage" />
@@ -560,14 +562,20 @@ export function DashboardView({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2 text-[13.5px] font-semibold">
               <span>{t('CPU / 内存趋势', 'CPU / Memory Trend')}</span>
-              <span className="mono text-[11px] font-normal text-[var(--text-subtle)]">— CPU · -- MEM</span>
+              <span className="mono text-[11px] font-normal text-[var(--text-subtle)]">{t('— CPU · -- 内存', '— CPU · -- MEM')}</span>
             </div>
             <HeroTabs
               value={range}
               onChange={(k) => setRange(k as typeof range)}
-              items={(['live', '1h', '6h', '24h', '7d'] as const).map((r) => ({
-                key: r,
-                label: <span className="mono uppercase text-[11px]">{r}</span>,
+              items={([
+                { key: 'live', label: t('实时', 'LIVE') },
+                { key: '1h', label: t('1小时', '1H') },
+                { key: '6h', label: t('6小时', '6H') },
+                { key: '24h', label: t('24小时', '24H') },
+                { key: '7d', label: t('7天', '7D') },
+              ] as const).map((r) => ({
+                key: r.key,
+                label: <span className="mono text-[11px]">{r.label}</span>,
               }))}
             />
           </div>
@@ -581,7 +589,7 @@ export function DashboardView({
             {cpuHoverSample && (
               <div className="pointer-events-none absolute top-1 right-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 backdrop-blur px-2.5 py-1.5 shadow-md text-[11px] mono flex items-center gap-3">
                 <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />CPU {cpuHoverSample.cpu_pct.toFixed(1)}%</span>
-                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />MEM {cpuHoverSample.mem_pct.toFixed(1)}%</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />{t('内存', 'MEM')} {cpuHoverSample.mem_pct.toFixed(1)}%</span>
               </div>
             )}
           </div>
@@ -591,10 +599,10 @@ export function DashboardView({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold">
               <span className="whitespace-nowrap">{t('网络吞吐', 'Network Throughput')}</span>
-              <span className="mono text-[11px] font-normal text-[var(--text-subtle)] whitespace-nowrap">— TX · -- RX</span>
+              <span className="mono text-[11px] font-normal text-[var(--text-subtle)] whitespace-nowrap">{t('— 上传 · -- 下载', '— TX · -- RX')}</span>
             </div>
             <div className="mono text-[12px] text-[var(--text-muted)] whitespace-nowrap">
-              RX {fmtBps(latest?.net_rx_bps)} · TX {fmtBps(latest?.net_tx_bps)}
+              {t('下载', 'RX')} {fmtBps(latest?.net_rx_bps)} · {t('上传', 'TX')} {fmtBps(latest?.net_tx_bps)}
             </div>
           </div>
           <div className="relative">
@@ -606,8 +614,8 @@ export function DashboardView({
             />
             {netHoverSample && (
               <div className="pointer-events-none absolute top-1 right-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 backdrop-blur px-2.5 py-1.5 shadow-md text-[11px] mono flex items-center gap-3">
-                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />TX {fmtBps(netHoverSample.net_tx_bps)}</span>
-                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />RX {fmtBps(netHoverSample.net_rx_bps)}</span>
+                <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />{t('上传', 'TX')} {fmtBps(netHoverSample.net_tx_bps)}</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />{t('下载', 'RX')} {fmtBps(netHoverSample.net_rx_bps)}</span>
               </div>
             )}
           </div>
@@ -623,7 +631,9 @@ export function DashboardView({
           <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
             <span>{t('本月流量', 'Monthly Traffic')}</span>
             <span className="mono text-[10px]">
-              {(trafficSum?.limit_bytes || 0) > 0 ? `${trafficSum!.used_pct.toFixed(0)}%` : `R${trafficSum?.config?.reset_day || 1}`}
+              {(trafficSum?.limit_bytes || 0) > 0
+                ? `${trafficSum!.used_pct.toFixed(0)}%`
+                : t('{d}日重置', 'R{d}', { d: trafficSum?.config?.reset_day || 1 })}
             </span>
           </div>
           <div className="text-[14px] font-semibold mono mt-1 truncate">
@@ -700,63 +710,194 @@ export function DashboardView({
         </Card>
       </div>
 
-      {/* Top Processes — Fills Remaining Viewport Height */}
-      {ov?.hardware && ((ov.hardware.gpus?.length || 0) > 0 || (ov.hardware.sensors?.length || 0) > 0) && (
-        <div className="shrink-0 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 flex flex-wrap gap-3 text-[12px]">
-          {(ov.hardware.gpus || []).map((g) => (
-            <span key={g.index} className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)]/60 px-2.5 py-1 mono">
-              <strong>GPU {g.index}</strong>
-              <span>{g.util_pct}%</span>
-              <span>{g.mem_used_mb}/{g.mem_total_mb} MiB</span>
-              <span>{g.temp_c}°C</span>
-              {g.power_w > 0 && <span>{g.power_w}W</span>}
-            </span>
-          ))}
-          {(ov.hardware.sensors || []).slice(0, 6).map((sn, i) => (
-            <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2 py-1 mono text-[var(--text-muted)]">
-              <span>{sn.label}:</span>
-              <span>{sn.temp_c}°C</span>
-            </span>
-          ))}
-        </div>
-      )}
+      {/* Bottom 8:4 Grid — Top Processes + Host & Hardware */}
+      <div className="shrink-0 grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-start">
+        <Card className="xl:col-span-8 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-xs p-0">
+          <div className="px-4 sm:px-5 py-3 border-b border-[var(--border)] bg-[var(--surface-2)]/60 flex flex-wrap items-center justify-between gap-2.5">
+            <span className="font-semibold text-[13px]">{t('进程占用排行', 'Top Processes')}</span>
+            <div className="flex items-center gap-2.5">
+              <div className="inline-flex items-center p-0.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+                <button
+                  type="button"
+                  onClick={() => setProcSort('cpu')}
+                  className={`h-6 px-2.5 rounded-lg text-[11.5px] font-medium cursor-pointer transition-colors ${
+                    procSort === 'cpu'
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {t('按 CPU', 'By CPU')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProcSort('mem')}
+                  className={`h-6 px-2.5 rounded-lg text-[11.5px] font-medium cursor-pointer transition-colors ${
+                    procSort === 'mem'
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {t('按内存', 'By Memory')}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer transition-colors"
+                onClick={() => navigateTo('hostsys', 'procs')}
+              >
+                {t('全部 →', 'View All →')}
+              </button>
+            </div>
+          </div>
+          {(() => {
+            const sortedProcs = [...(ov?.top_processes || [])]
+              .sort((a, b) => (procSort === 'mem' ? b.rss - a.rss : b.cpu_pct - a.cpu_pct))
+              .slice(0, 6)
+            const maxVal = sortedProcs.reduce(
+              (acc, p) => Math.max(acc, procSort === 'mem' ? p.rss : p.cpu_pct),
+              procSort === 'mem' ? 1 : 10,
+            )
+            if (sortedProcs.length === 0) {
+              return (
+                <div className="px-5 py-10 text-center text-[12.5px] text-[var(--text-subtle)]">
+                  {t('暂无进程数据', 'No process data')}
+                </div>
+              )
+            }
+            return (
+              <div className="divide-y divide-[var(--border)]">
+                {sortedProcs.map((p, idx) => {
+                  const pct = Math.max(2, Math.min(100, ((procSort === 'mem' ? p.rss : p.cpu_pct) / Math.max(1, maxVal)) * 100))
+                  return (
+                    <div
+                      key={p.pid}
+                      className="px-4 sm:px-5 py-2.5 flex items-center justify-between gap-4 hover:bg-[var(--surface-hover)]/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className="w-5 h-5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] mono text-[10.5px] text-[var(--text-muted)] flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="mono text-[12.5px] font-semibold truncate">{p.name}</div>
+                          <div className="mono text-[10.5px] text-[var(--text-subtle)] truncate">
+                            {p.user} · PID {p.pid}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4 shrink-0">
+                        <div className="hidden sm:flex items-center gap-2.5 w-36 md:w-44">
+                          <div className="flex-1 h-1.5 rounded-full bg-[var(--surface-2)] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[var(--text)] transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="text-right w-14 mono text-[12.5px] font-medium">
+                          {p.cpu_pct.toFixed(1)}%
+                          <div className="text-[10px] font-normal text-[var(--text-subtle)]">CPU</div>
+                        </div>
+                        <div className="text-right w-20 mono text-[12.5px] font-medium">
+                          {fmtBytes(p.rss)}
+                          <div className="text-[10px] font-normal text-[var(--text-subtle)]">{t('内存', 'MEM')}</div>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })()}
+        </Card>
 
-      <ViewportCard
-        className="min-h-[180px]"
-        header={
-          <>
-            <span className="font-semibold text-[12px]">{t('Top 进程占用', 'Top Processes')}</span>
-            <button className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer" onClick={() => navigateTo('hostsys', 'procs')}>
-              {t('全部 →', 'View All →')}
+        <Card className="xl:col-span-4 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-xs p-0">
+          <div className="px-4 sm:px-5 py-3 border-b border-[var(--border)] bg-[var(--surface-2)]/60 flex items-center justify-between gap-2">
+            <span className="font-semibold text-[13px]">{t('主机与硬件', 'Host & Hardware')}</span>
+            <button
+              type="button"
+              className="text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer transition-colors"
+              onClick={() => navigateTo('hostsys', 'system')}
+            >
+              {t('主机详情 →', 'Details →')}
             </button>
-          </>
-        }
-      >
-        <div className="table-wrap">
-          <table className="panel-table">
-            <thead>
-              <tr>
-                <th>PID</th>
-                <th>{t('进程', 'Process')}</th>
-                <th>{t('用户', 'User')}</th>
-                <th>CPU</th>
-                <th>{t('RSS 内存', 'RSS Memory')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(ov?.top_processes || []).map((p) => (
-                <tr key={p.pid}>
-                  <td className="mono">{p.pid}</td>
-                  <td className="mono font-medium">{p.name}</td>
-                  <td className="mono text-[var(--text-muted)]">{p.user}</td>
-                  <td className="mono">{p.cpu_pct.toFixed(1)}%</td>
-                  <td className="mono">{fmtBytes(p.rss)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </ViewportCard>
+          </div>
+          <div className="p-4 space-y-4">
+            <div className="grid grid-cols-2 gap-3 text-[12px]">
+              <div className="min-w-0">
+                <div className="text-[10.5px] text-[var(--text-subtle)]">{t('主机名', 'Hostname')}</div>
+                <div className="mono font-medium truncate mt-0.5">{ov?.hostname || '—'}</div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10.5px] text-[var(--text-subtle)]">{t('运行时长', 'Uptime')}</div>
+                <div className="mono font-medium truncate mt-0.5">{ov?.uptime_text || '—'}</div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10.5px] text-[var(--text-subtle)]">{t('操作系统', 'OS')}</div>
+                <div className="mono font-medium truncate mt-0.5">{ov?.platform || ov?.os || '—'}</div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10.5px] text-[var(--text-subtle)]">{t('内核版本', 'Kernel')}</div>
+                <div className="mono font-medium truncate mt-0.5" title={ov?.kernel}>{ov?.kernel || '—'}</div>
+              </div>
+            </div>
+
+            {(ov?.hardware?.gpus?.length || 0) > 0 && (
+              <div className="border-t border-[var(--border)] pt-3 space-y-2">
+                <div className="text-[11px] font-medium text-[var(--text-muted)]">GPU</div>
+                <div className="space-y-1.5">
+                  {(ov?.hardware?.gpus || []).map((g) => (
+                    <div
+                      key={g.index}
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 mono text-[11.5px]"
+                    >
+                      <span className="font-semibold">GPU {g.index}</span>
+                      <span className="text-[var(--text-muted)]">
+                        {g.util_pct}% · {g.mem_used_mb}/{g.mem_total_mb} MiB · {g.temp_c}°C
+                        {g.power_w > 0 ? ` · ${g.power_w}W` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(ov?.hardware?.sensors?.length || 0) > 0 && (
+              <div className="border-t border-[var(--border)] pt-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[var(--text-muted)]">{t('硬件温度', 'Temperatures')}</span>
+                  {typeof ov?.hardware?.max_temp_c === 'number' && ov.hardware.max_temp_c > 0 && (
+                    <span
+                      className={`mono text-[10.5px] px-2 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] ${
+                        ov.hardware.max_temp_c >= 70 ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {t('最高', 'Max')} {ov.hardware.max_temp_c}°C
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {formatSensorReadings((ov?.hardware?.sensors || []).slice(0, 6), t).map((sn, i) => (
+                    <div
+                      key={i}
+                      title={sn.rawLabel}
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/40 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11.5px]"
+                    >
+                      <span className="text-[var(--text-muted)] truncate">{sn.displayLabel}</span>
+                      <span
+                        className={`mono font-medium shrink-0 ${
+                          sn.temp_c >= 70 ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--text)]'
+                        }`}
+                      >
+                        {sn.temp_c}°C
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
     </PageShell>
   )
 }

@@ -614,7 +614,7 @@ export function NodesView({
                 ) : null}
 
                 <div className="flex items-center justify-between text-[11px] mono text-[var(--text-muted)] pt-1 border-t border-[var(--border)]">
-                  <span>RX {fmtBps(n.net_rx_bps)} · TX {fmtBps(n.net_tx_bps)}</span>
+                  <span>{t('下载', 'RX')} {fmtBps(n.net_rx_bps)} · {t('上传', 'TX')} {fmtBps(n.net_tx_bps)}</span>
                   <span>{n.uptime_text || fmtTime(n.last_seen_at)}</span>
                 </div>
 

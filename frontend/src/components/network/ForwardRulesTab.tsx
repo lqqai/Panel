@@ -47,7 +47,7 @@ export function ForwardRulesTab({
               <th>{t('协议', 'Proto')}</th>
               <th>{t('目标节点', 'Target Node')}</th>
               <th>{t('目标地址', 'Target Addr')}</th>
-              <th>{t('流量 (RX / TX)', 'Traffic (RX / TX)')}</th>
+              <th>{t('流量 (下载 / 上传)', 'Traffic (RX / TX)')}</th>
               <th>{t('备注')}</th>
               <th>{t('状态')}</th>
               {!isViewer && <th className="text-right">{t('操作')}</th>}

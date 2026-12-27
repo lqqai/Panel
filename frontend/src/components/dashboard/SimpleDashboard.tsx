@@ -165,7 +165,7 @@ export function SimpleDashboard({
           </div>
           <div className="text-[26px] font-semibold mono leading-none tracking-tight">{cpuPct.toFixed(1)}%</div>
           <HeroProgress value={cpuPct} ariaLabel="CPU Usage" />
-          <div className="text-[12px] text-[var(--text-subtle)] mono">Load {load1.toFixed(2)}</div>
+          <div className="text-[12px] text-[var(--text-subtle)] mono">{t('负载', 'Load')} {load1.toFixed(2)}</div>
         </Card>
 
         {/* Memory */}

@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Card, Chip, Input, Label } from '@heroui/react'
-import { api, copyText, fmtBytes, fmtTime, getCached } from '../lib/api'
+import { Button, Input } from '@heroui/react'
+import { api, copyText, fmtBytes, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
-import { navigateTo, useHashSubTab, useHashTab } from '../lib/nav'
-import { QrCodeSvg } from '../components/QrCodeSvg'
+import { useHashSubTab, useHashTab } from '../lib/nav'
+import { usePlugins } from '../lib/plugins'
 import { SettingsUsersTab } from '../components/settings/SettingsUsersTab'
 import { SettingsAiTab } from '../components/settings/SettingsAiTab'
 import { SettingsEnterprisePanel } from '../components/settings/SettingsEnterprisePanel'
 import { SettingsPluginsPanel } from '../components/settings/SettingsPluginsPanel'
 import { AiInfraPanel } from '../components/settings/AiInfraPanel'
-import { usePlugins } from '../lib/plugins'
+import { SettingsGeneralTab } from '../components/settings/SettingsGeneralTab'
+import { SettingsSecurityAccessTab } from '../components/settings/SettingsSecurityAccessTab'
+import {
+  SettingsPasskeyItem,
+  SettingsSecurityMfaTab,
+  SettingsSessionItem,
+} from '../components/settings/SettingsSecurityMfaTab'
+import { SettingsViewerPanel } from '../components/settings/SettingsViewerPanel'
 import { SimpleSettingsHub } from '../components/settings/SimpleSettingsHub'
 import { AccessControl } from '../components/settings/AccessControl'
-import { APIKeyItem, ApiKeysCard } from '../components/settings/ApiKeysCard'
-import { isPasskeySupported, registerPasskey } from '../lib/webauthn'
+import { APIKeyItem } from '../components/settings/ApiKeysCard'
 import {
   ACTIVE_UPDATE_STORAGE_KEY,
   PanelTLSStatus,
@@ -23,33 +29,7 @@ import {
   SystemUpdateStatus,
   SystemVersionInfo,
 } from '../components/settings/SettingsSystemTab'
-import {
-  HeroCheckbox,
-  HeroSelect,
-  HeroTabs,
-  Modal,
-  PageShell,
-  PageToolbar,
-  StatusDot,
-  ViewportCard,
-  useConfirmDialog,
-} from '../components/UiPrimitives'
-
-interface SessionItem {
-  id: string
-  ip: string
-  user_agent: string
-  last_seen_at: number
-  current: boolean
-}
-
-interface PasskeyItem {
-  id: string
-  name: string
-  alg: number
-  created_at: number
-  last_used_at: number
-}
+import { HeroTabs, Modal, PageShell, PageToolbar, useConfirmDialog } from '../components/UiPrimitives'
 
 interface AIProviderItem {
   id: string
@@ -70,32 +50,57 @@ interface UserAccount {
   created_at: number
 }
 
+const IDLE_UPDATE_STATUS: SystemUpdateStatus = {
+  id: '',
+  mode: '',
+  status: 'idle',
+  target: '',
+  progress: 0,
+  stage: '',
+  log: '',
+}
+
 export function SettingsView({
   toast,
   totpEnabled,
   role = 'admin',
+  username = 'admin',
+  skin = 'white',
+  onToggleSkin,
   onReloadMe,
 }: {
   toast: (m: string, err?: boolean) => void
   totpEnabled: boolean
   role?: 'admin' | 'viewer'
+  username?: string
+  skin?: 'white' | 'black'
+  onToggleSkin?: (s: 'white' | 'black') => void
   onReloadMe: () => void
 }) {
   const isViewer = role === 'viewer'
   const { t } = useI18n()
   const { isSimple, setMode } = useUiMode()
   const { isEnabled: isPluginEnabled } = usePlugins()
-  const [simpleDetail, setSimpleDetail] = useState(false)
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useHashTab<'general' | 'sec' | 'ai' | 'about'>('general', [
+
+  const [tab, setTab] = useHashTab<'general' | 'sec' | 'ai' | 'plugins' | 'about'>('general', [
     'general',
     'sec',
     'ai',
+    'plugins',
     'about',
   ])
   const [secSub, setSecSub] = useHashSubTab<'entrance' | 'mfa' | 'users'>('entrance', ['entrance', 'mfa', 'users'])
-  const [settings, setSettings] = useState<Record<string, string>>(() => getCached<Record<string, string>>('/api/v1/settings') || {})
+  const [aiSub, setAiSub] = useState<'providers' | 'mcp' | 'infra'>('providers')
+  const [simpleSubView, setSimpleSubView] = useState<null | 'ai' | 'plugins'>(() => {
+    if (typeof window === 'undefined') return null
+    const qs = window.location.hash.split('?')[1] || ''
+    const raw = new URLSearchParams(qs).get('tab')
+    if (raw === 'ai' || raw === 'plugins') return raw
+    return null
+  })
 
+  const [settings, setSettings] = useState<Record<string, string>>(() => getCached<Record<string, string>>('/api/v1/settings') || {})
   const [currentPass, setCurrentPass] = useState('')
   const [newPass, setNewPass] = useState('')
   const [totpSetup, setTotpSetup] = useState<{ secret: string; uri: string; qr_matrix?: boolean[][] } | null>(null)
@@ -105,32 +110,25 @@ export function SettingsView({
   const [disable2faPass, setDisable2faPass] = useState('')
   const [disable2faCode, setDisable2faCode] = useState('')
   const [syncDockerMirrors, setSyncDockerMirrors] = useState(false)
-  const [sessions, setSessions] = useState<SessionItem[]>(() => getCached<SessionItem[]>('/api/v1/auth/sessions') || [])
+  const [sessions, setSessions] = useState<SettingsSessionItem[]>(() => getCached<SettingsSessionItem[]>('/api/v1/auth/sessions') || [])
   const [apiKeys, setApiKeys] = useState<APIKeyItem[]>(() => getCached<APIKeyItem[]>('/api/v1/auth/api-keys') || [])
-  const [passkeys, setPasskeys] = useState<PasskeyItem[]>([])
+  const [passkeys, setPasskeys] = useState<SettingsPasskeyItem[]>([])
   const [pkName, setPkName] = useState('')
   const [pkBusy, setPkBusy] = useState(false)
-
   const [aiProviders, setAiProviders] = useState<AIProviderItem[]>(() => getCached<AIProviderItem[]>('/api/v1/ai/providers') || [])
-
   const [certs, setCerts] = useState<{ id: string; primary_domain: string }[]>([])
+
   const updateUploadRef = useRef<HTMLInputElement>(null)
   const [sysVer, setSysVer] = useState<SystemVersionInfo | null>(null)
   const [updRepo, setUpdRepo] = useState('lqqai/Panel')
   const [updURL, setUpdURL] = useState('')
-  const [updStatus, setUpdStatus] = useState<SystemUpdateStatus>({
-    id: '',
-    mode: '',
-    status: 'idle',
-    target: '',
-    progress: 0,
-    stage: '',
-    log: '',
-  })
-  const [updLogOpen, setUpdLogOpen] = useState(false)
+  const [updStatus, setUpdStatus] = useState<SystemUpdateStatus>(IDLE_UPDATE_STATUS)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [showDoneBanner, setShowDoneBanner] = useState(false)
+  const [showErrorBanner, setShowErrorBanner] = useState(false)
   const updPollRef = useRef<number | null>(null)
   const updRetryRef = useRef(0)
-  const updRestartLoggedRef = useRef(false)
+
   const [uninstallModal, setUninstallModal] = useState(false)
   const [keepData, setKeepData] = useState(false)
   const [uninstallText, setUninstallText] = useState('')
@@ -148,41 +146,49 @@ export function SettingsView({
 
   const [users, setUsers] = useState<UserAccount[]>([])
 
+  const aiInfraEnabled = isPluginEnabled('ai_infra')
+  useEffect(() => {
+    if (!aiInfraEnabled && aiSub === 'infra') {
+      setAiSub('providers')
+    }
+  }, [aiInfraEnabled, aiSub])
+
+  useEffect(() => {
+    if (!isSimple) return
+    const syncSimple = () => {
+      const qs = window.location.hash.split('?')[1] || ''
+      const next = new URLSearchParams(qs).get('tab')
+      if (next === 'ai' || next === 'plugins') {
+        setSimpleSubView(next)
+      } else if (!next) {
+        setSimpleSubView(null)
+      }
+    }
+    window.addEventListener('hashchange', syncSimple)
+    window.addEventListener('popstate', syncSimple)
+    return () => {
+      window.removeEventListener('hashchange', syncSimple)
+      window.removeEventListener('popstate', syncSimple)
+    }
+  }, [isSimple])
+
   const load = async () => {
     if (isViewer) {
-      const sList = await api<SessionItem[]>('/api/v1/auth/sessions').catch(() => [])
+      const sList = await api<SettingsSessionItem[]>('/api/v1/auth/sessions').catch(() => [])
       setSessions(sList || [])
       return
     }
     try {
       const [sMap, sList, kList, aiList, certList, sv, tlsRes, uList, pkList] = await Promise.all([
         api<Record<string, string>>('/api/v1/settings'),
-        api<SessionItem[]>('/api/v1/auth/sessions'),
+        api<SettingsSessionItem[]>('/api/v1/auth/sessions'),
         api<APIKeyItem[]>('/api/v1/auth/api-keys'),
         api<AIProviderItem[]>('/api/v1/ai/providers'),
         api<{ id: string; primary_domain: string }[]>('/api/v1/certs').catch(() => []),
-        api<{
-          version: string
-          commit?: string
-          build_time: string
-          os: string
-          arch: string
-          mode?: 'server' | 'agent'
-          is_agent?: boolean
-          service_name?: string
-          in_container?: boolean
-          update_repo: string
-          update_url: string
-          latest_version?: string
-          release_url?: string
-          has_update?: boolean
-          tls_enabled?: boolean
-          tls_self_signed?: boolean
-          tls_fingerprint?: string
-        }>('/api/v1/system/version').catch(() => null),
+        api<SystemVersionInfo>('/api/v1/system/version').catch(() => null),
         api<PanelTLSStatus>('/api/v1/settings/tls', { nodeId: 'local' }).catch(() => null),
         api<UserAccount[]>('/api/v1/auth/users', { nodeId: 'local' }).catch(() => []),
-        api<PasskeyItem[]>('/api/v1/auth/passkeys', { nodeId: 'local', silentError: true }).catch(() => []),
+        api<SettingsPasskeyItem[]>('/api/v1/auth/passkeys', { nodeId: 'local', silentError: true }).catch(() => []),
       ])
       setSettings(sMap || {})
       setSessions(sList || [])
@@ -203,7 +209,7 @@ export function SettingsView({
   }
 
   useEffect(() => {
-    load()
+    void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -215,10 +221,38 @@ export function SettingsView({
   }
 
   useEffect(() => {
-    return () => {
-      stopUpdatePolling()
-    }
+    return () => stopUpdatePolling()
   }, [])
+
+  const clearStoredUpdateId = () => {
+    try {
+      sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const refreshVersionAfterDone = async (res: SystemUpdateStatus) => {
+    setSysVer((prev) => {
+      const next = prev
+        ? {
+            ...prev,
+            version: res.version || prev.version,
+            build_time: res.build_time || prev.build_time,
+            has_update: false,
+          }
+        : prev
+      if (next) {
+        window.dispatchEvent(new CustomEvent('panel:version-updated', { detail: next }))
+      }
+      return next
+    })
+    const fresh = await api<SystemVersionInfo>('/api/v1/system/version', { silentError: true }).catch(() => null)
+    if (fresh) {
+      setSysVer({ ...fresh, has_update: false })
+      window.dispatchEvent(new CustomEvent('panel:version-updated', { detail: fresh }))
+    }
+  }
 
   const pollUpdateOnce = async () => {
     try {
@@ -227,54 +261,31 @@ export function SettingsView({
         silentError: true,
       })
       updRetryRef.current = 0
-      updRestartLoggedRef.current = false
       setUpdStatus(res)
       if (res.status === 'done') {
         stopUpdatePolling()
-        try {
-          sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
-        } catch {
-          // ignore storage errors
-        }
-        setSysVer((prev) => {
-          const next = prev
-            ? {
-                ...prev,
-                version: res.version || prev.version,
-                build_time: res.build_time || prev.build_time,
-              }
-            : prev
-          if (next) {
-            window.dispatchEvent(new CustomEvent('panel:version-updated', { detail: next }))
-          }
-          return next
-        })
+        clearStoredUpdateId()
+        setShowErrorBanner(false)
+        setShowDoneBanner(true)
+        await refreshVersionAfterDone(res)
         toast(t('面板更新完成', 'Panel update completed'))
       } else if (res.status === 'failed') {
         stopUpdatePolling()
-        try {
-          sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
-        } catch {
-          // ignore storage errors
-        }
+        clearStoredUpdateId()
+        setShowDoneBanner(false)
+        setShowErrorBanner(true)
         toast(res.stage || t('面板更新失败', 'Panel update failed'), true)
       } else if (res.status === 'idle') {
         stopUpdatePolling()
-        try {
-          sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
-        } catch {
-          // ignore storage errors
-        }
+        clearStoredUpdateId()
       }
     } catch {
       updRetryRef.current += 1
       if (updRetryRef.current > 60) {
         stopUpdatePolling()
-        try {
-          sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
-        } catch {
-          // ignore storage errors
-        }
+        clearStoredUpdateId()
+        setShowDoneBanner(false)
+        setShowErrorBanner(true)
         setUpdStatus((prev) => ({
           ...prev,
           status: 'failed',
@@ -285,17 +296,12 @@ export function SettingsView({
         toast(t('等待服务重启超时', 'Timed out waiting for server restart'), true)
         return
       }
-      const needRestartLine = !updRestartLoggedRef.current
-      updRestartLoggedRef.current = true
       const targetLabel = sysVer?.is_agent ? 'panel-agent' : 'panel-server'
       setUpdStatus((prev) => ({
         ...prev,
         status: 'restarting',
         progress: Math.max(prev.progress, 78),
         stage: t('正在等待 {target} 重启恢复...', 'Waiting for {target} to restart...', { target: targetLabel }),
-        log: needRestartLine
-          ? `${prev.log}${prev.log.endsWith('\n') || !prev.log ? '' : '\n'}[Panel] waiting for server to come back online...\n`
-          : prev.log,
       }))
     }
   }
@@ -303,8 +309,6 @@ export function SettingsView({
   const startUpdatePolling = () => {
     stopUpdatePolling()
     updRetryRef.current = 0
-    updRestartLoggedRef.current = false
-    setUpdLogOpen(true)
     void pollUpdateOnce()
     updPollRef.current = window.setInterval(() => {
       void pollUpdateOnce()
@@ -312,7 +316,8 @@ export function SettingsView({
   }
 
   useEffect(() => {
-    if (tab !== 'about' || isViewer) return
+    const viewingUpdates = !isViewer && (tab === 'about' || (isSimple && simpleSubView === null))
+    if (!viewingUpdates) return
     let activeId = ''
     try {
       activeId = sessionStorage.getItem(ACTIVE_UPDATE_STORAGE_KEY) || ''
@@ -328,13 +333,12 @@ export function SettingsView({
         setUpdStatus(res)
         if (res.status === 'running') {
           startUpdatePolling()
-        } else if (activeId && res.id === activeId && (res.status === 'done' || res.status === 'failed')) {
-          setUpdLogOpen(true)
-          try {
-            sessionStorage.removeItem(ACTIVE_UPDATE_STORAGE_KEY)
-          } catch {
-            // ignore storage errors
-          }
+        } else if (activeId && res.id === activeId && res.status === 'done') {
+          setShowDoneBanner(true)
+          clearStoredUpdateId()
+        } else if (res.status === 'failed' && activeId && res.id === activeId) {
+          setShowErrorBanner(true)
+          clearStoredUpdateId()
         }
       })
       .catch(() => {
@@ -343,14 +347,75 @@ export function SettingsView({
         }
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, isViewer])
+  }, [tab, isViewer, isSimple, simpleSubView])
 
   const isUpdating = updStatus.status === 'uploading' || updStatus.status === 'running' || updStatus.status === 'restarting'
+
+  const checkUpdate = async () => {
+    setCheckingUpdate(true)
+    try {
+      const res = await api<SystemVersionInfo>('/api/v1/system/version?check=1')
+      if (res) {
+        setSysVer(res)
+        window.dispatchEvent(new CustomEvent('panel:version-updated', { detail: res }))
+        toast(
+          res.latest_version
+            ? res.has_update
+              ? t('发现新版本 {v}', 'Update available: {v}', { v: res.latest_version })
+              : t('已是最新版本 ({v})', 'Up to date ({v})', { v: res.latest_version })
+            : t('未检测到新 Release', 'No new release detected'),
+        )
+      }
+    } finally {
+      setCheckingUpdate(false)
+    }
+  }
+
+  const triggerOnlineUpdate = async () => {
+    setShowDoneBanner(false)
+    setShowErrorBanner(false)
+    try {
+      const res = await api<{ id?: string; message: string }>('/api/v1/system/update', {
+        method: 'POST',
+        confirm: true,
+        nodeId: 'local',
+        body: JSON.stringify({ repo: updRepo.trim(), url: updURL.trim() }),
+      })
+      if (res.id) {
+        try {
+          sessionStorage.setItem(ACTIVE_UPDATE_STORAGE_KEY, res.id)
+        } catch {
+          // ignore storage errors
+        }
+      }
+      setUpdStatus({
+        id: res.id || '',
+        mode: 'online',
+        status: 'running',
+        target: updURL.trim() || updRepo.trim(),
+        progress: 12,
+        stage: t('正在初始化更新任务...', 'Initializing update...'),
+        log: '',
+      })
+      startUpdatePolling()
+    } catch (e) {
+      const errMsg = e instanceof Error ? e.message : String(e)
+      setShowErrorBanner(true)
+      setUpdStatus((prev) => ({
+        ...prev,
+        status: 'failed',
+        progress: 100,
+        stage: errMsg || t('发起更新失败', 'Failed to start update'),
+        log: errMsg ? `[Panel] ${errMsg}\n` : prev.log,
+      }))
+    }
+  }
 
   const uploadOfflineBinary = (file: File) => {
     const fd = new FormData()
     fd.append('binary', file)
-    setUpdLogOpen(true)
+    setShowDoneBanner(false)
+    setShowErrorBanner(false)
     setUpdStatus({
       id: '',
       mode: 'offline',
@@ -358,7 +423,7 @@ export function SettingsView({
       target: file.name,
       progress: 0,
       stage: t('正在上传离线安装包 ({size})...', 'Uploading offline package ({size})...', { size: fmtBytes(file.size) }),
-      log: `[Panel] Uploading ${file.name} (${fmtBytes(file.size)})...\n`,
+      log: '',
     })
     const xhr = new XMLHttpRequest()
     xhr.open('POST', '/api/v1/system/update/upload', true)
@@ -397,37 +462,36 @@ export function SettingsView({
             // ignore storage errors
           }
         }
-        const targetLabel = sysVer?.is_agent ? 'panel-agent' : 'panel-server'
         setUpdStatus((prev) => ({
           ...prev,
           id: updId,
           status: 'running',
           progress: 65,
           stage: t('上传完成，正在校验并重启服务...', 'Uploaded; verifying and restarting...'),
-          log: `${prev.log}[Panel] Upload complete. Verifying binary & restarting ${targetLabel}...\n`,
         }))
-        toast(body?.data?.message || t('离线更新已写入并重启', 'Offline binary uploaded; restarting'))
         startUpdatePolling()
       } else {
         const errMsg = body?.message || xhr.statusText || t('离线更新上传失败', 'Offline upload failed')
+        setShowErrorBanner(true)
         setUpdStatus((prev) => ({
           ...prev,
           status: 'failed',
           progress: 100,
           stage: errMsg,
-          log: `${prev.log}[Panel] Upload failed: ${errMsg}\n`,
+          log: `[Panel] Upload failed: ${errMsg}\n`,
         }))
         toast(errMsg, true)
       }
     }
     xhr.onerror = () => {
       const errMsg = t('上传过程中网络中断', 'Network error during upload')
+      setShowErrorBanner(true)
       setUpdStatus((prev) => ({
         ...prev,
         status: 'failed',
         progress: 100,
         stage: errMsg,
-        log: `${prev.log}[Panel] ${errMsg}\n`,
+        log: `[Panel] ${errMsg}\n`,
       }))
       toast(errMsg, true)
     }
@@ -440,925 +504,13 @@ export function SettingsView({
     toast(t('配置已保存', 'Settings saved'))
   }
 
-  const isCN = settings.network_region === 'cn'
-
-  if (isViewer) {
-    return (
-      <PageShell>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <ViewportCard
-            header={<span className="font-semibold text-[12px]">{t('只读账户安全设置', 'Viewer Account Security')}</span>}
-            bodyClassName="p-4 sm:p-5 space-y-4"
-          >
-            <div className="panel-surface p-3 text-[12px] text-[var(--text-muted)]">
-              {t('当前账号为只读权限（viewer）：可浏览主机监控与状态，不可修改系统设置或访问敏感凭据。', 'Signed in as read-only viewer: system settings and sensitive credentials are restricted.')}
-            </div>
-            <div className="space-y-2">
-              <Label className="block text-[11px] text-[var(--text-muted)]">{t('修改当前账号密码', 'Change Password')}</Label>
-              <div className="flex flex-col gap-2">
-                <Input type="password" className="mono h-8 w-full" placeholder={t('当前密码', 'Current Password')} value={currentPass} onChange={(e) => setCurrentPass(e.target.value)} />
-                <div className="flex gap-2">
-                  <Input type="password" className="mono h-8 flex-1" placeholder={t('新密码 (>= 8位)', 'New password (>= 8 chars)')} value={newPass} onChange={(e) => setNewPass(e.target.value)} />
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onPress={async () => {
-                      await api('/api/v1/settings/password', {
-                        method: 'PUT',
-                        body: JSON.stringify({ current_password: currentPass, new_password: newPass }),
-                      })
-                      toast(t('密码已更新', 'Password updated'))
-                      setCurrentPass('')
-                      setNewPass('')
-                    }}
-                  >
-                    {t('更新密码', 'Update')}
-                  </Button>
-                </div>
-              </div>
-            </div>
-            <div className="border-t border-[var(--border)] pt-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-[12px]">{t('双因素认证 (TOTP 2FA)', 'Two-Factor Auth (TOTP 2FA)')}</span>
-                <Chip size="sm" variant="soft" className="mono gap-1.5">
-                  <StatusDot ok={totpEnabled} />
-                  <span>{totpEnabled ? t('已启用') : t('未开启', 'Disabled')}</span>
-                </Chip>
-              </div>
-              {!totpEnabled ? (
-                !totpSetup ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={async () => {
-                      const res = await api<{ secret: string; uri: string; qr_matrix?: boolean[][] }>('/api/v1/auth/2fa/setup', { method: 'POST' })
-                      setTotpSetup(res)
-                    }}
-                  >
-                    {t('生成 TOTP 密钥', 'Setup TOTP')}
-                  </Button>
-                ) : (
-                  <div className="space-y-2">
-                    {totpSetup.qr_matrix && (
-                      <div className="flex justify-center p-2 panel-surface rounded-xl">
-                        <QrCodeSvg matrix={totpSetup.qr_matrix} size={150} alt="TOTP QR" />
-                      </div>
-                    )}
-                    <div className="panel-surface p-2 mono text-[11px] break-all">Secret: {totpSetup.secret}</div>
-                    <div className="flex gap-2">
-                      <Input className="mono h-8 flex-1" placeholder={t('6 位动态码', '6-digit code')} value={totpCode} onChange={(e) => setTotpCode(e.target.value)} />
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onPress={async () => {
-                          const res = await api<{ recovery_codes?: string[] }>('/api/v1/auth/2fa/enable', {
-                            method: 'POST',
-                            body: JSON.stringify({ code: totpCode }),
-                          })
-                          toast(t('2FA 已启用', '2FA enabled'))
-                          setTotpSetup(null)
-                          setTotpCode('')
-                          if (res?.recovery_codes && res.recovery_codes.length > 0) {
-                            setRecoveryCodes(res.recovery_codes)
-                          }
-                          onReloadMe()
-                        }}
-                      >
-                        {t('激活', 'Enable')}
-                      </Button>
-                    </div>
-                  </div>
-                )
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => {
-                    setDisable2faPass('')
-                    setDisable2faCode('')
-                    setDisable2faModal(true)
-                  }}
-                >
-                  {t('停用 2FA', 'Disable 2FA')}
-                </Button>
-              )}
-            </div>
-          </ViewportCard>
-          <ViewportCard header={<span className="font-semibold text-[12px]">{t('活跃登录会话', 'Active Sessions')}</span>}>
-            <div className="table-wrap">
-              <table className="panel-table">
-                <thead>
-                  <tr>
-                    <th>IP</th>
-                    <th>{t('最近活动', 'Last Active')}</th>
-                    <th className="text-right">{t('操作')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sessions.map((s) => (
-                    <tr key={s.id}>
-                      <td className="mono">{s.ip} {s.current && <Chip size="sm" variant="soft">{t('当前', 'Current')}</Chip>}</td>
-                      <td className="mono text-[var(--text-muted)]">{fmtTime(s.last_seen_at)}</td>
-                      <td className="text-right">
-                        {!s.current && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onPress={() => {
-                              confirm({
-                                title: t('强制下线会话', 'Revoke Session'),
-                                message: t('确认强制下线来自 {ip} 的登录会话？', 'Revoke active session from {ip}?', { ip: s.ip }),
-                                danger: true,
-                                onConfirm: async () => {
-                                  await api(`/api/v1/auth/sessions/${s.id}`, { method: 'DELETE' })
-                                  load()
-                                },
-                              })
-                            }}
-                          >
-                            {t('下线', 'Revoke')}
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </ViewportCard>
-        </div>
-        {confirmDialog}
-      </PageShell>
-    )
+  const openTlsIssue = () => {
+    setTlsTarget(tlsStatus?.ip_addresses?.find((ip) => ip !== '127.0.0.1' && ip !== '::1') || '')
+    setTlsIssueModal(true)
   }
 
-  const defaultAI = aiProviders.find((p) => p.is_default) || aiProviders[0]
-
-  if (isSimple && !simpleDetail) {
-    return (
-      <PageShell>
-        <SimpleSettingsHub
-          totpEnabled={totpEnabled}
-          tlsEnabled={tlsStatus?.tls_enabled}
-          tlsSelfSigned={tlsStatus?.self_signed}
-          tlsDaysLeft={tlsStatus?.days_left}
-          aiSummary={defaultAI ? `${defaultAI.name} · ${defaultAI.model}` : ''}
-          version={sysVer?.version || 'v1.0.10'}
-          commit={sysVer?.commit}
-          latestVersion={sysVer?.latest_version}
-          hasUpdate={sysVer?.has_update}
-          onOpenTab={(target) => {
-            if (target === 'mfa') {
-              setTab('sec')
-              setSecSub('mfa')
-            } else if (target === 'sec') {
-              setTab('sec')
-              setSecSub('entrance')
-            } else {
-              setTab(target)
-            }
-            setSimpleDetail(true)
-          }}
-          onCheckUpdate={async () => {
-            const res = await api<SystemVersionInfo>('/api/v1/system/version?check=1')
-            if (res) {
-              setSysVer(res)
-              window.dispatchEvent(new CustomEvent('panel:version-updated', { detail: res }))
-              toast(
-                res.latest_version
-                  ? res.has_update
-                    ? t('发现新版本 {v}', 'Update available: {v}', { v: res.latest_version })
-                    : t('已是最新版本 ({v})', 'Up to date ({v})', { v: res.latest_version })
-                  : t('未检测到新 Release', 'No new release detected'),
-              )
-            }
-          }}
-          onSwitchGeek={() => setMode('geek')}
-        />
-        {confirmDialog}
-      </PageShell>
-    )
-  }
-
-  return (
-    <PageShell>
-      <PageToolbar>
-        <div className="flex flex-wrap items-center gap-2">
-          {isSimple && simpleDetail && (
-            <Button size="sm" variant="outline" onPress={() => setSimpleDetail(false)}>
-              ← {t('返回常用设置', 'Back')}
-            </Button>
-          )}
-          <HeroTabs
-            value={tab}
-            onChange={(k) => setTab(k as typeof tab)}
-            items={[
-              { key: 'general', label: t('常规网络', 'General') },
-              { key: 'sec', label: t('安全访问', 'Security') },
-              { key: 'ai', label: t('AI 助手', 'AI') },
-              { key: 'about', label: t('更新关于', 'About') },
-            ]}
-          />
-          {tab === 'sec' && (
-            <HeroTabs
-              variant="secondary"
-              value={secSub}
-              onChange={(k) => setSecSub(k as typeof secSub)}
-              items={[
-                { key: 'entrance', label: t('入口与 HTTPS', 'Entrance & HTTPS') },
-                { key: 'mfa', label: t('2FA 与令牌', '2FA & Tokens') },
-                { key: 'users', label: t('用户与角色', 'Users & RBAC') },
-              ]}
-            />
-          )}
-        </div>
-      </PageToolbar>
-
-      {/* General Network Region & Proxy */}
-      {tab === 'general' && (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <ViewportCard
-            className="min-h-[300px] lg:min-h-0"
-            bodyClassName="p-4 sm:p-5 space-y-5"
-            header={<span className="font-semibold text-[12px]">{t('上游网络镜像区域', 'Network Mirror Region')}</span>}
-          >
-            <div>
-              <div className="font-semibold text-[13px] mb-1">{t('全局网络镜像区域 (默认为国外直连)', 'Global Network Mirror Region (Default: Global)')}</div>
-              <div className="text-[12px] text-[var(--text-muted)] mb-3">
-                {t(
-                  '切换「国内 CN」或「国外 Global」后，Docker Hub 镜像与软件安装器会自动联动切换上游加速节点。',
-                  'Automatically configures Docker Hub and installers for Global direct or China accelerated mirrors.',
-                )}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Card
-                  onClick={() => saveSettings({ network_region: 'global', sync_docker_mirrors: syncDockerMirrors ? 'true' : 'false' })}
-                  className={`p-3.5 text-left cursor-pointer border rounded-xl shadow-none transition-colors ${
-                    !isCN ? 'border-[var(--text)] bg-[var(--surface-2)]' : 'border-[var(--border)] bg-[var(--bg-elevated)]'
-                  }`}
-                >
-                  <div className="font-semibold text-[13px] flex items-center justify-between">
-                    <span>{t('国外直连 Global [默认]', 'Global Direct [Default]')}</span>
-                    <StatusDot ok={!isCN} />
-                  </div>
-                  <div className="mono text-[11px] text-[var(--text-muted)] mt-1">
-                    Docker Official · npmjs · PyPI · proxy.golang.org
-                  </div>
-                </Card>
-
-                <Card
-                  onClick={() => saveSettings({ network_region: 'cn', sync_docker_mirrors: syncDockerMirrors ? 'true' : 'false' })}
-                  className={`p-3.5 text-left cursor-pointer border rounded-xl shadow-none transition-colors ${
-                    isCN ? 'border-[var(--text)] bg-[var(--surface-2)]' : 'border-[var(--border)] bg-[var(--bg-elevated)]'
-                  }`}
-                >
-                  <div className="font-semibold text-[13px] flex items-center justify-between">
-                    <span>{t('国内加速 CN', 'China Accelerated (CN)')}</span>
-                    <StatusDot ok={isCN} />
-                  </div>
-                  <div className="mono text-[11px] text-[var(--text-muted)] mt-1">
-                    npmmirror · Tsinghua PyPI · goproxy.cn · docker.1ms.run
-                  </div>
-                </Card>
-              </div>
-              <div className="mt-2.5">
-                <HeroCheckbox
-                  checked={syncDockerMirrors}
-                  onChange={setSyncDockerMirrors}
-                  label={t('切换区域时同步写入 Docker daemon 镜像加速配置 (会覆盖自定义 registry-mirrors)', 'Sync Docker daemon mirrors on region switch')}
-                />
-              </div>
-            </div>
-          </ViewportCard>
-
-          <ViewportCard
-            className="min-h-[300px] lg:min-h-0"
-            bodyClassName="p-4 sm:p-5 space-y-5"
-            header={<span className="font-semibold text-[12px]">{t('出站代理与生效源矩阵', 'Outbound Proxy & Active Mirror Matrix')}</span>}
-          >
-            <div className="space-y-2">
-              <Label className="block font-semibold text-[12px]">{t('出站 HTTP / SOCKS5 代理 (用于 Telegram / OpenAI / OSV 请求)', 'Outbound HTTP / SOCKS5 Proxy (Telegram / OpenAI / OSV)')}</Label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  className="mono h-8 flex-1"
-                  placeholder={t('socks5://10.66.0.1:1080 或 http://127.0.0.1:7890 (留空直连)', 'socks5://10.66.0.1:1080 or http://127.0.0.1:7890 (empty = direct)')}
-                  value={settings.outbound_proxy || ''}
-                  onChange={(e) => setSettings({ ...settings, outbound_proxy: e.target.value })}
-                />
-                <Button size="sm" variant="primary" onPress={() => saveSettings({ outbound_proxy: settings.outbound_proxy || '' })}>
-                  {t('保存代理', 'Save Proxy')}
-                </Button>
-              </div>
-            </div>
-
-            <div className="border-t border-[var(--border)] pt-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-semibold text-[12px]">{t('当前区域自动绑定的上游源', 'Active Upstream Endpoints for Current Region')}</div>
-                <Button size="sm" variant="outline" onPress={() => navigateTo('containers', undefined, { openDockerRegistries: true })}>
-                  {t('Docker 仓库与镜像加速 →', 'Registries & Mirrors →')}
-                </Button>
-              </div>
-              <div className="table-wrap border border-[var(--border)] rounded-xl overflow-hidden">
-                <table className="panel-table">
-                  <thead>
-                    <tr>
-                      <th>{t('组件', 'Component')}</th>
-                      <th>{t('当前生效上游', 'Active Upstream')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td className="mono font-medium">Docker Registry</td>
-                      <td className="mono text-[var(--text-muted)]">{isCN ? 'https://docker.1ms.run' : 'https://registry-1.docker.io'}</td>
-                    </tr>
-                    <tr>
-                      <td className="mono font-medium">Node.js / npm</td>
-                      <td className="mono text-[var(--text-muted)]">{isCN ? 'https://registry.npmmirror.com' : 'https://registry.npmjs.org'}</td>
-                    </tr>
-                    <tr>
-                      <td className="mono font-medium">Python / uv PyPI</td>
-                      <td className="mono text-[var(--text-muted)]">{isCN ? 'https://pypi.tuna.tsinghua.edu.cn/simple' : 'https://pypi.org/simple'}</td>
-                    </tr>
-                    <tr>
-                      <td className="mono font-medium">Go GOPROXY</td>
-                      <td className="mono text-[var(--text-muted)]">{isCN ? 'https://goproxy.cn,direct' : 'https://proxy.golang.org,direct'}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </ViewportCard>
-        </div>
-      )}
-
-      {/* Security Entrance & Migration — Full-Height 2-Column Split */}
-      {tab === 'sec' && secSub === 'entrance' && (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <ViewportCard
-            className="min-h-[340px] lg:min-h-0"
-            bodyClassName="p-4 sm:p-5 space-y-4"
-            header={<span className="font-semibold text-[12px]">{t('隐藏入口、IP 白名单与改密', 'Secret Entrance, IP Whitelist & Password')}</span>}
-          >
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                {t('安全入口后缀 (默认 panel，访问 /panel 或 /entrance/panel；留空关闭入口拦截)', 'Secret Entrance Slug (default: panel -> /panel or /entrance/panel; blank disables)')}
-              </Label>
-              <Input
-                className="mono h-8 w-full"
-                placeholder="panel"
-                value={settings.entrance_code || ''}
-                onChange={(e) => setSettings({ ...settings, entrance_code: e.target.value })}
-              />
-              {settings.entrance_code?.trim() && (
-                <div className="mono text-[10px] text-[var(--text-subtle)] mt-1 break-all">
-                  {t('当前入口预览:', 'Preview:')} /{settings.entrance_code.trim().replace(/^\/+|\/+$/g, '')} {t('或', 'or')} /entrance/{settings.entrance_code.trim().replace(/^\/+|\/+$/g, '')}
-                </div>
-              )}
-            </div>
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                {t('IP 白名单 JSON (如 ["1.2.3.4","10.66.0.0/24"]，空数组 [] 不限制)', 'IP Whitelist JSON (e.g. ["1.2.3.4","10.66.0.0/24"]; [] = allow all)')}
-              </Label>
-              <Input
-                className="mono h-8 w-full"
-                value={settings.ip_whitelist || '[]'}
-                onChange={(e) => setSettings({ ...settings, ip_whitelist: e.target.value })}
-              />
-            </div>
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                {t('可信反代 IP JSON (如 ["127.0.0.1"]，仅当面板套了 Nginx/Caddy 时填写)', 'Trusted Proxies JSON (e.g. ["127.0.0.1"]; only set behind Nginx/Caddy)')}
-              </Label>
-              <Input
-                className="mono h-8 w-full"
-                value={settings.trusted_proxies || '[]'}
-                onChange={(e) => setSettings({ ...settings, trusted_proxies: e.target.value })}
-              />
-            </div>
-            <Button
-              size="sm"
-              variant="primary"
-              onPress={() =>
-                saveSettings({
-                  entrance_code: settings.entrance_code || '',
-                  ip_whitelist: settings.ip_whitelist || '[]',
-                  trusted_proxies: settings.trusted_proxies || '[]',
-                })
-              }
-            >
-              {t('保存安全策略', 'Save Security Policy')}
-            </Button>
-
-            <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
-              <Label className="block text-[11px] text-[var(--text-muted)]">{t('数据保留策略与资产到期提醒', 'Data Retention & Asset Expiry')}</Label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div>
-                  <Label className="block text-[10px] text-[var(--text-subtle)] mb-1">{t('指标保留(天)', 'Metrics (days)')}</Label>
-                  <Input type="number" min={1} max={3650} className="mono h-8 w-full" value={settings.metrics_retention_days || '7'} onChange={(e) => setSettings({ ...settings, metrics_retention_days: e.target.value })} />
-                </div>
-                <div>
-                  <Label className="block text-[10px] text-[var(--text-subtle)] mb-1">{t('审计保留(天)', 'Audits (days)')}</Label>
-                  <Input type="number" min={1} max={3650} className="mono h-8 w-full" value={settings.audit_retention_days || '90'} onChange={(e) => setSettings({ ...settings, audit_retention_days: e.target.value })} />
-                </div>
-                <div>
-                  <Label className="block text-[10px] text-[var(--text-subtle)] mb-1">{t('拨测历史(天)', 'Monitors (days)')}</Label>
-                  <Input type="number" min={1} max={3650} className="mono h-8 w-full" value={settings.monitor_retention_days || '30'} onChange={(e) => setSettings({ ...settings, monitor_retention_days: e.target.value })} />
-                </div>
-                <div>
-                  <Label className="block text-[10px] text-[var(--text-subtle)] mb-1">{t('节点到期提醒(天)', 'Expiry Warn (d)')}</Label>
-                  <Input type="number" min={1} max={365} className="mono h-8 w-full" value={settings.alert_node_expire_days || '7'} onChange={(e) => setSettings({ ...settings, alert_node_expire_days: e.target.value })} />
-                </div>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() =>
-                  saveSettings({
-                    metrics_retention_days: settings.metrics_retention_days || '7',
-                    audit_retention_days: settings.audit_retention_days || '90',
-                    monitor_retention_days: settings.monitor_retention_days || '30',
-                    alert_node_expire_days: settings.alert_node_expire_days || '7',
-                  })
-                }
-              >
-                {t('保存保留策略', 'Save Retention Policy')}
-              </Button>
-            </div>
-
-            <div className="border-t border-[var(--border)] pt-3 space-y-2">
-              <Label className="block text-[11px] text-[var(--text-muted)]">{t('修改当前管理员密码', 'Change Admin Password')}</Label>
-              <div className="flex flex-col gap-2">
-                <Input type="password" className="mono h-8 w-full" placeholder={t('当前密码', 'Current Password')} value={currentPass} onChange={(e) => setCurrentPass(e.target.value)} />
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Input type="password" className="mono h-8 flex-1" placeholder={t('新密码 (>= 8位)', 'New password (>= 8 chars)')} value={newPass} onChange={(e) => setNewPass(e.target.value)} />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={async () => {
-                      await api('/api/v1/settings/password', {
-                        method: 'PUT',
-                        body: JSON.stringify({ current_password: currentPass, new_password: newPass }),
-                      })
-                      toast(t('管理员密码已更新', 'Admin password updated'))
-                      setCurrentPass('')
-                      setNewPass('')
-                    }}
-                  >
-                    {t('更新密码', 'Update Password')}
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-[var(--border)] pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-              <span>{t('IP 黑名单与 SSH 防爆破已收拢至「安全」；推送通道与告警规则已迁至「监控」。', 'IP Blacklist & SSH Guard moved to Security; Notifications moved to Monitors.')}</span>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onPress={() => navigateTo('monitors', 'security')}>
-                  {t('黑名单 →', 'Blacklist →')}
-                </Button>
-                <Button size="sm" variant="outline" onPress={() => navigateTo('monitors', 'alerts')}>
-                  {t('告警推送 →', 'Alerts →')}
-                </Button>
-              </div>
-            </div>
-          </ViewportCard>
-
-          <ViewportCard
-            className="min-h-[340px] lg:min-h-0"
-            bodyClassName="p-4 sm:p-5 space-y-4"
-            header={<span className="font-semibold text-[12px]">{t('面板 HTTPS 与整机迁移入口', 'Panel HTTPS & Migration Shortcut')}</span>}
-          >
-            <div className="panel-surface p-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
-              <span className="text-[var(--text-muted)]">
-                {t('整机迁移、备份与历史配置快照已统一收拢至「备份」中心。', 'Full panel migration and snapshots are unified in Backups.')}
-              </span>
-              <Button size="sm" variant="outline" onPress={() => navigateTo('monitors', 'backups')}>
-                {t('整机迁移 →', 'Migration →')}
-              </Button>
-            </div>
-
-            <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-semibold text-[12px]">
-                  {t('面板自身 HTTPS 配置 (:18888 / :19999 TLS)', 'Panel HTTPS (:18888 / :19999 TLS)')}
-                </div>
-                {tlsStatus && (
-                  <Chip size="sm" variant="soft" color={tlsStatus.self_signed ? 'default' : 'success'} className="mono text-[10px]">
-                    {tlsStatus.source === 'acme'
-                      ? "Let's Encrypt / ACME"
-                      : tlsStatus.source === 'custom_db'
-                        ? t('数据库证书', 'DB Cert')
-                        : tlsStatus.tls_enabled
-                          ? t('自签名证书', 'Self-signed')
-                          : t('HTTP (dev)', 'HTTP (dev)')}
-                  </Chip>
-                )}
-              </div>
-              <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                {t(
-                  'Linux 生产环境默认强制启用 HTTPS（支持 ACME 热重载 panel-acme.crt/.key 与一键签发 Let\'s Encrypt 域名/IP 证书；本地开发可用 PANEL_ALLOW_HTTP=1）。',
-                  'Production Linux enforces HTTPS (supports hot-reload panel-acme.crt/.key and one-click Let\'s Encrypt domain/IP certs; PANEL_ALLOW_HTTP=1 for dev).',
-                )}
-              </div>
-              {tlsStatus && tlsStatus.tls_enabled && (
-                <div className="panel-surface p-2.5 mono text-[11px] space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="truncate">
-                      {t('签发者:', 'Issuer:')} {tlsStatus.issuer || '-'}
-                      {tlsStatus.not_after > 0 && ` · ${t('到期', 'Expires')} ${fmtTime(tlsStatus.not_after)} (${tlsStatus.days_left}d)`}
-                    </span>
-                    {(tlsStatus.auto_renew_enabled || tlsStatus.acme_renew_timer_active) && (
-                      <Chip size="sm" variant="soft" color="success" className="mono text-[10px]">
-                        {t('自动续期替换: 已启用', 'Auto-Renew & Replace: ON')}
-                      </Chip>
-                    )}
-                  </div>
-                  {(tlsStatus.auto_renew_enabled || tlsStatus.acme_renew_timer_active) && (
-                    <div className="text-[10px] text-[var(--text-subtle)]">
-                      {t('到期前自动续期并热替换生效，无需重启面板。', 'Automatically renews before expiry and hot-swaps live without restart.')}
-                    </div>
-                  )}
-                  {(tlsStatus.ip_addresses?.length > 0 || tlsStatus.dns_names?.length > 0) && (
-                    <div className="text-[var(--text-muted)] truncate">
-                      SAN: {[...(tlsStatus.ip_addresses || []), ...(tlsStatus.dns_names || [])].join(', ')}
-                    </div>
-                  )}
-                  {tlsStatus.fingerprint && (
-                    <div className="flex items-center justify-between gap-2 text-[var(--text-subtle)]">
-                      <span className="truncate">SHA-256: {tlsStatus.fingerprint}</span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onPress={async () => {
-                          await copyText(tlsStatus.fingerprint)
-                          toast(t('已复制指纹', 'Fingerprint copied'))
-                        }}
-                      >
-                        {t('复制', 'Copy')}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onPress={() => {
-                    setTlsTarget((tlsStatus?.ip_addresses?.find((ip) => ip !== '127.0.0.1' && ip !== '::1') || ''))
-                    setTlsIssueModal(true)
-                  }}
-                >
-                  {t('一键签发 Let\'s Encrypt 证书', 'Issue Let\'s Encrypt Cert')}
-                </Button>
-                <Button size="sm" variant="outline" onPress={() => setTlsUploadModal(true)}>
-                  {t('上传 PEM 证书', 'Upload PEM')}
-                </Button>
-                {tlsStatus?.has_acme_file && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onPress={async () => {
-                        await api('/api/v1/settings/tls/issue', { method: 'POST', nodeId: 'local', body: JSON.stringify({ mode: 'renew' }) })
-                        toast(t('已发起后台续期任务，可在右上角任务流查看', 'Renewal task started'))
-                      }}
-                    >
-                      {t('立即续期', 'Renew Now')}
-                    </Button>
-                    <Button size="sm" variant="outline" onPress={() => setTlsResetConfirm(true)}>
-                      {t('恢复自签', 'Reset Self-Signed')}
-                    </Button>
-                  </>
-                )}
-              </div>
-              <HeroCheckbox
-                checked={settings.panel_https === 'true'}
-                onChange={(checked) => setSettings({ ...settings, panel_https: checked ? 'true' : 'false' })}
-                label={t('本地开发也强制启用 HTTPS（紧急重置：panel reset-https）', 'Also enforce HTTPS in dev (rescue: panel reset-https)')}
-              />
-              <div className="flex flex-col sm:flex-row gap-2">
-                <div className="flex-1 min-w-0">
-                  <HeroSelect
-                    value={settings.panel_https_cert_id || '__none__'}
-                    onChange={(v) => setSettings({ ...settings, panel_https_cert_id: v === '__none__' ? '' : v })}
-                    options={[
-                      { value: '__none__', label: t('-- 使用自动 / ACME 热重载证书 --', '-- Use Auto / ACME Hot-Reload --') },
-                      ...certs.map((c) => ({ value: c.id, label: `${c.primary_domain} (${c.id})` })),
-                    ]}
-                  />
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={async () => {
-                    await saveSettings({
-                      panel_https: settings.panel_https || 'false',
-                      panel_https_cert_id: settings.panel_https_cert_id || '',
-                    })
-                    const fresh = await api<PanelTLSStatus>('/api/v1/settings/tls', { nodeId: 'local' }).catch(() => null)
-                    if (fresh) setTlsStatus(fresh)
-                  }}
-                >
-                  {t('保存 HTTPS 配置', 'Save HTTPS')}
-                </Button>
-              </div>
-            </div>
-          </ViewportCard>
-        </div>
-      )}
-
-      {/* 2FA, Sessions, API Keys — Full-Height Workspace */}
-      {tab === 'sec' && secSub === 'mfa' && (
-        <div className="flex-1 min-h-0 flex flex-col gap-3">
-          <div className="shrink-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-[13px]">{t('双因素认证 (TOTP 2FA)', 'Two-Factor Auth (TOTP 2FA)')}</span>
-                <Chip size="sm" variant="soft" className="mono gap-1.5">
-                  <StatusDot ok={totpEnabled} />
-                  <span>{totpEnabled ? t('已启用') : t('未开启', 'Disabled')}</span>
-                </Chip>
-              </div>
-              {!totpEnabled ? (
-                <>
-                  {!totpSetup ? (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onPress={async () => {
-                        const res = await api<{ secret: string; uri: string; qr_matrix?: boolean[][] }>('/api/v1/auth/2fa/setup', { method: 'POST' })
-                        setTotpSetup(res)
-                      }}
-                    >
-                      {t('生成 TOTP 密钥绑定', 'Setup TOTP Secret')}
-                    </Button>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {totpSetup.qr_matrix && (
-                        <div className="flex justify-center p-2.5 panel-surface rounded-xl">
-                          <QrCodeSvg matrix={totpSetup.qr_matrix} size={160} alt="TOTP QR" />
-                        </div>
-                      )}
-                      <div className="panel-surface p-2.5 mono text-[11px] break-all">
-                        <div>Secret: <strong>{totpSetup.secret}</strong></div>
-                        <div className="text-[var(--text-muted)] mt-1">URI: {totpSetup.uri}</div>
-                      </div>
-                      <div className="flex gap-2">
-                        <Input className="mono h-8 flex-1" placeholder={t('输入 6 位动态码验证', 'Enter 6-digit code')} value={totpCode} onChange={(e) => setTotpCode(e.target.value)} />
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onPress={async () => {
-                            const res = await api<{ recovery_codes?: string[] }>('/api/v1/auth/2fa/enable', {
-                              method: 'POST',
-                              body: JSON.stringify({ code: totpCode }),
-                            })
-                            toast(t('TOTP 2FA 已启用', 'TOTP 2FA enabled'))
-                            setTotpSetup(null)
-                            setTotpCode('')
-                            if (res?.recovery_codes && res.recovery_codes.length > 0) {
-                              setRecoveryCodes(res.recovery_codes)
-                            }
-                            onReloadMe()
-                          }}
-                        >
-                          {t('激活', 'Activate')}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() => {
-                    setDisable2faPass('')
-                    setDisable2faCode('')
-                    setDisable2faModal(true)
-                  }}
-                >
-                  {t('停用 2FA', 'Disable 2FA')}
-                </Button>
-              )}
-              <div className="pt-3 border-t border-[var(--border)] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[12.5px]">{t('Passkey / Face ID / Touch ID', 'Passkeys / WebAuthn')}</span>
-                  <Chip size="sm" variant="soft" className="mono text-[10px]">{passkeys.length}</Chip>
-                </div>
-                {isPasskeySupported() ? (
-                  <div className="flex gap-2">
-                    <Input className="h-8 flex-1" placeholder={t('设备名称，如 iPhone 16 Pro', 'Device name')} value={pkName} onChange={(e) => setPkName(e.target.value)} />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      isDisabled={pkBusy}
-                      onPress={async () => {
-                        setPkBusy(true)
-                        try {
-                          await registerPasskey(pkName)
-                          toast(t('Passkey 绑定成功', 'Passkey registered'))
-                          setPkName('')
-                          load()
-                        } finally {
-                          setPkBusy(false)
-                        }
-                      }}
-                    >
-                      {t('添加 Passkey', 'Add Passkey')}
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="text-[11px] text-[var(--text-subtle)]">{t('当前环境不支持 WebAuthn（需 HTTPS 访问）', 'WebAuthn requires HTTPS')}</div>
-                )}
-                {passkeys.length > 0 && (
-                  <div className="space-y-1">
-                    {passkeys.map((pk) => (
-                      <div key={pk.id} className="flex items-center justify-between text-[11px] border-b border-[var(--border)] py-1 last:border-none">
-                        <span className="mono truncate">{pk.name}</span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            confirm({
-                              title: t('移除 Passkey', 'Remove Passkey'),
-                              message: t('确认移除「{n}」？', 'Remove "{n}"?', { n: pk.name }),
-                              danger: true,
-                              onConfirm: async () => {
-                                await api(`/api/v1/auth/passkeys/${pk.id}`, { method: 'DELETE', nodeId: 'local' })
-                                load()
-                              },
-                            })
-                          }}
-                        >
-                          {t('移除', 'Remove')}
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-3 border-t border-[var(--border)] space-y-2">
-                <HeroCheckbox
-                  checked={settings.login_notify_enabled !== 'false'}
-                  onChange={(checked) => {
-                    const next = checked ? 'true' : 'false'
-                    setSettings({ ...settings, login_notify_enabled: next })
-                    void saveSettings({ login_notify_enabled: next })
-                  }}
-                  label={t('新 IP / 异地登录与爆破封禁自动推送告警', 'Push alerts on new IP logins & brute-force bans')}
-                />
-                <HeroCheckbox
-                  checked={settings.ssh_record_enabled !== 'false'}
-                  onChange={(checked) => {
-                    const next = checked ? 'true' : 'false'
-                    setSettings({ ...settings, ssh_record_enabled: next })
-                    void saveSettings({ ssh_record_enabled: next })
-                  }}
-                  label={t('录制 WebSSH 会话供安全审计回放 (Asciicast v2)', 'Record WebSSH sessions for audit replay')}
-                />
-              </div>
-            </Card>
-
-            <ApiKeysCard apiKeys={apiKeys} toast={toast} onReload={load} />
-          </div>
-
-          <ViewportCard
-            className="min-h-[200px]"
-            header={<span className="font-semibold text-[12px]">{t('活跃登录会话', 'Active Sessions')}</span>}
-          >
-            <div className="table-wrap">
-              <table className="panel-table">
-                <thead>
-                  <tr>
-                    <th>IP</th>
-                    <th>User-Agent</th>
-                    <th>{t('最近活动', 'Last Active')}</th>
-                    <th className="text-right">{t('操作')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sessions.map((s) => (
-                    <tr key={s.id}>
-                      <td className="mono">
-                        {s.ip} {s.current && <Chip size="sm" variant="soft">{t('当前', 'Current')}</Chip>}
-                      </td>
-                      <td className="mono text-[11px] text-[var(--text-muted)] max-w-md truncate">{s.user_agent}</td>
-                      <td className="mono text-[var(--text-muted)]">{fmtTime(s.last_seen_at)}</td>
-                      <td className="text-right">
-                        {!s.current && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onPress={() => {
-                              confirm({
-                                title: t('强制下线会话', 'Revoke Session'),
-                                message: t('确认强制下线来自 {ip} 的登录会话？', 'Revoke active session from {ip}?', { ip: s.ip }),
-                                danger: true,
-                                onConfirm: async () => {
-                                  await api(`/api/v1/auth/sessions/${s.id}`, { method: 'DELETE' })
-                                  load()
-                                },
-                              })
-                            }}
-                          >
-                            {t('下线', 'Revoke')}
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </ViewportCard>
-        </div>
-      )}
-
-      {/* Users & Roles (RBAC) */}
-      {tab === 'sec' && secSub === 'users' && (
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
-          <SettingsUsersTab users={users} onReload={load} toast={toast} />
-          <AccessControl users={users} onReload={load} toast={toast} />
-          <SettingsEnterprisePanel mode="sso" toast={toast} />
-        </div>
-      )}
-
-      {/* AI Providers & Automation */}
-      {tab === 'ai' && (
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
-          <SettingsAiTab
-            settings={settings}
-            saveSettings={saveSettings}
-            aiProviders={aiProviders}
-            onReload={load}
-            confirm={confirm}
-            toast={toast}
-          />
-          <SettingsEnterprisePanel mode="ai-extra" toast={toast} />
-          {isPluginEnabled('ai_infra') && <AiInfraPanel toast={toast} />}
-        </div>
-      )}
-
-      {/* Updates, Version & CLI Rescue — Full-Height 2-Column Split */}
-      {tab === 'about' && (
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
-          <SettingsAboutTab
-            sysVer={sysVer}
-            setSysVer={setSysVer}
-            updRepo={updRepo}
-            setUpdRepo={setUpdRepo}
-            updURL={updURL}
-            setUpdURL={setUpdURL}
-            updStatus={updStatus}
-            setUpdStatus={setUpdStatus}
-            updLogOpen={updLogOpen}
-            setUpdLogOpen={setUpdLogOpen}
-            isUpdating={isUpdating}
-            updateUploadRef={updateUploadRef}
-            startUpdatePolling={startUpdatePolling}
-            uploadOfflineBinary={uploadOfflineBinary}
-            setUninstallText={setUninstallText}
-            setKeepData={setKeepData}
-            setUninstallModal={setUninstallModal}
-            toast={toast}
-          />
-          <SettingsPluginsPanel toast={toast} />
-        </div>
-      )}
-      <SettingsSystemModals
-        uninstallModal={uninstallModal}
-        setUninstallModal={setUninstallModal}
-        keepData={keepData}
-        setKeepData={setKeepData}
-        uninstallText={uninstallText}
-        setUninstallText={setUninstallText}
-        tlsIssueModal={tlsIssueModal}
-        setTlsIssueModal={setTlsIssueModal}
-        tlsTarget={tlsTarget}
-        setTlsTarget={setTlsTarget}
-        tlsMode={tlsMode}
-        setTlsMode={setTlsMode}
-        tlsWebroot={tlsWebroot}
-        setTlsWebroot={setTlsWebroot}
-        tlsEmail={tlsEmail}
-        setTlsEmail={setTlsEmail}
-        tlsUploadModal={tlsUploadModal}
-        setTlsUploadModal={setTlsUploadModal}
-        tlsCertPEM={tlsCertPEM}
-        setTlsCertPEM={setTlsCertPEM}
-        tlsKeyPEM={tlsKeyPEM}
-        setTlsKeyPEM={setTlsKeyPEM}
-        tlsResetConfirm={tlsResetConfirm}
-        setTlsResetConfirm={setTlsResetConfirm}
-        setTlsStatus={setTlsStatus}
-        toast={toast}
-      />
-
-
-
+  const twoFaModals = (
+    <>
       {recoveryCodes.length > 0 && (
         <Modal title={t('2FA 备用恢复码', '2FA Recovery Codes')} onClose={() => setRecoveryCodes([])} widthClass="max-w-md">
           <div className="space-y-3">
@@ -1406,7 +558,9 @@ export function SettingsView({
               onChange={(e) => setDisable2faCode(e.target.value)}
             />
             <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setDisable2faModal(false)}>{t('取消')}</Button>
+              <Button size="sm" variant="outline" onPress={() => setDisable2faModal(false)}>
+                {t('取消', 'Cancel')}
+              </Button>
               <Button
                 size="sm"
                 variant="danger"
@@ -1426,6 +580,342 @@ export function SettingsView({
           </div>
         </Modal>
       )}
+    </>
+  )
+
+  if (isViewer) {
+    return (
+      <PageShell>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <SettingsViewerPanel
+            currentPass={currentPass}
+            setCurrentPass={setCurrentPass}
+            newPass={newPass}
+            setNewPass={setNewPass}
+            totpEnabled={totpEnabled}
+            totpSetup={totpSetup}
+            setTotpSetup={setTotpSetup}
+            totpCode={totpCode}
+            setTotpCode={setTotpCode}
+            setRecoveryCodes={setRecoveryCodes}
+            onOpenDisable2fa={() => {
+              setDisable2faPass('')
+              setDisable2faCode('')
+              setDisable2faModal(true)
+            }}
+            sessions={sessions}
+            onReload={load}
+            onReloadMe={onReloadMe}
+            confirm={confirm}
+            toast={toast}
+          />
+        </div>
+        {twoFaModals}
+        {confirmDialog}
+      </PageShell>
+    )
+  }
+
+  const defaultAI = aiProviders.find((p) => p.is_default) || aiProviders[0]
+
+  const openSimpleSubView = (next: 'ai' | 'plugins') => {
+    setSimpleSubView(next)
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', `#/settings?tab=${next}`)
+    }
+  }
+
+  const closeSimpleSubView = () => {
+    setSimpleSubView(null)
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '#/settings')
+    }
+  }
+
+  const systemModals = (
+    <SettingsSystemModals
+      uninstallModal={uninstallModal}
+      setUninstallModal={setUninstallModal}
+      keepData={keepData}
+      setKeepData={setKeepData}
+      uninstallText={uninstallText}
+      setUninstallText={setUninstallText}
+      tlsIssueModal={tlsIssueModal}
+      setTlsIssueModal={setTlsIssueModal}
+      tlsTarget={tlsTarget}
+      setTlsTarget={setTlsTarget}
+      tlsMode={tlsMode}
+      setTlsMode={setTlsMode}
+      tlsWebroot={tlsWebroot}
+      setTlsWebroot={setTlsWebroot}
+      tlsEmail={tlsEmail}
+      setTlsEmail={setTlsEmail}
+      tlsUploadModal={tlsUploadModal}
+      setTlsUploadModal={setTlsUploadModal}
+      tlsCertPEM={tlsCertPEM}
+      setTlsCertPEM={setTlsCertPEM}
+      tlsKeyPEM={tlsKeyPEM}
+      setTlsKeyPEM={setTlsKeyPEM}
+      tlsResetConfirm={tlsResetConfirm}
+      setTlsResetConfirm={setTlsResetConfirm}
+      setTlsStatus={setTlsStatus}
+      toast={toast}
+    />
+  )
+
+  // Simple Mode: self-contained hub + clean single-purpose AI / Plugins sub-views
+  if (isSimple) {
+    if (simpleSubView === 'ai' || simpleSubView === 'plugins') {
+      return (
+        <PageShell>
+          <PageToolbar>
+            <div className="flex items-center gap-2.5">
+              <Button size="sm" variant="outline" onPress={closeSimpleSubView}>
+                ← {t('返回设置', 'Back to Settings')}
+              </Button>
+              <span className="text-[14px] font-semibold">
+                {simpleSubView === 'ai'
+                  ? t('AI 运维助手', 'AI Assistant')
+                  : t('功能模块与工具包', 'Modules & Tool-Packs')}
+              </span>
+            </div>
+          </PageToolbar>
+          <div className="flex-1 min-h-0 overflow-y-auto pb-6">
+            {simpleSubView === 'ai' ? (
+              <SettingsAiTab
+                settings={settings}
+                saveSettings={saveSettings}
+                aiProviders={aiProviders}
+                onReload={load}
+                confirm={confirm}
+                toast={toast}
+              />
+            ) : (
+              <SettingsPluginsPanel toast={toast} />
+            )}
+          </div>
+          {systemModals}
+          {twoFaModals}
+          {confirmDialog}
+        </PageShell>
+      )
+    }
+
+    return (
+      <PageShell>
+        <SimpleSettingsHub
+          username={username}
+          skin={skin}
+          onToggleSkin={onToggleSkin}
+          networkRegion={settings.network_region === 'cn' ? 'cn' : 'global'}
+          onChangeRegion={(region) => saveSettings({ network_region: region })}
+          entranceCode={settings.entrance_code || ''}
+          onSaveEntrance={(slug) => saveSettings({ entrance_code: slug })}
+          totpEnabled={totpEnabled}
+          totpSetup={totpSetup}
+          setTotpSetup={setTotpSetup}
+          totpCode={totpCode}
+          setTotpCode={setTotpCode}
+          setRecoveryCodes={setRecoveryCodes}
+          onOpenDisable2fa={() => {
+            setDisable2faPass('')
+            setDisable2faCode('')
+            setDisable2faModal(true)
+          }}
+          onReloadMe={onReloadMe}
+          tlsEnabled={tlsStatus?.tls_enabled}
+          tlsSelfSigned={tlsStatus?.self_signed}
+          tlsDaysLeft={tlsStatus?.days_left}
+          onOpenTlsIssue={openTlsIssue}
+          aiSummary={defaultAI ? `${defaultAI.name} · ${defaultAI.model}` : ''}
+          sysVer={sysVer}
+          updStatus={updStatus}
+          isUpdating={isUpdating}
+          checkingUpdate={checkingUpdate}
+          showDoneBanner={showDoneBanner}
+          showErrorBanner={showErrorBanner}
+          onCheckUpdate={checkUpdate}
+          onTriggerUpdate={triggerOnlineUpdate}
+          onDismissDone={() => setShowDoneBanner(false)}
+          onDismissError={() => setShowErrorBanner(false)}
+          onOpenSubView={openSimpleSubView}
+          onSwitchGeek={() => {
+            setSimpleSubView(null)
+            setMode('geek')
+          }}
+          toast={toast}
+        />
+        {systemModals}
+        {twoFaModals}
+        {confirmDialog}
+      </PageShell>
+    )
+  }
+
+  // Geek Mode: Clean 5-tab IA
+  return (
+    <PageShell>
+      <PageToolbar>
+        <div className="flex flex-wrap items-center gap-2">
+          <HeroTabs
+            value={tab}
+            onChange={(k) => setTab(k as typeof tab)}
+            items={[
+              { key: 'general', label: t('常规', 'General') },
+              { key: 'sec', label: t('安全', 'Security') },
+              { key: 'ai', label: t('AI 与 MCP', 'AI & MCP') },
+              { key: 'plugins', label: t('插件与市场', 'Plugins') },
+              { key: 'about', label: t('更新与关于', 'Updates & About') },
+            ]}
+          />
+          {tab === 'sec' && (
+            <HeroTabs
+              variant="secondary"
+              value={secSub}
+              onChange={(k) => setSecSub(k as typeof secSub)}
+              items={[
+                { key: 'entrance', label: t('入口与证书', 'Entrance & TLS') },
+                { key: 'mfa', label: t('认证与令牌', 'Auth & Tokens') },
+                { key: 'users', label: t('用户与权限', 'Users & RBAC') },
+              ]}
+            />
+          )}
+          {tab === 'ai' && (
+            <HeroTabs
+              variant="secondary"
+              value={aiSub}
+              onChange={(k) => setAiSub(k as typeof aiSub)}
+              items={[
+                { key: 'providers', label: t('模型与巡检', 'Models & Inspect') },
+                { key: 'mcp', label: t('MCP 与剧本', 'MCP & Playbooks') },
+                ...(aiInfraEnabled ? [{ key: 'infra', label: t('本地 AI 网关', 'Local AI Gateway') }] : []),
+              ]}
+            />
+          )}
+        </div>
+      </PageToolbar>
+
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        {tab === 'general' && (
+          <SettingsGeneralTab
+            settings={settings}
+            setSettings={setSettings}
+            saveSettings={saveSettings}
+            syncDockerMirrors={syncDockerMirrors}
+            setSyncDockerMirrors={setSyncDockerMirrors}
+            skin={skin}
+            onToggleSkin={onToggleSkin}
+          />
+        )}
+
+        {tab === 'sec' && secSub === 'entrance' && (
+          <SettingsSecurityAccessTab
+            settings={settings}
+            setSettings={setSettings}
+            saveSettings={saveSettings}
+            currentPass={currentPass}
+            setCurrentPass={setCurrentPass}
+            newPass={newPass}
+            setNewPass={setNewPass}
+            certs={certs}
+            tlsStatus={tlsStatus}
+            setTlsStatus={setTlsStatus}
+            onOpenTlsIssue={openTlsIssue}
+            onOpenTlsUpload={() => setTlsUploadModal(true)}
+            onOpenTlsReset={() => setTlsResetConfirm(true)}
+            toast={toast}
+          />
+        )}
+
+        {tab === 'sec' && secSub === 'mfa' && (
+          <SettingsSecurityMfaTab
+            settings={settings}
+            setSettings={setSettings}
+            saveSettings={saveSettings}
+            totpEnabled={totpEnabled}
+            totpSetup={totpSetup}
+            setTotpSetup={setTotpSetup}
+            totpCode={totpCode}
+            setTotpCode={setTotpCode}
+            setRecoveryCodes={setRecoveryCodes}
+            onOpenDisable2fa={() => {
+              setDisable2faPass('')
+              setDisable2faCode('')
+              setDisable2faModal(true)
+            }}
+            passkeys={passkeys}
+            pkName={pkName}
+            setPkName={setPkName}
+            pkBusy={pkBusy}
+            setPkBusy={setPkBusy}
+            apiKeys={apiKeys}
+            sessions={sessions}
+            onReload={load}
+            onReloadMe={onReloadMe}
+            confirm={confirm}
+            toast={toast}
+          />
+        )}
+
+        {tab === 'sec' && secSub === 'users' && (
+          <div className="w-full space-y-4 pb-6">
+            <SettingsUsersTab users={users} onReload={load} toast={toast} />
+            <AccessControl users={users} onReload={load} toast={toast} />
+            <SettingsEnterprisePanel mode="sso" toast={toast} />
+          </div>
+        )}
+
+        {tab === 'ai' && (
+          <div className="w-full space-y-4 pb-6">
+            {aiSub === 'providers' && (
+              <SettingsAiTab
+                settings={settings}
+                saveSettings={saveSettings}
+                aiProviders={aiProviders}
+                onReload={load}
+                confirm={confirm}
+                toast={toast}
+              />
+            )}
+            {aiSub === 'mcp' && <SettingsEnterprisePanel mode="ai-extra" toast={toast} />}
+            {aiSub === 'infra' && aiInfraEnabled && <AiInfraPanel toast={toast} />}
+          </div>
+        )}
+
+        {tab === 'plugins' && (
+          <div className="w-full pb-6">
+            <SettingsPluginsPanel toast={toast} />
+          </div>
+        )}
+
+        {tab === 'about' && (
+          <SettingsAboutTab
+            sysVer={sysVer}
+            updRepo={updRepo}
+            setUpdRepo={setUpdRepo}
+            updURL={updURL}
+            setUpdURL={setUpdURL}
+            updStatus={updStatus}
+            isUpdating={isUpdating}
+            checkingUpdate={checkingUpdate}
+            showDoneBanner={showDoneBanner}
+            showErrorBanner={showErrorBanner}
+            onCheckUpdate={checkUpdate}
+            onTriggerUpdate={triggerOnlineUpdate}
+            onDismissDone={() => setShowDoneBanner(false)}
+            onDismissError={() => setShowErrorBanner(false)}
+            updateUploadRef={updateUploadRef}
+            uploadOfflineBinary={uploadOfflineBinary}
+            setUninstallText={setUninstallText}
+            setKeepData={setKeepData}
+            setUninstallModal={setUninstallModal}
+            toast={toast}
+          />
+        )}
+      </div>
+
+      {systemModals}
+      {twoFaModals}
       {confirmDialog}
     </PageShell>
   )

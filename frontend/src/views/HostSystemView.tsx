@@ -6,6 +6,7 @@ import { useHashSubTab } from '../lib/nav'
 import {
   ConfirmDialog,
   HeroCheckbox,
+  HeroSelect,
   HeroSwitch,
   HeroTabs,
   LoadingCard,
@@ -434,20 +435,23 @@ export function HostSystemView({
               <Chip size="sm" variant="soft" className="mono">
                 {pkgResp?.manager || 'pkg'} · {t('可升级', 'Upgradable')}: {pkgResp?.upgradable_count ?? 0}
               </Chip>
-              <HeroTabs
-                variant="secondary"
-                value={pkgMode}
-                onChange={(k) => {
-                  const next = k as typeof pkgMode
-                  setPkgMode(next)
-                  if (next !== 'search') loadPackages(next, pkgQ)
-                }}
-                items={[
-                  { key: 'upgradable', label: t('可更新', 'Upgradable') },
-                  { key: 'installed', label: t('已安装', 'Installed') },
-                  { key: 'search', label: t('搜索安装', 'Search') },
-                ]}
-              />
+              <div className="w-32">
+                <HeroSelect
+                  size="sm"
+                  ariaLabel={t('软件包视图', 'Package filter')}
+                  value={pkgMode}
+                  onChange={(k) => {
+                    const next = k as typeof pkgMode
+                    setPkgMode(next)
+                    if (next !== 'search') loadPackages(next, pkgQ)
+                  }}
+                  options={[
+                    { value: 'upgradable', label: t('可更新', 'Upgradable') },
+                    { value: 'installed', label: t('已安装', 'Installed') },
+                    { value: 'search', label: t('搜索安装', 'Search') },
+                  ]}
+                />
+              </div>
               <Input
                 className="mono h-8 w-48"
                 placeholder={pkgMode === 'search' ? t('包名 (>=2 字符)...', 'Package name...') : t('过滤包名/描述...', 'Filter...')}

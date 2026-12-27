@@ -21,7 +21,7 @@ import { api, copyText, fmtBps, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
-import { useHashTab } from '../lib/nav'
+import { navigateTo, useHashTab } from '../lib/nav'
 import { usePlugins } from '../lib/plugins'
 import { DnsPropagationModal } from '../components/tools/DnsPropagationModal'
 import { ToolPackMarketPanel } from '../components/tools/ToolPackMarketPanel'
@@ -43,6 +43,7 @@ import {
   QMSInstallModal,
 } from '../components/EmbyStackModals'
 import {
+  HeroSelect,
   HeroSwitch,
   HeroTabs,
   PageShell,
@@ -1432,19 +1433,36 @@ export function ToolsView({
         <>
           <PageToolbar>
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <HeroTabs
-                variant={embedded ? 'secondary' : 'primary'}
-                value={filterTab}
-                onChange={(k) => setFilterTab(k as typeof filterTab)}
-                items={[
-                  { key: 'all', label: `${t('全部', 'All')} (${gatedTiles.length})` },
-                  { key: 'installed', label: `${t('已安装', 'Installed')} (${installedCount})` },
-                  { key: 'available', label: `${t('未安装', 'Available')} (${availableCount})` },
-                  ...(isViewer ? [] : [{ key: 'tunnels', label: `${t('穿透 & 协议', 'Tunnels & Protocols')} (${tunnelTilesCount})` }]),
-                  { key: 'utility', label: `${t('诊断', 'Diagnostics')} (${utilityCount})` },
-                  { key: 'market', label: t('工具包市场', 'Marketplace') },
-                ]}
-              />
+              {embedded ? (
+                <div className="w-44">
+                  <HeroSelect
+                    size="sm"
+                    ariaLabel={t('筛选工具类别', 'Filter tools')}
+                    value={filterTab === 'market' ? 'all' : filterTab}
+                    onChange={(k) => setFilterTab(k as typeof filterTab)}
+                    options={[
+                      { value: 'all', label: `${t('全部工具', 'All Tools')} (${gatedTiles.length})` },
+                      { value: 'installed', label: `${t('已安装', 'Installed')} (${installedCount})` },
+                      { value: 'available', label: `${t('未安装', 'Available')} (${availableCount})` },
+                      ...(!isViewer ? [{ value: 'tunnels', label: `${t('穿透 & 协议', 'Tunnels & Protocols')} (${tunnelTilesCount})` }] : []),
+                      { value: 'utility', label: `${t('网络诊断', 'Diagnostics')} (${utilityCount})` },
+                    ]}
+                  />
+                </div>
+              ) : (
+                <HeroTabs
+                  value={filterTab}
+                  onChange={(k) => setFilterTab(k as typeof filterTab)}
+                  items={[
+                    { key: 'all', label: `${t('全部', 'All')} (${gatedTiles.length})` },
+                    { key: 'installed', label: `${t('已安装', 'Installed')} (${installedCount})` },
+                    { key: 'available', label: `${t('未安装', 'Available')} (${availableCount})` },
+                    ...(isViewer ? [] : [{ key: 'tunnels', label: `${t('穿透 & 协议', 'Tunnels & Protocols')} (${tunnelTilesCount})` }]),
+                    { key: 'utility', label: `${t('诊断', 'Diagnostics')} (${utilityCount})` },
+                    { key: 'market', label: t('工具包市场', 'Marketplace') },
+                  ]}
+                />
+              )}
               <div className="relative w-full sm:w-52">
                 <Search className="w-3.5 h-3.5 text-[var(--text-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
@@ -1457,6 +1475,11 @@ export function ToolsView({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {embedded && (
+                <Button size="sm" variant="outline" onPress={() => navigateTo('settings', 'plugins')}>
+                  {t('工具包市场 →', 'Tool-Pack Market →')}
+                </Button>
+              )}
               <Button size="sm" variant="outline" onPress={() => setDnsPropOpen(true)}>
                 {t('DNS 传播检查', 'DNS Propagation')}
               </Button>

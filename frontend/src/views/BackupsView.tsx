@@ -74,7 +74,7 @@ export function BackupsView({
   const { isSimple, setMode } = useUiMode()
   const { confirm, confirmDialog } = useConfirmDialog()
   const isViewer = role === 'viewer'
-  const [tab, setTab] = useHashSubTab<'backups' | 'storages' | 'snapshots' | 'migration' | 'incremental' | 'dr'>('backups', [
+  const [rawTab, setTab] = useHashSubTab<'backups' | 'storages' | 'snapshots' | 'migration' | 'incremental' | 'dr'>('backups', [
     'backups',
     'storages',
     'snapshots',
@@ -82,6 +82,8 @@ export function BackupsView({
     'incremental',
     'dr',
   ])
+  const tab: 'backups' | 'storages' | 'snapshots' | 'migration' =
+    rawTab === 'incremental' || rawTab === 'dr' ? 'snapshots' : rawTab
 
   const [backups, setBackups] = useState<BackupRec[]>(() => getCached<BackupRec[]>('/api/v1/backups') || [])
   const [storages, setStorages] = useState<StorageTarget[]>(() => getCached<StorageTarget[]>('/api/v1/storages') || [])
@@ -214,15 +216,13 @@ export function BackupsView({
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
-            { key: 'backups', label: t('备份快照与恢复', 'Backups & Restore') },
+            { key: 'backups', label: t('备份与恢复', 'Backups & Restore') },
             ...(isViewer
               ? []
               : [
                   { key: 'storages', label: t('异地存储源', 'Storage Targets') },
-                  { key: 'snapshots', label: t('配置历史快照', 'Config Snapshots') },
-                  { key: 'incremental', label: t('增量快照', 'Incremental') },
-                  { key: 'dr', label: t('云端容灾', 'Cloud DR') },
-                  { key: 'migration', label: t('整机加密迁移', 'Full Migration') },
+                  { key: 'snapshots', label: t('快照与容灾', 'Snapshots & DR') },
+                  { key: 'migration', label: t('整机迁移', 'Full Migration') },
                 ]),
           ]}
         />
@@ -466,70 +466,62 @@ export function BackupsView({
       )}
 
       {tab === 'snapshots' && !isViewer && (
-        <ViewportCard>
-          <div className="table-wrap">
-            <table className="panel-table">
-              <thead>
-                <tr>
-                  <th>{t('配置文件路径', 'Target Path')}</th>
-                  <th>{t('操作人', 'Actor')}</th>
-                  <th>{t('时间', 'Time')}</th>
-                  <th className="text-right">{t('操作')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {snapshots.length === 0 && (
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pb-4">
+          <ViewportCard header={<span className="font-semibold text-[12px]">{t('配置历史快照', 'Config Snapshots')}</span>}>
+            <div className="table-wrap">
+              <table className="panel-table">
+                <thead>
                   <tr>
-                    <td colSpan={4} className="text-center text-[var(--text-subtle)] py-12">
-                      {t('暂无配置快照（修改站点配置、文件或 hosts 时自动留存最近 5 版）', 'No config snapshots yet')}
-                    </td>
+                    <th>{t('配置文件路径', 'Target Path')}</th>
+                    <th>{t('操作人', 'Actor')}</th>
+                    <th>{t('时间', 'Time')}</th>
+                    <th className="text-right">{t('操作')}</th>
                   </tr>
-                )}
-                {snapshots.map((sp) => (
-                  <tr key={sp.id}>
-                    <td className="mono font-medium">{sp.target_path}</td>
-                    <td className="mono text-[var(--text-muted)]">{sp.created_by}</td>
-                    <td className="mono text-[var(--text-muted)]">{fmtTime(sp.created_at)}</td>
-                    <td className="text-right whitespace-nowrap">
-                      <div className="inline-flex gap-1.5">
-                        <Button size="sm" variant="outline" onPress={() => setPreviewSnap(sp)}>
-                          {t('查看内容', 'Inspect')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onPress={() => {
-                            confirm({
-                              title: t('回滚配置快照', 'Rollback Snapshot'),
-                              message: t('确认将 {path} 回滚到此历史快照？', 'Rollback {path} to this snapshot?', { path: sp.target_path }),
-                              danger: true,
-                              onConfirm: async () => {
-                                await api('/api/v1/snapshots/rollback', { method: 'POST', body: JSON.stringify({ id: sp.id }) })
-                                toast(t('已回滚配置到该历史快照', 'Snapshot rolled back'))
-                              },
-                            })
-                          }}
-                        >
-                          {t('回滚此版', 'Rollback')}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </ViewportCard>
-      )}
-
-      {tab === 'incremental' && !isViewer && (
-        <div className="flex-1 min-h-0 overflow-y-auto">
+                </thead>
+                <tbody>
+                  {snapshots.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="text-center text-[var(--text-subtle)] py-12">
+                        {t('暂无配置快照（修改站点配置、文件或 hosts 时自动留存最近 5 版）', 'No config snapshots yet')}
+                      </td>
+                    </tr>
+                  )}
+                  {snapshots.map((sp) => (
+                    <tr key={sp.id}>
+                      <td className="mono font-medium">{sp.target_path}</td>
+                      <td className="mono text-[var(--text-muted)]">{sp.created_by}</td>
+                      <td className="mono text-[var(--text-muted)]">{fmtTime(sp.created_at)}</td>
+                      <td className="text-right whitespace-nowrap">
+                        <div className="inline-flex gap-1.5">
+                          <Button size="sm" variant="outline" onPress={() => setPreviewSnap(sp)}>
+                            {t('查看内容', 'Inspect')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onPress={() => {
+                              confirm({
+                                title: t('回滚配置快照', 'Rollback Snapshot'),
+                                message: t('确认将 {path} 回滚到此历史快照？', 'Rollback {path} to this snapshot?', { path: sp.target_path }),
+                                danger: true,
+                                onConfirm: async () => {
+                                  await api('/api/v1/snapshots/rollback', { method: 'POST', body: JSON.stringify({ id: sp.id }) })
+                                  toast(t('已回滚配置到该历史快照', 'Snapshot rolled back'))
+                                },
+                              })
+                            }}
+                          >
+                            {t('回滚此版', 'Rollback')}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ViewportCard>
           <BackupExtensionsPanel mode="incremental" storages={storages} toast={toast} isViewer={isViewer} />
-        </div>
-      )}
-
-      {tab === 'dr' && !isViewer && (
-        <div className="flex-1 min-h-0 overflow-y-auto">
           <BackupExtensionsPanel mode="dr" storages={storages} toast={toast} isViewer={isViewer} />
         </div>
       )}

@@ -161,16 +161,22 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
         : rawTab
   const [rawOvSub, setOvSubTab] = useHashSubTab<'traffic' | 'routes' | 'interfaces'>('traffic', ['traffic', 'routes', 'interfaces'])
   const ovSubTab: 'traffic' | 'routes' = rawOvSub === 'routes' ? 'routes' : 'traffic'
-  const [rawTunnelSub, setTunnelSubTab] = useHashSubTab<'forward' | 'zerotrust' | 'tools' | 'multi_front'>('forward', ['forward', 'zerotrust', 'tools', 'multi_front'])
-  const tunnelSub: 'forward' | 'zerotrust' | 'tools' =
+  const [rawTunnelSub, setTunnelSubTab] = useHashSubTab<'forward' | 'rules' | 'zerotrust' | 'tools' | 'multi_front'>('rules', ['forward', 'rules', 'zerotrust', 'tools', 'multi_front'])
+  const tunnelView: 'rules' | 'multi_front' | 'zerotrust' | 'tools' =
     rawTab === 'zerotrust'
       ? 'zerotrust'
       : rawTab === 'tools'
         ? 'tools'
-        : rawTunnelSub === 'zerotrust' || rawTunnelSub === 'tools'
-          ? rawTunnelSub
-          : 'forward'
-  const [fwdSubTab, setFwdSubTab] = useState<'rules' | 'multi_front'>(rawTunnelSub === 'multi_front' ? 'multi_front' : 'rules')
+        : rawTunnelSub === 'multi_front'
+          ? 'multi_front'
+          : rawTunnelSub === 'zerotrust'
+            ? 'zerotrust'
+            : rawTunnelSub === 'tools'
+              ? 'tools'
+              : 'rules'
+  const tunnelSub: 'forward' | 'zerotrust' | 'tools' =
+    tunnelView === 'zerotrust' ? 'zerotrust' : tunnelView === 'tools' ? 'tools' : 'forward'
+  const fwdSubTab: 'rules' | 'multi_front' = tunnelView === 'multi_front' ? 'multi_front' : 'rules'
   const [rawMeshSub, setMeshSubTab] = useHashSubTab<'wg' | 'overlay'>('wg', ['wg', 'overlay'])
   const meshSub: 'wg' | 'overlay' = rawMeshSub === 'overlay' ? 'overlay' : 'wg'
   const showZeroTrust = isPluginEnabled('zero_trust')
@@ -408,8 +414,8 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
           value={tab}
           onChange={(k) => setTab(k as typeof tab)}
           items={[
-            { key: 'overview', label: t('接口流量', 'Interfaces & Traffic') },
-            { key: 'tunnels', label: t('穿透转发', 'Tunnels & Forwards') },
+            { key: 'overview', label: t('接口与流量', 'Interfaces & Traffic') },
+            { key: 'tunnels', label: t('端口转发与隧道', 'Forwards & Tunnels') },
             { key: 'mesh', label: t('虚拟组网', 'Mesh & WG') },
             { key: 'firewall', label: t('防火墙', 'Firewall') },
             { key: 'cloudflare', label: 'Cloudflare' },
@@ -610,25 +616,15 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
         <div className="shrink-0 mb-1 flex flex-wrap items-center justify-between gap-2">
           <HeroTabs
             variant="secondary"
-            value={tunnelSub}
-            onChange={(k) => setTunnelSubTab(k as typeof tunnelSub)}
+            value={tunnelView}
+            onChange={(k) => setTunnelSubTab(k as typeof tunnelView)}
             items={[
-              { key: 'forward', label: t('端口转发与前置', 'Forwards') },
+              { key: 'rules', label: t('转发规则', 'Rules') },
+              { key: 'multi_front', label: t('多点前置', 'Multi-Front') },
               ...(showZeroTrust ? [{ key: 'zerotrust', label: t('零信任网关', 'Zero Trust') }] : []),
-              ...(showToolsTunnels ? [{ key: 'tools', label: t('穿透与测速工具', 'Tools') }] : []),
+              ...(showToolsTunnels ? [{ key: 'tools', label: t('穿透与诊断工具', 'Tunnels & Diag') }] : []),
             ]}
           />
-          {tunnelSub === 'forward' && (
-            <HeroTabs
-              variant="secondary"
-              value={fwdSubTab}
-              onChange={(k) => setFwdSubTab(k as typeof fwdSubTab)}
-              items={[
-                { key: 'rules', label: t('转发规则', 'Rules') },
-                { key: 'multi_front', label: t('多点前置', 'Multi-Front') },
-              ]}
-            />
-          )}
         </div>
       )}
 
@@ -709,15 +705,17 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
           <div className="flex-1 min-h-0 flex flex-col gap-3">
             <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-3.5 space-y-3 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <HeroTabs
-                  variant="secondary"
-                  value={frontMode}
-                  onChange={(k) => setFrontMode(k as 'single_front' | 'multi_lb')}
-                  items={[
-                    { key: 'single_front', label: t('前置节点自助勾选 (B/C 选 A 端口)', 'Per-Front Checkboxes') },
-                    { key: 'multi_lb', label: t('多前置批量负载均衡 (A 前置 B+C)', 'Multi-Front Load Balance') },
-                  ]}
-                />
+                <div className="w-64 max-w-full">
+                  <HeroSelect
+                    size="sm"
+                    value={frontMode}
+                    onChange={(v) => setFrontMode(v as 'single_front' | 'multi_lb')}
+                    options={[
+                      { value: 'single_front', label: t('单前置勾选 (B/C 选 A 端口)', 'Per-Front Checkboxes') },
+                      { value: 'multi_lb', label: t('多前置负载均衡 (A 前置 B+C)', 'Multi-Front Load Balance') },
+                    ]}
+                  />
+                </div>
                 {!isViewer && (
                   <HeroCheckbox
                     checked={frontAutoFW}

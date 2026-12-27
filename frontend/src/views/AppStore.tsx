@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
 import { ArrowUpCircle, Download, HardDrive, RefreshCw, Settings2, Trash2 } from 'lucide-react'
 import { api, copyText, fmtTime, getActiveNodeId } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { HeroCheckbox, HeroSelect, HeroSwitch, HeroTabs, LoadingCard, Modal, StatusDot, useConfirmDialog } from '../components/UiPrimitives'
 import { AppIcon } from '../components/containers/AppIcon'
+
+const ToolPackMarketPanel = lazy(() =>
+  import('../components/tools/ToolPackMarketPanel').then((m) => ({ default: m.ToolPackMarketPanel })),
+)
 
 interface AppField {
   key: string
@@ -64,7 +68,7 @@ export function AppStore({
 }) {
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [sub, setSub] = useState<'market' | 'installed'>('market')
+  const [sub, setSub] = useState<'market' | 'installed' | 'toolpacks'>('market')
   const [loading, setLoading] = useState(true)
   const [templates, setTemplates] = useState<StoreTemplate[]>([])
   const [installed, setInstalled] = useState<InstalledApp[]>([])
@@ -282,6 +286,7 @@ export function AppStore({
                 `Installed (${installed.length})${upgradableCount > 0 ? ` · ${upgradableCount} updates` : ''}`,
               ),
             },
+            { key: 'toolpacks', label: t('运维工具包 (14)', 'Tool-Packs (14)') },
           ]}
         />
         <div className="flex flex-wrap items-center gap-2">
@@ -305,7 +310,7 @@ export function AppStore({
               />
             </>
           )}
-          {!isViewer && (
+          {!isViewer && sub !== 'toolpacks' && (
             <>
               <Button size="sm" variant="outline" onPress={() => { setImpName(''); setImpCategory(''); setImpYaml(''); setImportModal(true) }}>
                 {t('导入模板', 'Import')}
@@ -323,7 +328,13 @@ export function AppStore({
         </div>
       </div>
 
-      {loading && <LoadingCard />}
+      {sub === 'toolpacks' && (
+        <Suspense fallback={<LoadingCard rows={4} />}>
+          <ToolPackMarketPanel toast={toast} isViewer={isViewer} />
+        </Suspense>
+      )}
+
+      {loading && sub !== 'toolpacks' && <LoadingCard />}
 
       {!loading && sub === 'market' && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">

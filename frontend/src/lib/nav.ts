@@ -68,6 +68,9 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
       if (tab === 'ddns') {
         return { navKey: 'websites', tab: 'dns', subTab: 'ddns' }
       }
+      if (tab === 'domains' || tab === 'expiry') {
+        return { navKey: 'websites', tab: 'dns', subTab: 'expiry' }
+      }
       return { navKey: 'websites', tab }
     case 'nodes':
       if (tab === 'fleet') {
@@ -83,6 +86,9 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
       }
       return { navKey: 'databases', tab }
     case 'monitors':
+      if (tab === 'domains') {
+        return { navKey: 'websites', tab: 'dns', subTab: 'expiry' }
+      }
       if (tab === 'statuspage') {
         return { navKey: 'monitors', tab: 'uptime', subTab: 'statuspage' }
       }
@@ -113,6 +119,9 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
       }
       if (tab === 'mfa' || tab === 'users') {
         return { navKey: 'settings', tab: 'sec', subTab: tab }
+      }
+      if (tab === 'extensions' || tab === 'marketplace') {
+        return { navKey: 'settings', tab: 'plugins' }
       }
       return { navKey: 'settings', tab }
     default:

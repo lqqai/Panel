@@ -291,7 +291,15 @@ export default function App() {
                 />
               )}
               {activeNav === 'settings' && (
-                <SettingsView toast={toast} totpEnabled={!!me?.totp_enabled} role={userRole} onReloadMe={checkSession} />
+                <SettingsView
+                  toast={toast}
+                  totpEnabled={!!me?.totp_enabled}
+                  role={userRole}
+                  username={me?.username || 'admin'}
+                  skin={skin}
+                  onToggleSkin={setSkin}
+                  onReloadMe={checkSession}
+                />
               )}
             </Suspense>
           </ErrorBoundary>

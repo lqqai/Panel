@@ -114,11 +114,15 @@ export function AuditsView({
   role = 'admin',
   onAskAI,
   embedded = false,
+  embeddedMode,
+  auditKind,
 }: {
   toast: (m: string, err?: boolean) => void
   role?: 'admin' | 'viewer'
   onAskAI?: (prompt: string) => void
   embedded?: boolean
+  embeddedMode?: 'security' | 'audit'
+  auditKind?: 'audit' | 'recordings'
 }) {
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
@@ -141,20 +145,43 @@ export function AuditsView({
     'defense',
     'logs',
   ])
-  const section: 'vulns' | 'defense' | 'logs' =
-    rawSub === 'logs'
-      ? 'logs'
-      : rawSub === 'sshguard' || rawSub === 'blacklist' || rawSub === 'sshd' || rawSub === 'banlist' || rawSub === 'defense'
+  const isSecurityOnly = embeddedMode === 'security'
+  const isAuditOnly = embeddedMode === 'audit'
+  const secTab: 'cve' | 'baseline' | 'defense' | 'banlist' =
+    rawSub === 'baseline'
+      ? 'baseline'
+      : rawSub === 'banlist'
+        ? 'banlist'
+        : rawSub === 'sshguard' || rawSub === 'blacklist' || rawSub === 'sshd' || rawSub === 'defense'
+          ? 'defense'
+          : 'cve'
+  const section: 'vulns' | 'defense' | 'logs' = isAuditOnly
+    ? 'logs'
+    : isSecurityOnly
+      ? secTab === 'defense' || secTab === 'banlist'
         ? 'defense'
         : 'vulns'
+      : rawSub === 'logs'
+        ? 'logs'
+        : rawSub === 'sshguard' || rawSub === 'blacklist' || rawSub === 'sshd' || rawSub === 'banlist' || rawSub === 'defense'
+          ? 'defense'
+          : 'vulns'
   const vulnSub: 'cve' | 'baseline' = rawSub === 'baseline' ? 'baseline' : 'cve'
   const defenseSub: 'sshguard' | 'blacklist' | 'sshd' | 'banlist' =
-    rawSub === 'blacklist' ? 'blacklist' : rawSub === 'banlist' ? 'banlist' : rawSub === 'sshd' || rawSub === 'defense' ? 'sshd' : 'sshguard'
+    isSecurityOnly
+      ? secTab === 'banlist'
+        ? 'banlist'
+        : 'defense' as 'sshguard'
+      : rawSub === 'blacklist'
+        ? 'blacklist'
+        : rawSub === 'banlist'
+          ? 'banlist'
+          : rawSub === 'sshd' || rawSub === 'defense'
+            ? 'sshd'
+            : 'sshguard'
   const setSection = (s: 'vulns' | 'defense' | 'logs') => {
-    setRawSub(s === 'logs' ? 'logs' : s === 'defense' ? 'sshguard' : 'cve')
+    setRawSub(s === 'logs' ? 'logs' : s === 'defense' ? 'defense' : 'cve')
   }
-  const setVulnSub = (v: 'cve' | 'baseline') => setRawSub(v)
-  const setDefenseSub = (d: 'sshguard' | 'blacklist' | 'sshd' | 'banlist') => setRawSub(d)
   const tab: 'cve' | 'baseline' | 'sshguard' | 'blacklist' | 'logs' =
     section === 'logs'
       ? 'logs'
@@ -185,7 +212,8 @@ export function AuditsView({
   const [sgManualIP, setSgManualIP] = useState('')
   const [blacklist, setBlacklist] = useState<IPBanItem[]>([])
   const [banIPInput, setBanIPInput] = useState('')
-  const [logSub, setLogSub] = useState<'audit' | 'recordings'>('audit')
+  const [logSubState, setLogSub] = useState<'audit' | 'recordings'>(auditKind || 'audit')
+  const logSub: 'audit' | 'recordings' = isAuditOnly && auditKind ? auditKind : logSubState
   const [recordings, setRecordings] = useState<
     { id: string; node_id: string; username: string; target: string; client_ip: string; duration_ms: number; size_bytes: number; commands_txt: string; started_at: number }[]
   >([])
@@ -255,6 +283,13 @@ export function AuditsView({
       setLoaded(true)
     }
   }
+
+  useEffect(() => {
+    if (isAuditOnly && auditKind === 'recordings' && !isViewer) {
+      void loadRecordings()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuditOnly, auditKind, isViewer])
 
   useEffect(() => {
     if (isViewer && section === 'defense') {
@@ -333,41 +368,47 @@ export function AuditsView({
     <Wrapper {...wrapperProps}>
       <PageToolbar>
         <div className="flex flex-wrap items-center gap-2">
-          <HeroTabs
-            variant={embedded ? 'secondary' : 'primary'}
-            value={section}
-            onChange={(k) => setSection(k as typeof section)}
-            items={[
-              { key: 'vulns', label: t('漏洞与基线', 'Vulns & Baseline') },
-              ...(!isViewer ? [{ key: 'defense', label: t('入侵防护', 'Defense') }] : []),
-              { key: 'logs', label: t('审计日志', 'Audit Logs') },
-            ]}
-          />
-          {section === 'vulns' && (
+          {isSecurityOnly ? (
             <HeroTabs
               variant="secondary"
-              value={vulnSub}
-              onChange={(k) => setVulnSub(k as typeof vulnSub)}
+              value={secTab}
+              onChange={(k) => setRawSub(k as typeof secTab)}
               items={[
-                { key: 'cve', label: 'CVE' },
+                { key: 'cve', label: t('CVE 漏洞', 'CVE Vulns') },
                 { key: 'baseline', label: t('基线体检', 'Baseline') },
+                ...(!isViewer
+                  ? [
+                      { key: 'defense', label: t('SSH 防护与黑名单', 'SSH & Blacklist') },
+                      { key: 'banlist', label: t('WAF 与封禁', 'WAF & Bans') },
+                    ]
+                  : []),
               ]}
             />
-          )}
-          {section === 'defense' && !isViewer && (
+          ) : isAuditOnly ? (
+            <span className="text-[12.5px] font-medium text-[var(--text-muted)]">
+              {logSub === 'recordings'
+                ? t('WebSSH 会话审计录像', 'WebSSH Session Recordings')
+                : t('Panel API 操作审计日志', 'Panel API Audit Logs')}
+            </span>
+          ) : (
             <HeroTabs
-              variant="secondary"
-              value={defenseSub}
-              onChange={(k) => setDefenseSub(k as typeof defenseSub)}
+              variant={embedded ? 'secondary' : 'primary'}
+              value={rawSub === 'logs' ? 'logs' : rawSub === 'baseline' ? 'baseline' : rawSub === 'banlist' ? 'banlist' : rawSub === 'sshguard' || rawSub === 'blacklist' || rawSub === 'sshd' || rawSub === 'defense' ? 'defense' : 'cve'}
+              onChange={(k) => setRawSub(k as typeof rawSub)}
               items={[
-                { key: 'sshguard', label: t('SSH 防爆破', 'SSH Guard') },
-                { key: 'blacklist', label: t('登录黑名单', 'Blacklist') },
-                { key: 'banlist', label: t('WAF 与封禁', 'WAF & Bans') },
-                { key: 'sshd', label: t('sshd 安全', 'sshd Config') },
+                { key: 'cve', label: t('CVE 漏洞', 'CVE Vulns') },
+                { key: 'baseline', label: t('基线体检', 'Baseline') },
+                ...(!isViewer
+                  ? [
+                      { key: 'defense', label: t('SSH 防护与黑名单', 'SSH & Blacklist') },
+                      { key: 'banlist', label: t('WAF 与封禁', 'WAF & Bans') },
+                    ]
+                  : []),
+                { key: 'logs', label: t('审计日志', 'Audit Logs') },
               ]}
             />
           )}
-          {section === 'logs' && !isViewer && (
+          {!isSecurityOnly && !isAuditOnly && section === 'logs' && !isViewer && (
             <HeroTabs
               variant="secondary"
               value={logSub}
@@ -417,7 +458,7 @@ export function AuditsView({
             {baselineLoading ? t('体检中...', 'Checking...') : t('重新体检', 'Re-check')}
           </Button>
         )}
-        {section === 'defense' && defenseSub === 'sshguard' && !isViewer && (
+        {section === 'defense' && defenseSub !== 'banlist' && !isViewer && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
@@ -434,27 +475,27 @@ export function AuditsView({
             >
               {t('立即扫描 SSH 日志', 'Scan SSH Logs Now')}
             </Button>
+            {blacklist.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  confirm({
+                    title: t('清空 24 小时 IP 黑名单', 'Clear IP Blacklist'),
+                    message: t('确认清空当前全部 {n} 个被封禁的登录 IP？', 'Clear all {n} banned login IPs?', { n: blacklist.length }),
+                    danger: true,
+                    onConfirm: async () => {
+                      await api('/api/v1/security/ip-blacklist', { method: 'DELETE', nodeId: 'local', confirm: true })
+                      toast(t('已清空 24 小时 IP 黑名单', 'IP blacklist cleared'))
+                      load()
+                    },
+                  })
+                }}
+              >
+                {t('清空全部黑名单', 'Clear All')}
+              </Button>
+            )}
           </div>
-        )}
-        {tab === 'blacklist' && !isViewer && blacklist.length > 0 && (
-          <Button
-            size="sm"
-            variant="outline"
-            onPress={() => {
-              confirm({
-                title: t('清空 24 小时 IP 黑名单', 'Clear IP Blacklist'),
-                message: t('确认清空当前全部 {n} 个被封禁的登录 IP？', 'Clear all {n} banned login IPs?', { n: blacklist.length }),
-                danger: true,
-                onConfirm: async () => {
-                  await api('/api/v1/security/ip-blacklist', { method: 'DELETE', nodeId: 'local', confirm: true })
-                  toast(t('已清空 24 小时 IP 黑名单', 'IP blacklist cleared'))
-                  load()
-                },
-              })
-            }}
-          >
-            {t('清空全部黑名单', 'Clear All')}
-          </Button>
         )}
         {tab === 'logs' && (
           <div className="flex flex-wrap items-center gap-2">
@@ -821,14 +862,12 @@ export function AuditsView({
         </div>
       )}
 
-      {section === 'defense' && defenseSub === 'sshd' && !isViewer && (
-        <SshdGuardPanel toast={toast} />
-      )}
+      {section === 'defense' && !isViewer && defenseSub === 'banlist' && <BanListPanel toast={toast} />}
 
-      {section === 'defense' && defenseSub === 'banlist' && !isViewer && <BanListPanel toast={toast} />}
-
-      {section === 'defense' && defenseSub === 'sshguard' && !isViewer && (
-        <div className="flex-1 min-h-0 flex flex-col gap-3">
+      {section === 'defense' && !isViewer && defenseSub !== 'banlist' && (
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pb-4">
+          {(defenseSub === 'sshguard' || (defenseSub as string) === 'defense') && (
+        <div className="flex flex-col gap-3">
           <Card className="shrink-0 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -994,9 +1033,9 @@ export function AuditsView({
             </div>
           </ViewportCard>
         </div>
-      )}
+          )}
 
-      {section === 'defense' && defenseSub === 'blacklist' && !isViewer && (
+          {(defenseSub === 'blacklist' || (defenseSub as string) === 'defense') && (
         <ViewportCard
           header={
             <>
@@ -1080,6 +1119,12 @@ export function AuditsView({
             </table>
           </div>
         </ViewportCard>
+          )}
+
+          {(defenseSub === 'sshd' || (defenseSub as string) === 'defense') && (
+            <SshdGuardPanel toast={toast} />
+          )}
+        </div>
       )}
 
       {tab === 'logs' && logSub === 'recordings' && !isViewer && (

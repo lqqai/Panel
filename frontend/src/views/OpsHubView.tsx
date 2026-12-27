@@ -1,6 +1,6 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { useI18n } from '../lib/i18n'
-import { useHashTab } from '../lib/nav'
+import { navigateTo, useHashTab } from '../lib/nav'
 import { useUiMode } from '../lib/uiMode'
 import { HeroTabs, PageShell, PageToolbar, SubViewLoadingSkeleton } from '../components/UiPrimitives'
 import { SimpleOpsCenter } from '../components/monitors/SimpleOpsCenter'
@@ -14,6 +14,9 @@ const AutomationDomainsPanel = lazy(() =>
   import('../components/monitors/AutomationDomainsPanel').then((m) => ({ default: m.AutomationDomainsPanel })),
 )
 
+type OpsRawTab = 'uptime' | 'alerts' | 'automation' | 'domains' | 'logcenter' | 'backups' | 'crons' | 'security'
+type OpsGroupTab = 'uptime' | 'backups' | 'crons' | 'security' | 'logcenter'
+
 export function OpsHubView({
   toast,
   role = 'admin',
@@ -24,8 +27,9 @@ export function OpsHubView({
   onAskAI?: (prompt: string) => void
 }) {
   const { t } = useI18n()
+  const isViewer = role === 'viewer'
   const { isSimple, setMode } = useUiMode()
-  const [tab, setTab] = useHashTab<'uptime' | 'alerts' | 'automation' | 'domains' | 'logcenter' | 'backups' | 'crons' | 'security'>('uptime', [
+  const [rawTab, setRawTab] = useHashTab<OpsRawTab>('uptime', [
     'uptime',
     'alerts',
     'automation',
@@ -36,14 +40,45 @@ export function OpsHubView({
     'security',
   ])
 
+  const [taskSub, setTaskSub] = useState<'crons' | 'automation'>(rawTab === 'automation' ? 'automation' : 'crons')
+  const [logKind, setLogKind] = useState<'system' | 'audit' | 'recordings'>('system')
+
+  useEffect(() => {
+    if (rawTab === 'domains') {
+      navigateTo('websites', 'dns')
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('panel:switch-tab', { detail: { navKey: 'websites', tab: 'dns', subTab: 'expiry' } }))
+      }, 30)
+    } else if (rawTab === 'automation') {
+      setTaskSub('automation')
+    } else if (rawTab === 'crons') {
+      setTaskSub('crons')
+    }
+  }, [rawTab])
+
+  useEffect(() => {
+    if (isViewer && logKind === 'recordings') {
+      setLogKind('system')
+    }
+  }, [isViewer, logKind])
+
+  const activeTab: OpsGroupTab =
+    rawTab === 'alerts'
+      ? 'uptime'
+      : rawTab === 'automation'
+        ? 'crons'
+        : rawTab === 'domains'
+          ? 'uptime'
+          : rawTab
+
   if (isSimple) {
     return (
       <SimpleOpsCenter
         toast={toast}
-        isViewer={role === 'viewer'}
+        isViewer={isViewer}
         onOpenTab={(next) => {
           setMode('geek')
-          setTab(next)
+          setRawTab(next)
         }}
         onSwitchGeek={() => setMode('geek')}
       />
@@ -53,31 +88,76 @@ export function OpsHubView({
   return (
     <PageShell>
       <PageToolbar>
-        <HeroTabs
-          value={tab}
-          onChange={(k) => setTab(k as typeof tab)}
-          items={[
-            { key: 'uptime', label: t('监控状态', 'Uptime') },
-            { key: 'alerts', label: t('告警通知', 'Alerts') },
-            { key: 'automation', label: t('自动化剧本', 'Automation') },
-            { key: 'domains', label: t('域名到期', 'Domains') },
-            { key: 'logcenter', label: t('日志中心', 'Logs') },
-            { key: 'backups', label: t('备份快照', 'Backups') },
-            { key: 'crons', label: t('计划任务', 'Crons') },
-            { key: 'security', label: t('安全审计', 'Security') },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <HeroTabs
+            value={activeTab}
+            onChange={(k) => {
+              const next = k as OpsGroupTab
+              setRawTab(next)
+              if (next === 'crons') setTaskSub('crons')
+            }}
+            items={[
+              { key: 'uptime', label: t('监控与告警', 'Monitors & Alerts') },
+              { key: 'backups', label: t('备份与容灾', 'Backups & DR') },
+              { key: 'crons', label: t('任务与自动化', 'Tasks & Auto') },
+              { key: 'security', label: t('安全防护', 'Security') },
+              { key: 'logcenter', label: t('日志与审计', 'Logs & Audits') },
+            ]}
+          />
+          {activeTab === 'crons' && (
+            <HeroTabs
+              variant="secondary"
+              value={taskSub}
+              onChange={(k) => setTaskSub(k as typeof taskSub)}
+              items={[
+                { key: 'crons', label: t('计划任务', 'Cron Jobs') },
+                { key: 'automation', label: t('自动化剧本', 'Automation') },
+              ]}
+            />
+          )}
+          {activeTab === 'logcenter' && (
+            <HeroTabs
+              variant="secondary"
+              value={logKind}
+              onChange={(k) => setLogKind(k as typeof logKind)}
+              items={[
+                { key: 'system', label: t('系统日志', 'System Logs') },
+                { key: 'audit', label: t('API 审计', 'API Audits') },
+                ...(!isViewer ? [{ key: 'recordings', label: t('SSH 录像', 'SSH Replay') }] : []),
+              ]}
+            />
+          )}
+        </div>
       </PageToolbar>
 
       <Suspense fallback={<SubViewLoadingSkeleton />}>
-        {tab === 'uptime' && <MonitorsView toast={toast} role={role} embeddedGroup="uptime" />}
-        {tab === 'alerts' && <MonitorsView toast={toast} role={role} embeddedGroup="alerts" />}
-        {tab === 'automation' && <AutomationDomainsPanel mode="automation" toast={toast} isViewer={role === 'viewer'} />}
-        {tab === 'domains' && <AutomationDomainsPanel mode="domains" toast={toast} isViewer={role === 'viewer'} />}
-        {tab === 'logcenter' && <LogCenter toast={toast} role={role} />}
-        {tab === 'backups' && <BackupsView toast={toast} role={role} embedded />}
-        {tab === 'crons' && <CronsView toast={toast} role={role} embedded />}
-        {tab === 'security' && <AuditsView toast={toast} role={role} onAskAI={onAskAI} embedded />}
+        {activeTab === 'uptime' && (
+          <MonitorsView
+            toast={toast}
+            role={role}
+            embeddedGroup="all"
+            initialSub={rawTab === 'alerts' ? 'rules' : undefined}
+          />
+        )}
+        {activeTab === 'backups' && <BackupsView toast={toast} role={role} embedded />}
+        {activeTab === 'crons' && taskSub === 'crons' && <CronsView toast={toast} role={role} embedded />}
+        {activeTab === 'crons' && taskSub === 'automation' && (
+          <AutomationDomainsPanel mode="automation" toast={toast} isViewer={isViewer} />
+        )}
+        {activeTab === 'security' && (
+          <AuditsView toast={toast} role={role} onAskAI={onAskAI} embedded embeddedMode="security" />
+        )}
+        {activeTab === 'logcenter' && logKind === 'system' && <LogCenter toast={toast} role={role} />}
+        {activeTab === 'logcenter' && logKind !== 'system' && (
+          <AuditsView
+            toast={toast}
+            role={role}
+            onAskAI={onAskAI}
+            embedded
+            embeddedMode="audit"
+            auditKind={logKind === 'recordings' ? 'recordings' : 'audit'}
+          />
+        )}
       </Suspense>
     </PageShell>
   )

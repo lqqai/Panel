@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -157,10 +158,63 @@ type cachedVersionCheck struct {
 	NotifiedKey   string
 }
 
+func parseSemverCore(raw string) ([3]int, bool, bool) {
+	var parts [3]int
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
+	if s == "" {
+		return parts, false, false
+	}
+	if i := strings.IndexByte(s, '+'); i >= 0 {
+		s = s[:i]
+	}
+	hasPre := false
+	if i := strings.IndexByte(s, '-'); i >= 0 {
+		hasPre = true
+		s = s[:i]
+	}
+	segs := strings.Split(s, ".")
+	if len(segs) < 2 || len(segs) > 3 {
+		return parts, false, false
+	}
+	for i, seg := range segs {
+		n, err := strconv.Atoi(seg)
+		if err != nil || n < 0 {
+			return parts, false, false
+		}
+		parts[i] = n
+	}
+	return parts, hasPre, true
+}
+
 func computeHasUpdate(currentVer, buildTime, latestTag, publishedAt string) bool {
 	lt := strings.TrimSpace(latestTag)
 	cv := strings.TrimSpace(currentVer)
 	if lt == "" {
+		return false
+	}
+	lCore, lPre, lOK := parseSemverCore(lt)
+	cCore, cPre, cOK := parseSemverCore(cv)
+	if lOK && cOK {
+		for i := 0; i < 3; i++ {
+			if lCore[i] < cCore[i] {
+				return false
+			}
+			if lCore[i] > cCore[i] {
+				return true
+			}
+		}
+		if cPre && !lPre {
+			return true
+		}
+		if lPre && !cPre {
+			return false
+		}
+		bt, errB := time.Parse(time.RFC3339, strings.TrimSpace(buildTime))
+		pa, errP := time.Parse(time.RFC3339, strings.TrimSpace(publishedAt))
+		if errB == nil && errP == nil && pa.After(bt.Add(5*time.Minute)) {
+			return true
+		}
 		return false
 	}
 	if lt != cv {

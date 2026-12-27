@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { Button, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Globe } from 'lucide-react'
 import { api, copyText, getActiveNodeId, getCached } from '../lib/api'
@@ -18,6 +18,9 @@ import {
   QuickHTTPSModal,
 } from '../components/websites/WebsiteHealthSyncModals'
 import { CloudflareExposeModal, CloudflarePurgeModal } from '../components/cloudflare/CloudflareSiteModals'
+const AutomationDomainsPanel = lazy(() =>
+  import('../components/monitors/AutomationDomainsPanel').then((m) => ({ default: m.AutomationDomainsPanel })),
+)
 import {
   EmptyBox,
   HeroCheckbox,
@@ -130,7 +133,7 @@ export function WebsitesView({
     'dns',
     'logs',
   ])
-  const [dnsSubTab, setDnsSubTab] = useHashSubTab<'records' | 'ddns'>('records', ['records', 'ddns'])
+  const [dnsSubTab, setDnsSubTab] = useHashSubTab<'records' | 'ddns' | 'expiry'>('records', ['records', 'ddns', 'expiry'])
   const [loaded, setLoaded] = useState(() => Boolean(cachedWS))
   const [engineInstalled, setEngineInstalled] = useState(() => cachedWS?.engine_installed ?? false)
   const [engine, setEngine] = useState(() => cachedWS?.engine ?? '')
@@ -511,7 +514,7 @@ export function WebsitesView({
             ...(!isViewer
               ? [
                   { key: 'certs', label: t('证书', 'Certificates') },
-                  { key: 'dns', label: t('DNS / DDNS', 'DNS / DDNS') },
+                  { key: 'dns', label: t('域名与 DNS', 'Domains & DNS') },
                 ]
               : []),
             { key: 'logs', label: t('日志', 'Logs') },
@@ -1010,10 +1013,15 @@ export function WebsitesView({
               items={[
                 { key: 'records', label: t('DNS 解析与凭据', 'DNS Records') },
                 { key: 'ddns', label: `DDNS (${ddnsList.length})` },
+                { key: 'expiry', label: t('域名到期提醒', 'Domain Expiry') },
               ]}
             />
           </div>
-          {dnsSubTab === 'ddns' ? (
+          {dnsSubTab === 'expiry' ? (
+            <Suspense fallback={<LoadingCard rows={4} />}>
+              <AutomationDomainsPanel mode="domains" toast={toast} isViewer={isViewer} />
+            </Suspense>
+          ) : dnsSubTab === 'ddns' ? (
             <SiteDdnsTab
               ddnsList={ddnsList}
               dnsAccounts={dnsAccounts}

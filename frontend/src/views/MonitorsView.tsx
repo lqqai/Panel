@@ -125,16 +125,18 @@ export function MonitorsView({
   toast,
   role = 'admin',
   embeddedGroup,
+  initialSub,
 }: {
   toast: (m: string, err?: boolean) => void
   role?: 'admin' | 'viewer'
-  embeddedGroup?: 'uptime' | 'alerts'
+  embeddedGroup?: 'uptime' | 'alerts' | 'all'
+  initialSub?: 'uptime' | 'rules'
 }) {
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const isViewer = role === 'viewer'
   const [rawTab, setRawTab] = useHashSubTab<'uptime' | 'statuspage' | 'rules' | 'events' | 'channels'>(
-    embeddedGroup === 'alerts' ? 'rules' : 'uptime',
+    initialSub || (embeddedGroup === 'alerts' ? 'rules' : 'uptime'),
     ['uptime', 'statuspage', 'rules', 'events', 'channels'],
   )
   const tab: 'uptime' | 'rules' | 'events' | 'channels' | 'statuspage' =
@@ -284,10 +286,10 @@ export function MonitorsView({
           ...(isViewer ? [] : [{ key: 'channels', label: t('推送通道', 'Channels') }]),
         ]
       : [
-          { key: 'uptime', label: t('站点 & 端口拨测', 'Uptime Monitors') },
+          { key: 'uptime', label: t('站点拨测', 'Uptime') },
           { key: 'rules', label: t('告警规则', 'Alert Rules') },
-          { key: 'events', label: t('告警事件历史', 'Alert Events') },
-          ...(isViewer ? [] : [{ key: 'channels', label: t('推送通道', 'Notification Channels') }]),
+          { key: 'events', label: t('告警事件', 'Alert Events') },
+          ...(isViewer ? [] : [{ key: 'channels', label: t('推送通道', 'Channels') }]),
           { key: 'statuspage', label: t('公开状态页', 'Status Page') },
         ]
 
@@ -300,7 +302,18 @@ export function MonitorsView({
           onChange={(k) => setTab(k as typeof tab)}
           items={monTabItems}
         />
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {embeddedGroup === 'all' && (
+            <a
+              href="/probe"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
+            >
+              <span>{t('公开探针大屏', 'Probe Wall')}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          )}
           {tab === 'uptime' && (
             <Button
               size="sm"

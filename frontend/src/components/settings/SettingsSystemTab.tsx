@@ -1,7 +1,20 @@
-import React from 'react'
-import { Button, Chip, Input, Label, TextArea } from '@heroui/react'
-import { api } from '../../lib/api'
+import React, { useState } from 'react'
+import { Button, Card, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
+import {
+  AlertTriangle,
+  ArrowUpCircle,
+  CheckCircle2,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  RefreshCw,
+  Terminal,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import { api, copyText } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
+import { PanelLogo } from '../PanelLogo'
 import {
   AutoScrollPre,
   ConfirmDialog,
@@ -9,8 +22,6 @@ import {
   HeroProgress,
   HeroSelect,
   Modal,
-  StatusDot,
-  ViewportCard,
 } from '../UiPrimitives'
 
 export interface PanelTLSStatus {
@@ -67,20 +78,168 @@ export interface SystemVersionInfo {
 
 export const ACTIVE_UPDATE_STORAGE_KEY = 'panel:active-update-id'
 
+const UPDATE_ERROR_HINT_RE = /(error|failed|rolling back|timed out|invalid|refused|exit(?:ed)?|denied|not found|unreachable)/i
+
+export function extractUpdateErrorSummary(updStatus: SystemUpdateStatus): string {
+  const lines = (updStatus.log || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (UPDATE_ERROR_HINT_RE.test(lines[i])) {
+      const cleaned = lines[i].replace(/^\[Panel\]\s*/i, '').trim()
+      if (cleaned) {
+        return cleaned.length > 180 ? `${cleaned.slice(0, 180)}…` : cleaned
+      }
+    }
+  }
+  return updStatus.stage || ''
+}
+
+export function UpdateProgressBlock({
+  updStatus,
+  isUpdating,
+  showDoneBanner,
+  showErrorBanner,
+  onRetry,
+  onDismissDone,
+  onDismissError,
+  disableRetry = false,
+}: {
+  updStatus: SystemUpdateStatus
+  isUpdating: boolean
+  showDoneBanner: boolean
+  showErrorBanner: boolean
+  onRetry?: () => void
+  onDismissDone: () => void
+  onDismissError: () => void
+  disableRetry?: boolean
+}) {
+  const { t } = useI18n()
+  const [logExpanded, setLogExpanded] = useState(false)
+
+  if (isUpdating) {
+    const pct = Math.max(0, Math.min(100, Math.round(updStatus.progress || 0)))
+    const stageText =
+      updStatus.stage ||
+      (updStatus.status === 'uploading'
+        ? t('正在上传安装包...', 'Uploading package...')
+        : updStatus.status === 'restarting'
+          ? t('正在等待服务平滑重启...', 'Waiting for service restart...')
+          : t('正在准备并执行更新...', 'Preparing and applying update...'))
+    return (
+      <div className="panel-surface rounded-xl px-4 py-3.5 space-y-2.5" role="status" aria-live="polite">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-block w-2 h-2 rounded-full bg-[var(--text)] animate-pulse shrink-0" />
+            <span className="text-[12.5px] font-medium truncate">{stageText}</span>
+          </div>
+          <span className="mono text-[12px] text-[var(--text-muted)] shrink-0">{pct}%</span>
+        </div>
+        <HeroProgress value={pct} ariaLabel={t('系统更新进度', 'System update progress')} />
+      </div>
+    )
+  }
+
+  if (updStatus.status === 'done' && showDoneBanner) {
+    return (
+      <div
+        className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-2)] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        role="status"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span className="text-[12.5px] font-medium">
+            {t('更新完成，刷新页面即可启用新版本。', 'Update completed. Reload the page to use the new version.')}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button size="sm" variant="primary" onPress={() => window.location.reload()}>
+            {t('刷新页面', 'Reload Page')}
+          </Button>
+          <Button size="sm" variant="ghost" onPress={onDismissDone}>
+            {t('关闭', 'Close')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (updStatus.status === 'failed' && showErrorBanner) {
+    const summary = extractUpdateErrorSummary(updStatus)
+    const hasLog = Boolean(updStatus.log && updStatus.log.trim().length > 0)
+    return (
+      <div
+        className="rounded-xl border px-4 py-3.5 space-y-3"
+        style={{
+          background: 'var(--danger-bg)',
+          borderColor: 'var(--danger-border)',
+          color: 'var(--danger-text)',
+        }}
+        role="alert"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-[13px] font-semibold">
+                {updStatus.stage || t('更新失败', 'Update failed')}
+              </div>
+              {summary && summary !== updStatus.stage && (
+                <div className="mono text-[11.5px] opacity-90 break-words">{summary}</div>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {onRetry && (
+              <Button size="sm" variant="outline" isDisabled={disableRetry} onPress={onRetry}>
+                {t('重试更新', 'Retry')}
+              </Button>
+            )}
+            {hasLog && (
+              <Button size="sm" variant="ghost" onPress={() => setLogExpanded((prev) => !prev)}>
+                {logExpanded ? t('收起错误日志', 'Hide Error Log') : t('查看错误日志', 'View Error Log')}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onPress={onDismissError}>
+              {t('忽略', 'Dismiss')}
+            </Button>
+          </div>
+        </div>
+        {hasLog && logExpanded && (
+          <AutoScrollPre text={updStatus.log} className="h-44" />
+        )}
+      </div>
+    )
+  }
+
+  return null
+}
+
+const CLI_RESCUE_ITEMS: { cmd: string; descZh: string; descEn: string }[] = [
+  { cmd: 'panel info', descZh: '查看当前版本、监听端口与安全入口', descEn: 'Inspect version, ports & entrance' },
+  { cmd: 'panel update', descZh: '命令行一键升级（失败自动回滚）', descEn: 'Upgrade via CLI (auto-rollback)' },
+  { cmd: 'panel reset-password', descZh: '紧急重置管理员密码', descEn: 'Reset administrator password' },
+  { cmd: 'panel reset-2fa', descZh: '紧急关闭双因素认证 (2FA)', descEn: 'Disable two-factor auth (2FA)' },
+  { cmd: 'panel reset-https', descZh: '紧急重置 IP 白名单与自签证书', descEn: 'Reset whitelist and self-signed TLS' },
+]
+
 export function SettingsAboutTab({
   sysVer,
-  setSysVer,
   updRepo,
   setUpdRepo,
   updURL,
   setUpdURL,
   updStatus,
-  setUpdStatus,
-  updLogOpen,
-  setUpdLogOpen,
   isUpdating,
+  checkingUpdate,
+  showDoneBanner,
+  showErrorBanner,
+  onCheckUpdate,
+  onTriggerUpdate,
+  onDismissDone,
+  onDismissError,
   updateUploadRef,
-  startUpdatePolling,
   uploadOfflineBinary,
   setUninstallText,
   setKeepData,
@@ -88,18 +247,20 @@ export function SettingsAboutTab({
   toast,
 }: {
   sysVer: SystemVersionInfo | null
-  setSysVer: (v: SystemVersionInfo | null) => void
   updRepo: string
   setUpdRepo: (v: string) => void
   updURL: string
   setUpdURL: (v: string) => void
   updStatus: SystemUpdateStatus
-  setUpdStatus: (v: SystemUpdateStatus) => void
-  updLogOpen: boolean
-  setUpdLogOpen: (v: boolean) => void
   isUpdating: boolean
+  checkingUpdate: boolean
+  showDoneBanner: boolean
+  showErrorBanner: boolean
+  onCheckUpdate: () => void | Promise<void>
+  onTriggerUpdate: () => void | Promise<void>
+  onDismissDone: () => void
+  onDismissError: () => void
   updateUploadRef: React.RefObject<HTMLInputElement | null>
-  startUpdatePolling: () => void
   uploadOfflineBinary: (f: File) => void
   setUninstallText: (v: string) => void
   setKeepData: (v: boolean) => void
@@ -107,132 +268,183 @@ export function SettingsAboutTab({
   toast: (m: string, err?: boolean) => void
 }) {
   const { t } = useI18n()
+
+  const versionText = sysVer?.version || '—'
+  const metaParts = [
+    sysVer?.commit && sysVer.commit !== 'dev' ? sysVer.commit : '',
+    sysVer ? `${sysVer.os}/${sysVer.arch}` : '',
+    sysVer?.build_time || '',
+  ].filter(Boolean)
+
+  const statusChip = isUpdating ? (
+    <Chip size="sm" variant="soft" className="mono gap-1.5">
+      <Spinner size="sm" color="current" />
+      <span>{t('正在升级', 'Updating')}</span>
+    </Chip>
+  ) : updStatus.status === 'failed' && showErrorBanner ? (
+    <Chip size="sm" variant="soft" color="danger">
+      {t('更新失败', 'Update Failed')}
+    </Chip>
+  ) : sysVer?.has_update && sysVer.latest_version ? (
+    <Chip size="sm" variant="soft" color="warning">
+      {t('发现新版本 {v}', 'Update {v}', { v: sysVer.latest_version })}
+    </Chip>
+  ) : sysVer?.latest_version ? (
+    <Chip size="sm" variant="soft" color="success">
+      {t('已是最新版本', 'Up to Date')}
+    </Chip>
+  ) : (
+    <Chip size="sm" variant="soft">
+      {t('运行正常', 'Running')}
+    </Chip>
+  )
+
   return (
-    <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
-      <ViewportCard
-        className="min-h-[300px] lg:min-h-0"
-        bodyClassName="p-4 sm:p-5 space-y-4"
-        header={<span className="font-semibold text-[12px]">{t('系统版本与更新', 'Version & Updates')}</span>}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1">
-            <div className="font-semibold text-[13px]">{t('Panel 运行版本与在线升级', 'Panel Version & Upgrade')}</div>
-            <div className="mono text-[11px] text-[var(--text-muted)] flex flex-wrap items-center gap-1.5">
-              <span>
-                {t('当前:', 'Current:')} {sysVer?.version || 'v1.0.10'}
-                {sysVer?.commit && sysVer.commit !== 'dev' ? ` (${sysVer.commit})` : ''} ({sysVer?.os || 'linux'}/{sysVer?.arch || 'amd64'})
-                {sysVer?.build_time && ` · ${sysVer.build_time}`}
-              </span>
-              {sysVer?.is_agent && (
-                <Chip size="sm" variant="soft" className="text-[10px] mono">
-                  Agent · {sysVer.service_name || 'panel-agent'}
-                </Chip>
-              )}
-              {sysVer?.in_container && (
-                <Chip size="sm" variant="soft" className="text-[10px] mono">
-                  Docker
-                </Chip>
-              )}
+    <div className="w-full space-y-4 pb-6">
+      {/* Hero Version & Update Card */}
+      <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="shrink-0">
+              <PanelLogo size={40} />
             </div>
-            {sysVer?.latest_version && (
-              <div className="mono text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
-                <span>Latest: {sysVer.latest_version}</span>
-                {sysVer.release_url && (
-                  <a href={sysVer.release_url} target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--text)]">
-                    Release →
-                  </a>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[17px] font-semibold tracking-tight leading-none">Panel</h2>
+                <Chip size="sm" variant="soft" className="mono text-[11px]">
+                  {versionText}
+                </Chip>
+                {statusChip}
+                {sysVer?.is_agent && (
+                  <Chip size="sm" variant="soft" className="text-[10px] mono">
+                    Agent · {sysVer.service_name || 'panel-agent'}
+                  </Chip>
+                )}
+                {sysVer?.in_container && (
+                  <Chip size="sm" variant="soft" className="text-[10px] mono">
+                    Docker
+                  </Chip>
                 )}
               </div>
-            )}
+              {metaParts.length > 0 && (
+                <div className="mono text-[11.5px] text-[var(--text-subtle)] truncate">
+                  {metaParts.join(' · ')}
+                </div>
+              )}
+            </div>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onPress={async () => {
-              const res = await api<SystemVersionInfo>('/api/v1/system/version?check=1')
-              if (res) {
-                setSysVer(res)
-                window.dispatchEvent(new CustomEvent('panel:version-updated', { detail: res }))
-                toast(
-                  res.latest_version
-                    ? res.has_update
-                      ? t('发现新版本 {v}', 'Update available: {v}', { v: res.latest_version })
-                      : t('已是最新版本 ({v})', 'Up to date ({v})', { v: res.latest_version })
-                    : t('未检测到新 Release', 'No new release detected'),
-                )
-              }
-            }}
-          >
-            {t('检查更新', 'Check Update')}
-          </Button>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <Input className="mono h-8 w-full" placeholder={t('GitHub 仓库 (lqqai/Panel)', 'GitHub Repo (lqqai/Panel)')} value={updRepo} onChange={(e) => setUpdRepo(e.target.value)} />
-          <Input className="mono h-8 w-full" placeholder={t('或自定义二进制 / .gz 直链 URL (可选)', 'Custom binary / .gz URL (optional)')} value={updURL} onChange={(e) => setUpdURL(e.target.value)} />
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {sysVer?.release_url && (
+              <a
+                href={sysVer.release_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] hover:text-[var(--text)] px-2 py-1 transition-colors"
+              >
+                <span>{t('发布说明', 'Release Notes')}</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              isDisabled={checkingUpdate || isUpdating}
+              onPress={() => void onCheckUpdate()}
+            >
+              {checkingUpdate ? <Spinner size="sm" color="current" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              <span>{t('检查更新', 'Check Update')}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant={sysVer?.has_update ? 'primary' : 'outline'}
+              isDisabled={isUpdating || !!sysVer?.in_container}
+              onPress={() => void onTriggerUpdate()}
+            >
+              <ArrowUpCircle className="w-3.5 h-3.5" />
+              <span>
+                {sysVer?.has_update && sysVer.latest_version
+                  ? t('立即升级至 {v}', 'Upgrade to {v}', { v: sysVer.latest_version })
+                  : t('立即更新', 'Update Now')}
+              </span>
+            </Button>
+          </div>
         </div>
 
         {sysVer?.in_container && (
-          <div className="panel-surface rounded-lg px-3 py-2 text-[11px] text-[var(--text-muted)] border border-[var(--border)]">
+          <div className="panel-surface rounded-xl px-3.5 py-2.5 text-[12px] text-[var(--text-muted)] border border-[var(--border)]">
             {t(
-              '当前运行在容器（非 systemd）环境中，请通过拉取或重建 Docker 镜像更新：',
-              'Running inside a container (non-systemd). Update by pulling or rebuilding the Docker image: ',
-            )}{' '}
+              '当前运行在 Docker 容器中，请通过更新镜像升级：',
+              'Running inside Docker. Upgrade by pulling or rebuilding the image: ',
+            )}
             <code className="mono text-[var(--text)]">docker compose pull && docker compose up -d</code>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="primary"
-            isDisabled={isUpdating || !!sysVer?.in_container}
-            onPress={async () => {
-              try {
-                const res = await api<{ id?: string; message: string }>('/api/v1/system/update', {
-                  method: 'POST',
-                  confirm: true,
-                  nodeId: 'local',
-                  body: JSON.stringify({ repo: updRepo.trim(), url: updURL.trim() }),
-                })
-                if (res.id) {
-                  try {
-                    sessionStorage.setItem(ACTIVE_UPDATE_STORAGE_KEY, res.id)
-                  } catch {
-                    // ignore storage errors
-                  }
-                }
-                setUpdStatus({
-                  id: res.id || '',
-                  mode: 'online',
-                  status: 'running',
-                  target: updURL.trim() || updRepo.trim(),
-                  progress: 12,
-                  stage: t('正在初始化更新任务...', 'Initializing update...'),
-                  log: `[Panel] Online update requested (${updURL.trim() || updRepo.trim()})...\n`,
-                })
-                toast(res.message || t('已触发后台一键更新', 'Online update triggered'))
-                startUpdatePolling()
-              } catch {
-                // api() already shows error toast
-              }
-            }}
-          >
-            {t('一键在线更新', 'Online Update')}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            isDisabled={isUpdating || !!sysVer?.in_container}
-            onPress={() => updateUploadRef.current?.click()}
-          >
-            {t('上传二进制离线更新', 'Upload Offline Binary')}
-          </Button>
-          {!updLogOpen && !isUpdating && (updStatus.status === 'done' || updStatus.status === 'failed') && (
-            <Button size="sm" variant="ghost" onPress={() => setUpdLogOpen(true)}>
-              {t('查看上次更新日志', 'View Last Update Log')}
+        <UpdateProgressBlock
+          updStatus={updStatus}
+          isUpdating={isUpdating}
+          showDoneBanner={showDoneBanner}
+          showErrorBanner={showErrorBanner}
+          disableRetry={!!sysVer?.in_container}
+          onRetry={() => void onTriggerUpdate()}
+          onDismissDone={onDismissDone}
+          onDismissError={onDismissError}
+        />
+      </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      {/* Collapsed Advanced Update & Offline Package */}
+      <details className="group bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl shadow-xs overflow-hidden">
+        <summary className="list-none cursor-pointer px-5 py-3.5 flex items-center justify-between gap-2 text-[13px] font-medium hover:bg-[var(--surface-hover)]/40 transition-colors">
+          <div className="flex items-center gap-2">
+            <Upload className="w-4 h-4 text-[var(--text-muted)]" />
+            <span>{t('高级更新与离线安装包', 'Advanced Update & Offline Package')}</span>
+          </div>
+          <ChevronDown className="w-4 h-4 text-[var(--text-subtle)] transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="px-5 pb-5 pt-3 border-t border-[var(--border)] space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                {t('GitHub 仓库 (owner/repo)', 'GitHub Repository (owner/repo)')}
+              </Label>
+              <Input
+                className="mono h-8 w-full"
+                placeholder="lqqai/Panel"
+                value={updRepo}
+                onChange={(e) => setUpdRepo(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                {t('自定义二进制 / .gz 直链 (可选)', 'Custom binary / .gz URL (optional)')}
+              </Label>
+              <Input
+                className="mono h-8 w-full"
+                placeholder="https://example.com/panel-server-linux-amd64.gz"
+                value={updURL}
+                onChange={(e) => setUpdURL(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className="text-[11.5px] text-[var(--text-muted)]">
+              {t(
+                '升级前自动备份数据库并校验架构与签名，健康检查失败将自动回滚。',
+                'Automatically backs up the DB, validates the binary, and rolls back if health checks fail.',
+              )}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              isDisabled={isUpdating || !!sysVer?.in_container}
+              onPress={() => updateUploadRef.current?.click()}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{t('上传离线安装包', 'Upload Offline Binary')}</span>
             </Button>
-          )}
+          </div>
           <input
             ref={updateUploadRef}
             type="file"
@@ -245,73 +457,66 @@ export function SettingsAboutTab({
             }}
           />
         </div>
+      </details>
 
-        {(updLogOpen || isUpdating) && (
-          <div className="panel-surface rounded-xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <StatusDot ok={updStatus.status === 'done'} warn={updStatus.status === 'failed' || updStatus.status === 'restarting'} />
-                <span className="text-[12px] font-medium truncate">
-                  {updStatus.stage ||
-                    (isUpdating
-                      ? t('正在执行更新...', 'Updating...')
-                      : updStatus.status === 'done'
-                        ? t('更新完成', 'Update completed')
-                        : t('更新失败', 'Update failed'))}
-                </span>
+      {/* Collapsed CLI Rescue Cheatsheet */}
+      <details className="group bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl shadow-xs overflow-hidden">
+        <summary className="list-none cursor-pointer px-5 py-3.5 flex items-center justify-between gap-2 text-[13px] font-medium hover:bg-[var(--surface-hover)]/40 transition-colors">
+          <div className="flex items-center gap-2">
+            <Terminal className="w-4 h-4 text-[var(--text-muted)]" />
+            <span>{t('命令行救援速查 (/usr/local/bin/panel)', 'CLI Rescue Cheatsheet (/usr/local/bin/panel)')}</span>
+          </div>
+          <ChevronDown className="w-4 h-4 text-[var(--text-subtle)] transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+          {CLI_RESCUE_ITEMS.map((item) => (
+            <div key={item.cmd} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0 space-y-0.5">
+                <code className="mono text-[12px] font-medium text-[var(--text)]">{item.cmd}</code>
+                <div className="text-[11.5px] text-[var(--text-muted)]">{t(item.descZh, item.descEn)}</div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="mono text-[11px] text-[var(--text-muted)]">{Math.round(updStatus.progress)}%</span>
-                {updStatus.status === 'done' && (
-                  <Button size="sm" variant="outline" onPress={() => window.location.reload()}>
-                    {t('刷新页面', 'Reload')}
-                  </Button>
-                )}
-                {!isUpdating && (
-                  <Button size="sm" variant="ghost" onPress={() => setUpdLogOpen(false)}>
-                    {t('收起', 'Hide')}
-                  </Button>
-                )}
-              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={async () => {
+                  await copyText(item.cmd)
+                  toast(t('已复制命令', 'Command copied'))
+                }}
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{t('复制', 'Copy')}</span>
+              </Button>
             </div>
-            <HeroProgress value={updStatus.progress} ariaLabel={t('系统更新进度', 'System update progress')} />
-            <AutoScrollPre text={updStatus.log || t('等待日志输出...', 'Waiting for log output...')} className="h-48" />
-          </div>
-        )}
-
-        <div className="border-t border-[var(--border)] pt-4 flex items-center justify-between gap-2">
-          <div className="text-[11px] text-[var(--text-muted)]">
-            {t('卸载将清理 Panel 服务与托管规则，保留业务容器、网站与数据目录（可选）。', 'Uninstall removes Panel service and managed rules while preserving apps and sites.')}
-          </div>
-          <Button
-            size="sm"
-            variant="danger"
-            className="shrink-0"
-            onPress={() => {
-              setUninstallText('')
-              setKeepData(false)
-              setUninstallModal(true)
-            }}
-          >
-            {t('一键卸载面板', 'Uninstall Panel')}
-          </Button>
+          ))}
         </div>
-      </ViewportCard>
+      </details>
+      </div>
 
-      <ViewportCard
-        className="min-h-[240px] lg:min-h-0"
-        bodyClassName="p-4 sm:p-5 space-y-3"
-        header={<span className="font-semibold text-[12px]">{t('命令行救援与生命周期', 'CLI Rescue & Lifecycle')}</span>}
-      >
-        <div className="panel-surface p-3.5 mono text-[11px] space-y-1.5">
-          <div className="font-semibold">{t('命令行救援与生命周期 (/usr/local/bin/panel):', 'CLI Rescue & Lifecycle (/usr/local/bin/panel):')}</div>
-          <div>panel info | version · {t('查看版本、端口与入口', 'inspect version, ports & entrance')}</div>
-          <div>panel update [--url ...] · {t('一键升级（失败自动回滚）', 'upgrade with auto-rollback')}</div>
-          <div>panel uninstall [--keep-data] · {t('清理卸载（保留业务容器/站点）', 'uninstall cleanly (keeps apps/sites)')}</div>
-          <div>panel reset-password / reset-2fa / reset-blacklist [ip] / reset-entrance [code]</div>
-          <div>panel reset-whitelist / reset-https · {t('紧急重置白名单与自签证书', 'reset whitelist and HTTPS cert')}</div>
+      {/* Restrained Danger Zone */}
+      <Card className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div className="space-y-0.5">
+          <div className="text-[13px] font-semibold text-[var(--danger-text)]">{t('卸载 Panel', 'Uninstall Panel')}</div>
+          <div className="text-[12px] text-[var(--text-muted)]">
+            {t(
+              '清理面板服务与托管规则，业务容器、网站与数据目录可选择保留。',
+              'Removes Panel service and managed rules while letting you keep apps, sites, and data.',
+            )}
+          </div>
         </div>
-      </ViewportCard>
+        <Button
+          size="sm"
+          variant="danger-soft"
+          className="shrink-0"
+          onPress={() => {
+            setUninstallText('')
+            setKeepData(false)
+            setUninstallModal(true)
+          }}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>{t('卸载面板', 'Uninstall')}</span>
+        </Button>
+      </Card>
     </div>
   )
 }
@@ -410,7 +615,7 @@ export function SettingsSystemModals({
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button size="sm" variant="outline" onPress={() => setUninstallModal(false)}>
-                {t('取消')}
+                {t('取消', 'Cancel')}
               </Button>
               <Button
                 size="sm"
@@ -463,7 +668,7 @@ export function SettingsSystemModals({
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button size="sm" variant="outline" onPress={() => setTlsIssueModal(false)}>
-                {t('取消')}
+                {t('取消', 'Cancel')}
               </Button>
               <Button
                 size="sm"
@@ -498,7 +703,7 @@ export function SettingsSystemModals({
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button size="sm" variant="outline" onPress={() => setTlsUploadModal(false)}>
-                {t('取消')}
+                {t('取消', 'Cancel')}
               </Button>
               <Button
                 size="sm"

@@ -36,6 +36,7 @@ function formatAlertLevel(level: string, t: TFunc): string {
 function formatAlertCategory(category: string, t: TFunc): string {
   const c = (category || '').toLowerCase()
   if (c === 'security') return t('安全', 'Security')
+  if (c === 'auth' || c === 'login') return t('认证', 'Auth')
   if (c === 'ssh_guard') return t('SSH 防护', 'SSH Guard')
   if (c === 'uptime') return t('拨测', 'Uptime')
   if (c === 'system' || c === 'host') return t('系统', 'System')

@@ -127,7 +127,7 @@ type probeWallPayload struct {
 	Nodes        []PublicNodeView `json:"nodes"`
 }
 
-func (s *Server) buildProbeWallPayload(groupFilter string) (probeWallPayload, bool) {
+func (s *Server) buildProbeWallPayload(r *http.Request, groupFilter string) (probeWallPayload, bool) {
 	cfg := s.loadProbeWallConfig()
 	if !cfg.Enabled {
 		return probeWallPayload{}, false
@@ -165,6 +165,7 @@ func (s *Server) buildProbeWallPayload(groupFilter string) (probeWallPayload, bo
 			if cfg.HideOffline && !isOnline {
 				continue
 			}
+			fillLocalNodeIP(r, &n)
 			cc, cn := s.lookupNodeGeo(n.PublicIP)
 			pv := PublicNodeView{
 				ID:          n.ID,
@@ -261,7 +262,7 @@ func (s *Server) buildProbeWallPayload(groupFilter string) (probeWallPayload, bo
 
 func (s *Server) handlePublicProbeWallJSON(w http.ResponseWriter, r *http.Request) {
 	groupFilter := strings.TrimSpace(r.URL.Query().Get("group"))
-	payload, ok := s.buildProbeWallPayload(groupFilter)
+	payload, ok := s.buildProbeWallPayload(r, groupFilter)
 	if !ok {
 		auth.WriteJSON(w, http.StatusNotFound, 40404, nil, "probe wall is disabled")
 		return

@@ -122,7 +122,7 @@ export function HeroTabs({
             <Tabs.Tab
               key={it.key}
               id={it.key}
-              className={`${fullWidth ? 'flex-1 justify-center' : 'shrink-0 justify-center'} ${
+              className={`${fullWidth ? 'flex-1 justify-center' : 'w-auto shrink-0 justify-center'} ${
                 isSecondary ? 'h-7 px-3 text-[12px] rounded-lg' : 'h-8 px-3.5 text-[13px] rounded-xl'
               } relative font-medium whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 transition-colors select-none outline-none ${
                 selected

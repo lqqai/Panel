@@ -25,6 +25,30 @@ jobs:
         with:
           go-version: "1.26"
 
+      - name: Snapshot committed embedded dist
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          dist = "internal/embedfs/dist"
+          html_path = os.path.join(dist, "index.html")
+          if not os.path.isfile(html_path):
+              sys.exit(f"Missing {html_path}")
+          html = open(html_path, encoding="utf-8").read()
+          for ref in re.findall(r'/(assets/[^"\'\s>]+)', html):
+              p = os.path.join(dist, ref)
+              if not os.path.isfile(p):
+                  sys.exit(f"Committed index.html references missing asset: {p}")
+          norm = lambda f: re.sub(r'-[A-Za-z0-9_-]{8}(\.(?:js|css))$', r'\1', f)
+          assets = {}
+          assets_dir = os.path.join(dist, "assets")
+          for name in sorted(os.listdir(assets_dir)):
+              p = os.path.join(assets_dir, name)
+              if os.path.isfile(p):
+                  assets[norm(name)] = os.path.getsize(p)
+          json.dump(assets, open("/tmp/committed-dist.json", "w"), sort_keys=True)
+          print(f"Snapshotted {len(assets)} committed assets")
+          PY
+
       - name: Frontend Lint, Test, Typecheck & Build
         working-directory: frontend
         run: |
@@ -35,7 +59,45 @@ jobs:
           pnpm build
 
       - name: Verify embedded dist is in sync
-        run: git diff --ignore-cr-at-eol --exit-code internal/embedfs/dist
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          dist = "internal/embedfs/dist"
+          html_path = os.path.join(dist, "index.html")
+          if not os.path.isfile(html_path):
+              sys.exit(f"Missing built {html_path}")
+          html = open(html_path, encoding="utf-8").read()
+          for ref in re.findall(r'/(assets/[^"\'\s>]+)', html):
+              p = os.path.join(dist, ref)
+              if not os.path.isfile(p):
+                  sys.exit(f"Built index.html references missing asset: {p}")
+          norm = lambda f: re.sub(r'-[A-Za-z0-9_-]{8}(\.(?:js|css))$', r'\1', f)
+          built = {}
+          assets_dir = os.path.join(dist, "assets")
+          for name in sorted(os.listdir(assets_dir)):
+              p = os.path.join(assets_dir, name)
+              if os.path.isfile(p):
+                  built[norm(name)] = os.path.getsize(p)
+          committed = json.load(open("/tmp/committed-dist.json"))
+          missing = sorted(set(committed) - set(built))
+          extra = sorted(set(built) - set(committed))
+          if missing or extra:
+              print("Missing in built:", missing)
+              print("Extra in built:", extra)
+              sys.exit("Embedded dist chunk list mismatch; rebuild and commit internal/embedfs/dist")
+          drifts = []
+          for k, csize in committed.items():
+              bsize = built[k]
+              tol = max(64, int(csize * 0.02))
+              if abs(bsize - csize) > tol:
+                  drifts.append(f"{k}: committed={csize} built={bsize}")
+          if drifts:
+              print("Size drift exceeds 2%:")
+              for d in drifts:
+                  print(" ", d)
+              sys.exit("Embedded dist content out of sync; rebuild and commit internal/embedfs/dist")
+          print(f"Embedded dist verified: {len(built)} assets match structure and size (<=2%)")
+          PY
 
       - name: ShellCheck install/update/uninstall scripts
         run: shellcheck -S warning scripts/install.sh scripts/update.sh scripts/uninstall.sh

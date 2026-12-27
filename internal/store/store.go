@@ -22,7 +22,7 @@ import (
 	"panel/internal/version"
 )
 
-const CurrentSchemaVersion = 9
+const CurrentSchemaVersion = 10
 
 // Store wraps the SQLite connection and Vault for encrypted credential storage.
 type Store struct {

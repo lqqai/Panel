@@ -163,6 +163,37 @@ func TestRejectNewerSchemaVersion(t *testing.T) {
 	}
 }
 
+func TestSchemaVersionMatchesMigrationsAndReopen(t *testing.T) {
+	maxVer := 0
+	for _, m := range schemaMigrations {
+		if m.Version > maxVer {
+			maxVer = m.Version
+		}
+	}
+	if CurrentSchemaVersion != maxVer {
+		t.Fatalf("CurrentSchemaVersion=%d does not match highest migration version=%d", CurrentSchemaVersion, maxVer)
+	}
+	dir := t.TempDir()
+	v, err := vault.LoadOrInit(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(dir, v)
+	if err != nil {
+		t.Fatalf("first Open failed: %v", err)
+	}
+	_ = st.Close()
+	st2, err := Open(dir, v)
+	if err != nil {
+		t.Fatalf("reopen after migration failed: %v", err)
+	}
+	defer st2.Close()
+	var ver int
+	if err := st2.DB.QueryRow(`PRAGMA user_version`).Scan(&ver); err != nil || ver != CurrentSchemaVersion {
+		t.Fatalf("reopened user_version=%d err=%v, want %d", ver, err, CurrentSchemaVersion)
+	}
+}
+
 func TestPruneRetentionRespectsMonitorDays(t *testing.T) {
 	st, _ := openTestStore(t)
 	now := time.Now().Unix()

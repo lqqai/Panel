@@ -347,7 +347,7 @@ html[data-embed="1"] .wrap{padding:10px}
 .nm{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .badge{font-size:10.5px;padding:1px 7px;border-radius:999px;background:var(--surf);color:var(--mu);border:1px solid var(--bd)}
 .meters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.m-lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
+.m-lbl{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
 .track{height:5px;border-radius:999px;background:var(--surf);overflow:hidden;margin-top:4px}
 .fill{height:100%;background:var(--bar);border-radius:999px;transition:width .3s}
 .fill.warn{background:var(--warn)}.fill.bad{background:var(--bad)}

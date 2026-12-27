@@ -21,7 +21,7 @@ export function SimpleOpsCenter({
 
   useEffect(() => {
     Promise.all([
-      api<unknown[]>('/api/v1/monitors', { nodeId: 'local', silentError: true }).catch(() => []),
+      api<unknown[]>('/api/v1/monitors/uptime', { nodeId: 'local', silentError: true }).catch(() => []),
       api<unknown[]>('/api/v1/monitors/events', { nodeId: 'local', silentError: true }).catch(() => []),
       api<unknown[]>('/api/v1/backups', { nodeId: 'local', silentError: true }).catch(() => []),
     ]).then(([m, a, b]) => {
@@ -81,6 +81,7 @@ export function SimpleOpsCenter({
             <span className="inline-flex items-center gap-2 text-[14px] font-semibold"><HardDrive className="w-4 h-4" />{t('备份与容灾', 'Backups & DR')}</span>
             <Chip size="sm" variant="soft" className="mono">{summary.backups}</Chip>
           </div>
+          <p className="text-[12px] text-[var(--text-muted)]">{t('管理本地与 S3/R2 异地备份、增量去重仓库及主控端云端冷备策略。', 'Manage local/S3 backups, incremental repos, and master disaster recovery.')}</p>
           <div className="flex flex-wrap gap-2">
             {!isViewer && (
               <Button

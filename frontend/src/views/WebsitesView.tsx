@@ -609,13 +609,7 @@ export function WebsitesView({
               </Button>
             </div>
           )}
-          {tab === 'streams' && (
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <StreamProxiesTab toast={toast} isViewer={isViewer} />
-        </div>
-      )}
-
-      {tab === 'certs' && !isViewer && (
+          {tab === 'certs' && !isViewer && (
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onPress={() => setCertModal(true)}>
                 {t('+ 上传 PEM', '+ Upload PEM')}

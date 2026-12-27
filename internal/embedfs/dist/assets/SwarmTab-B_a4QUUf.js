@@ -1,4 +1,4 @@
-import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{i as t,t as p}from"./vendor-react-lpUQQXDq.js";import{d,f,h,l,r,t as c}from"./vendor-heroui-D5knDrt_.js";import{Y as ee,k as te}from"./vendor-icons-qy4RuJxc.js";import{j,x as ne}from"./index-Cuap4ZUa.js";import{E as re,a,d as i,i as ie,l as ae,u as oe,v as se}from"./UiPrimitives-DW2uhioP.js";import{t as ce}from"./OrchestratorLogsModal-BHhNWqUZ.js";import{a as le,d as ue,f as de,h as et,l as tt,m,n,o as nt,p as rt,s,u as it}from"./ContainersView-CxI6Unjb.js";var u=e(t(),1),g=p(),at=`version: "3.8"
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{i as t,t as p}from"./vendor-react-lpUQQXDq.js";import{d,f,h,l,r,t as c}from"./vendor-heroui-D5knDrt_.js";import{Y as ee,k as te}from"./vendor-icons-qy4RuJxc.js";import{j,x as ne}from"./index-CGJGBGvM.js";import{E as re,a,d as i,i as ie,l as ae,u as oe,v as se}from"./UiPrimitives-DW2uhioP.js";import{t as ce}from"./OrchestratorLogsModal-B-EQQ_YK.js";import{a as le,d as ue,f as de,h as et,l as tt,m,n,o as nt,p as rt,s,u as it}from"./ContainersView-ChMxsddv.js";var u=e(t(),1),g=p(),at=`version: "3.8"
 services:
   web:
     image: nginx:alpine

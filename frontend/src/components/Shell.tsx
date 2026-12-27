@@ -600,7 +600,7 @@ export function Shell({
         { key: 'websites', label: '网站', icon: Globe },
         { key: 'files', label: '文件', icon: Folder },
       ]
-  const verText = sysVer?.version || 'v1.0.10'
+  const verText = sysVer?.version || '—'
   const hasUpdate = !isViewer && Boolean(sysVer?.has_update)
   const updateKey = `${sysVer?.latest_version || ''}|${sysVer?.published_at || ''}`
   const showUpdateBanner = hasUpdate && Boolean(sysVer?.latest_version) && verDismissedKey !== updateKey

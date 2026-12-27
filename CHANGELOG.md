@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.1.1 (2026-12-27)
+## v1.0.13 (2026-12-27)
 
 - **Schema v8 & v9 全量架构与功能升级**：
   - **备份与灾备闭环**：修复 `compose_stacks` 表名引用与 `docker_volume` / `compose` 恢复路径，新增跨节点异机恢复（`target_node_id`）、备份完整性校验（`/verify`）、纯 Go AWS SigV4 **S3 Multipart 分片上传**（突破 4.5 GiB 限制）、**Restic / Kopia 增量去重仓库**、主控定时加密云端冷备（DR）与 `panel restore-dr` / `install.sh --restore-from-s3`。

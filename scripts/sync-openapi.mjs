@@ -25,7 +25,7 @@ for (const file of fs.readdirSync(API_DIR)) {
 }
 
 let yaml = fs.readFileSync(OPENAPI_PATH, 'utf8').replace(/\r\n/g, '\n')
-yaml = yaml.replace(/version:\s*1\.0\.\d+/, 'version: 1.1.0')
+yaml = yaml.replace(/version:\s*1\.\d+\.\d+/, 'version: 1.0.13')
 
 // Find paths already present in openapi.yaml
 const existing = new Set()

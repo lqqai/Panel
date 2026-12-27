@@ -268,6 +268,7 @@ export function navigateTo(
     window.dispatchEvent(new HashChangeEvent('hashchange'))
     if (norm.tab || norm.subTab) {
       setTimeout(() => {
+        if (typeof window === 'undefined') return
         window.dispatchEvent(
           new CustomEvent('panel:switch-tab', { detail: { navKey: norm.navKey, tab: norm.tab, subTab: norm.subTab } }),
         )

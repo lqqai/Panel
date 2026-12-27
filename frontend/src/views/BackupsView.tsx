@@ -121,6 +121,8 @@ export function BackupsView({
   const [stType, setStType] = useState<'local' | 's3' | 'sftp' | 'webdav'>('s3')
   const [stDefault, setStDefault] = useState(true)
   const [stCfg, setStCfg] = useState('{\n  "endpoint": "https://xxx.r2.cloudflarestorage.com",\n  "bucket": "panel-backups",\n  "access_key": "",\n  "secret_key": ""\n}')
+  const [s3AuthMode, setS3AuthMode] = useState<'static' | 'iam_role' | 'env' | 'gcp_metadata'>('static')
+  const [preflight, setPreflight] = useState<{ ok: boolean; free_bytes: number; required_bytes: number; message: string } | null>(null)
 
   const [previewSnap, setPreviewSnap] = useState<SnapshotRec | null>(null)
   const [migFile, setMigFile] = useState<File | null>(null)
@@ -148,6 +150,9 @@ export function BackupsView({
       setVolumes(vols || [])
       setStacks(stks || [])
       setBackupCrons((cronList || []).filter((c) => c.job_type === 'backup'))
+      api<{ ok: boolean; free_bytes: number; required_bytes: number; message: string }>('/api/v1/backups/preflight', { nodeId: 'local', silentError: true })
+        .then((pf) => { if (pf) setPreflight(pf) })
+        .catch(() => {})
       if (dbs && dbs.length > 0 && !bakServerId) setBakServerId(dbs[0].id)
       if (ws?.items && ws.items.length > 0 && !bakSiteId) setBakSiteId(ws.items[0].id)
       if (vols && vols.length > 0 && !bakVolume) setBakVolume(vols[0].name)
@@ -269,6 +274,11 @@ export function BackupsView({
 
       {tab === 'backups' && (!loaded ? <LoadingCard rows={5} /> : (
         <div className="flex-1 min-h-0 flex flex-col gap-3">
+          {preflight && (
+            <div className={`shrink-0 px-3.5 py-2 rounded-xl border text-[11.5px] mono flex flex-wrap items-center justify-between gap-2 ${preflight.ok ? 'border-[var(--border)] bg-[var(--surface-2)]/60 text-[var(--text-muted)]' : 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400'}`}>
+              <span>{preflight.ok ? t('备份磁盘余量预检通过', 'Backup disk preflight OK') : t('备份磁盘余量不足', 'Backup disk space low')} · {t('可用', 'Free')} {fmtBytes(preflight.free_bytes)} / {t('最低要求', 'Min')} {fmtBytes(preflight.required_bytes)}</span>
+            </div>
+          )}
           {!isViewer && (
             <div className="shrink-0 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border)] p-3.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -855,6 +865,32 @@ export function BackupsView({
                 { value: 'local', label: t('本地路径', 'Local Path') },
               ]}
             />
+            {stType === 's3' && (
+              <HeroSelect
+                size="sm"
+                ariaLabel={t('S3 认证方式', 'S3 Auth Mode')}
+                value={s3AuthMode}
+                onChange={(v) => {
+                  const m = v as typeof s3AuthMode
+                  setS3AuthMode(m)
+                  if (m === 'static') {
+                    setStCfg('{\n  "auth_mode": "static",\n  "endpoint": "https://xxx.r2.cloudflarestorage.com",\n  "bucket": "panel-backups",\n  "region": "auto",\n  "access_key": "",\n  "secret_key": ""\n}')
+                  } else if (m === 'iam_role') {
+                    setStCfg('{\n  "auth_mode": "iam_role",\n  "endpoint": "https://s3.amazonaws.com",\n  "bucket": "panel-backups",\n  "region": "us-east-1",\n  "role_arn": ""\n}')
+                  } else if (m === 'env') {
+                    setStCfg('{\n  "auth_mode": "env",\n  "endpoint": "https://s3.amazonaws.com",\n  "bucket": "panel-backups",\n  "region": "us-east-1"\n}')
+                  } else {
+                    setStCfg('{\n  "auth_mode": "gcp_metadata",\n  "endpoint": "https://storage.googleapis.com",\n  "bucket": "panel-backups",\n  "region": "auto"\n}')
+                  }
+                }}
+                options={[
+                  { value: 'static', label: t('静态密钥 (AK / SK)', 'Static Keys (AK/SK)') },
+                  { value: 'iam_role', label: t('AWS IAM Role (EC2 IMDSv2 / EKS IRSA)', 'AWS IAM Role (IMDSv2/IRSA)') },
+                  { value: 'env', label: t('环境变量 (AWS_ACCESS_KEY_ID)', 'Environment Variables') },
+                  { value: 'gcp_metadata', label: t('GCP Workload Metadata 免密钥', 'GCP Metadata Token') },
+                ]}
+              />
+            )}
             <TextArea
               aria-label="Storage Config"
               placeholder={editStorageId ? t('留空则保留原加密凭据，仅更新名称或默认状态', 'Leave empty to keep existing encrypted config') : undefined}

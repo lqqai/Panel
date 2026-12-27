@@ -10,6 +10,7 @@ import { SettingsAiTab } from '../components/settings/SettingsAiTab'
 import { SettingsEnterprisePanel } from '../components/settings/SettingsEnterprisePanel'
 import { SettingsPluginsPanel } from '../components/settings/SettingsPluginsPanel'
 import { AiInfraPanel } from '../components/settings/AiInfraPanel'
+import { usePlugins } from '../lib/plugins'
 import { SimpleSettingsHub } from '../components/settings/SimpleSettingsHub'
 import { AccessControl } from '../components/settings/AccessControl'
 import { APIKeyItem, ApiKeysCard } from '../components/settings/ApiKeysCard'
@@ -83,6 +84,7 @@ export function SettingsView({
   const isViewer = role === 'viewer'
   const { t } = useI18n()
   const { isSimple, setMode } = useUiMode()
+  const { isEnabled: isPluginEnabled } = usePlugins()
   const [simpleDetail, setSimpleDetail] = useState(false)
   const { confirm, confirmDialog } = useConfirmDialog()
   const [tab, setTab] = useHashTab<'general' | 'sec' | 'ai' | 'about'>('general', [
@@ -1296,7 +1298,7 @@ export function SettingsView({
             toast={toast}
           />
           <SettingsEnterprisePanel mode="ai-extra" toast={toast} />
-          <AiInfraPanel toast={toast} />
+          {isPluginEnabled('ai_infra') && <AiInfraPanel toast={toast} />}
         </div>
       )}
 

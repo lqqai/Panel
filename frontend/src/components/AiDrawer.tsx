@@ -23,6 +23,7 @@ import { useI18n, type Lang } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { navigateTo } from '../lib/nav'
 import { AiMarkdown } from './ai/AiMarkdown'
+import { AiActionPlanCard } from './ai/AiActionPlanCard'
 import { parseMarkdownBlocks } from './ai/aiMarkdownParser'
 import {
   AiExecRecord,
@@ -1031,41 +1032,23 @@ export function AiDrawer({
         )}
 
         {pendingApproval && !busy && (
-          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-[12px]">
-            <div className="font-medium text-amber-700 dark:text-amber-300">
-              {t('AI 建议执行修改命令（需你批准）：', 'AI proposes a modifying command (approval required):')}
-            </div>
-            <pre className="mono text-[11px] p-2 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] whitespace-pre overflow-x-auto max-h-28">
-              {pendingApproval.cmd}
-            </pre>
-            <div className="flex flex-wrap gap-1.5 justify-end">
-              <Button size="sm" variant="outline" onPress={() => setPendingApproval(null)}>
-                {t('忽略', 'Dismiss')}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() => {
-                  const p = pendingApproval
-                  cancelledRef.current = false
-                  void runAndContinue(p.cmd, p.nodeId, p.risk, { auto: false, autoContinue: false })
-                }}
-              >
-                {t('仅执行', 'Run Only')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={() => {
-                  const p = pendingApproval
-                  cancelledRef.current = false
-                  void runAndContinue(p.cmd, p.nodeId, p.risk, { auto: false, autoContinue: true, nextStep: 1 })
-                }}
-              >
-                {t('批准执行并继续分析', 'Approve & Continue')}
-              </Button>
-            </div>
-          </div>
+          <AiActionPlanCard
+            command={pendingApproval.cmd}
+            nodeId={pendingApproval.nodeId}
+            risk={pendingApproval.risk}
+            busy={busy}
+            onDismiss={() => setPendingApproval(null)}
+            onApprove={(approvedCmd, confirmNodeName) => {
+              const p = pendingApproval
+              cancelledRef.current = false
+              void runAndContinue(approvedCmd, p.nodeId, p.risk, {
+                auto: false,
+                autoContinue: true,
+                nextStep: 1,
+                confirmNodeName,
+              })
+            }}
+          />
         )}
       </div>
 

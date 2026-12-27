@@ -22,8 +22,8 @@ describe('navMeta and route normalization', () => {
   })
 
   it('normalizes legacy routes and tabs cleanly into the 11-menu taxonomy', () => {
-    expect(normalizeRoute('tools')).toEqual({ navKey: 'network', tab: 'tools', subTab: undefined })
-    expect(normalizeRoute('tools', 'tunnels')).toEqual({ navKey: 'network', tab: 'tools', subTab: 'tunnels' })
+    expect(normalizeRoute('tools')).toEqual({ navKey: 'network', tab: 'tunnels', subTab: 'tools' })
+    expect(normalizeRoute('tools', 'tunnels')).toEqual({ navKey: 'network', tab: 'tunnels', subTab: 'tools' })
     expect(normalizeRoute('processes')).toEqual({ navKey: 'hostsys', tab: 'procs', subTab: undefined })
     expect(normalizeRoute('processes', 'logs')).toEqual({ navKey: 'monitors', tab: 'logcenter', subTab: 'logs' })
     expect(normalizeRoute('hostsys', 'logs')).toEqual({ navKey: 'monitors', tab: 'logcenter', subTab: 'logs' })
@@ -37,7 +37,7 @@ describe('navMeta and route normalization', () => {
     expect(normalizeRoute('ssh', 'known')).toEqual({ navKey: 'ssh', tab: 'keys', subTab: 'known' })
     expect(normalizeRoute('websites', 'ddns')).toEqual({ navKey: 'websites', tab: 'dns', subTab: 'ddns' })
     expect(normalizeRoute('containers', 'images')).toEqual({ navKey: 'containers', tab: 'resources', subTab: 'images' })
-    expect(normalizeRoute('network', 'multi_front')).toEqual({ navKey: 'network', tab: 'forward', subTab: 'multi_front' })
+    expect(normalizeRoute('network', 'multi_front')).toEqual({ navKey: 'network', tab: 'tunnels', subTab: 'forward' })
     expect(normalizeRoute('network', 'traffic')).toEqual({ navKey: 'network', tab: 'overview', subTab: 'traffic' })
     expect(normalizeRoute('databases', 'mysql')).toEqual({ navKey: 'databases', tab: 'instances', subTab: 'mysql' })
     expect(normalizeRoute('settings', 'mfa')).toEqual({ navKey: 'settings', tab: 'sec', subTab: 'mfa' })

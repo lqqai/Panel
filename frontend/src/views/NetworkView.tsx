@@ -1,9 +1,13 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
+import { Button, Card, Chip, Input, Label } from '@heroui/react'
 import { api, copyText, fmtBytes, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
+import { usePlugins } from '../lib/plugins'
 import { useHashSubTab, useHashTab } from '../lib/nav'
+import { SimpleNetworkCenter } from '../components/network/SimpleNetworkCenter'
+import { ForwardRulesTab } from '../components/network/ForwardRulesTab'
+import { NetworkModals } from '../components/network/NetworkModals'
 import { WireGuardTab } from '../components/network/WireGuardTab'
 import { MeshVpnTab } from '../components/network/MeshVpnTab'
 import { ZeroTrustTab } from '../components/network/ZeroTrustTab'
@@ -18,16 +22,12 @@ import {
 
 const ToolsView = lazy(() => import('./ToolsView').then((m) => ({ default: m.ToolsView })))
 const CloudflareTab = lazy(() => import('../components/cloudflare/CloudflareTab').then((m) => ({ default: m.CloudflareTab })))
-import { QrCodeSvg } from '../components/QrCodeSvg'
 import {
-  ConfirmDialog,
   HeroCheckbox,
   HeroSelect,
   HeroSwitch,
   HeroTabs,
   LoadingCard,
-  Modal,
-  PageLoadingSkeleton,
   PageShell,
   PageToolbar,
   StatusDot,
@@ -132,7 +132,8 @@ interface ListeningPort {
 
 export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?: boolean) => void; role?: 'admin' | 'viewer' }) {
   const isViewer = role === 'viewer'
-  const { isSimple } = useUiMode()
+  const { isSimple, setMode } = useUiMode()
+  const { isEnabled: isPluginEnabled } = usePlugins()
   const { t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   const cachedWG = getCached<{ config: WGConfig; peers: WGPeer[] }>('/api/v1/wg/topology')
@@ -141,20 +142,39 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
   const cachedLP = getCached<ListeningPort[]>('/api/v1/firewall/listening-ports')
   const cachedNodes = getCached<NodeSummary[]>('/api/v1/nodes', 'local')
 
-  const [tab, setTab] = useHashTab<'overview' | 'tools' | 'forward' | 'wg' | 'mesh' | 'zerotrust' | 'firewall' | 'cloudflare'>('overview', [
+  const [rawTab, setTab] = useHashTab<'overview' | 'tunnels' | 'mesh' | 'firewall' | 'cloudflare' | 'tools' | 'forward' | 'wg' | 'zerotrust'>('overview', [
     'overview',
+    'tunnels',
+    'mesh',
+    'firewall',
+    'cloudflare',
     'tools',
     'forward',
     'wg',
-    'mesh',
     'zerotrust',
-    'firewall',
-    'cloudflare',
   ])
+  const tab: 'overview' | 'tunnels' | 'mesh' | 'firewall' | 'cloudflare' =
+    rawTab === 'tools' || rawTab === 'forward' || rawTab === 'zerotrust'
+      ? 'tunnels'
+      : rawTab === 'wg'
+        ? 'mesh'
+        : rawTab
   const [rawOvSub, setOvSubTab] = useHashSubTab<'traffic' | 'routes' | 'interfaces'>('traffic', ['traffic', 'routes', 'interfaces'])
   const ovSubTab: 'traffic' | 'routes' = rawOvSub === 'routes' ? 'routes' : 'traffic'
-  const [rawFwdSub, setFwdSubTab] = useHashSubTab<'rules' | 'forward' | 'multi_front'>('rules', ['rules', 'forward', 'multi_front'])
-  const fwdSubTab: 'rules' | 'multi_front' = rawFwdSub === 'multi_front' ? 'multi_front' : 'rules'
+  const [rawTunnelSub, setTunnelSubTab] = useHashSubTab<'forward' | 'zerotrust' | 'tools' | 'multi_front'>('forward', ['forward', 'zerotrust', 'tools', 'multi_front'])
+  const tunnelSub: 'forward' | 'zerotrust' | 'tools' =
+    rawTab === 'zerotrust'
+      ? 'zerotrust'
+      : rawTab === 'tools'
+        ? 'tools'
+        : rawTunnelSub === 'zerotrust' || rawTunnelSub === 'tools'
+          ? rawTunnelSub
+          : 'forward'
+  const [fwdSubTab, setFwdSubTab] = useState<'rules' | 'multi_front'>(rawTunnelSub === 'multi_front' ? 'multi_front' : 'rules')
+  const [rawMeshSub, setMeshSubTab] = useHashSubTab<'wg' | 'overlay'>('wg', ['wg', 'overlay'])
+  const meshSub: 'wg' | 'overlay' = rawMeshSub === 'overlay' ? 'overlay' : 'wg'
+  const showZeroTrust = isPluginEnabled('zero_trust')
+  const showToolsTunnels = isPluginEnabled('tools_tunnels')
   const [loaded, setLoaded] = useState(() => Boolean(cachedWG))
   const [netInfo, setNetInfo] = useState<NetworkOverview | null>(null)
   const [routesSubTab, setRoutesSubTab] = useState<'conns' | 'routes' | 'neighbors'>('conns')
@@ -308,14 +328,14 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
   }
 
   useEffect(() => {
-    if (tab === 'forward' && fwdSubTab === 'multi_front') {
+    if (tab === 'tunnels' && tunnelSub === 'forward' && fwdSubTab === 'multi_front') {
       loadMatrix(originNodeId, selectedFrontId)
     }
     if (tab === 'overview' && ovSubTab === 'routes') {
       loadNetTables()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, ovSubTab, fwdSubTab, originNodeId, selectedFrontId, frontMode])
+  }, [tab, tunnelSub, ovSubTab, fwdSubTab, originNodeId, selectedFrontId, frontMode])
 
   const load = async () => {
     try {
@@ -371,9 +391,13 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
 
   if (isSimple) {
     return (
-      <Suspense fallback={<PageLoadingSkeleton variant="table" />}>
-        <ToolsView toast={toast} role={role} />
-      </Suspense>
+      <SimpleNetworkCenter
+        toast={toast}
+        isViewer={isViewer}
+        trafficUsedBytes={traffic?.counted_bytes}
+        trafficLimitBytes={traffic?.limit_bytes}
+        onSwitchGeek={() => setMode('geek')}
+      />
     )
   }
 
@@ -385,18 +409,15 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
           onChange={(k) => setTab(k as typeof tab)}
           items={[
             { key: 'overview', label: t('接口流量', 'Interfaces & Traffic') },
-            { key: 'tools', label: t('穿透工具', 'Tools & Tunnels') },
-            { key: 'cloudflare', label: 'Cloudflare' },
-            { key: 'forward', label: t('转发前置', 'Forwards') },
-            { key: 'wg', label: 'WireGuard' },
-            { key: 'mesh', label: t('异地组网', 'Mesh VPN') },
-            { key: 'zerotrust', label: t('零信任', 'Zero Trust') },
+            { key: 'tunnels', label: t('穿透转发', 'Tunnels & Forwards') },
+            { key: 'mesh', label: t('虚拟组网', 'Mesh & WG') },
             { key: 'firewall', label: t('防火墙', 'Firewall') },
+            { key: 'cloudflare', label: 'Cloudflare' },
           ]}
         />
 
         <div className="flex flex-wrap items-center gap-2">
-          {tab === 'forward' && fwdSubTab === 'multi_front' && (
+          {tab === 'tunnels' && tunnelSub === 'forward' && fwdSubTab === 'multi_front' && (
             <>
               <Button size="sm" variant="outline" onPress={() => loadMatrix(originNodeId, selectedFrontId)} isDisabled={matrixLoading}>
                 {matrixLoading ? t('扫描中...', 'Scanning...') : t('刷新扫描端口', 'Rescan Ports')}
@@ -478,7 +499,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
             </Button>
           )}
 
-      {tab === 'wg' && !isViewer && (
+      {tab === 'mesh' && meshSub === 'wg' && !isViewer && (
             <>
               <Button
                 size="sm"
@@ -522,7 +543,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
               </Button>
             </>
           )}
-          {tab === 'forward' && fwdSubTab === 'rules' && !isViewer && (
+          {tab === 'tunnels' && tunnelSub === 'forward' && fwdSubTab === 'rules' && !isViewer && (
             <Button
               size="sm"
               variant="primary"
@@ -581,14 +602,48 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
         </div>
       </PageToolbar>
 
-      {tab === 'tools' ? (
-        <Suspense fallback={<LoadingCard rows={6} />}>
-          <ToolsView toast={toast} role={role} embedded />
-        </Suspense>
-      ) : !loaded ? (
+      {!loaded && tab !== 'cloudflare' && !(tab === 'tunnels' && tunnelSub === 'tools') ? (
         <LoadingCard rows={6} />
       ) : (
       <>
+      {tab === 'tunnels' && (
+        <div className="shrink-0 mb-1 flex flex-wrap items-center justify-between gap-2">
+          <HeroTabs
+            variant="secondary"
+            value={tunnelSub}
+            onChange={(k) => setTunnelSubTab(k as typeof tunnelSub)}
+            items={[
+              { key: 'forward', label: t('端口转发与前置', 'Forwards') },
+              ...(showZeroTrust ? [{ key: 'zerotrust', label: t('零信任网关', 'Zero Trust') }] : []),
+              ...(showToolsTunnels ? [{ key: 'tools', label: t('穿透与测速工具', 'Tools') }] : []),
+            ]}
+          />
+          {tunnelSub === 'forward' && (
+            <HeroTabs
+              variant="secondary"
+              value={fwdSubTab}
+              onChange={(k) => setFwdSubTab(k as typeof fwdSubTab)}
+              items={[
+                { key: 'rules', label: t('转发规则', 'Rules') },
+                { key: 'multi_front', label: t('多点前置', 'Multi-Front') },
+              ]}
+            />
+          )}
+        </div>
+      )}
+
+      {tab === 'tunnels' && tunnelSub === 'tools' && (
+        <Suspense fallback={<LoadingCard rows={6} />}>
+          <ToolsView toast={toast} role={role} embedded />
+        </Suspense>
+      )}
+
+      {tab === 'tunnels' && tunnelSub === 'zerotrust' && showZeroTrust && (
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <ZeroTrustTab toast={toast} isViewer={isViewer} />
+        </div>
+      )}
+
       {tab === 'overview' && (
         <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto">
           <div className="shrink-0">
@@ -632,21 +687,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
         </div>
       )}
 
-      {tab === 'forward' && (
-        <div className="shrink-0 mb-1">
-          <HeroTabs
-            variant="secondary"
-            value={fwdSubTab}
-            onChange={(k) => setFwdSubTab(k as typeof fwdSubTab)}
-            items={[
-              { key: 'rules', label: t('端口转发', 'Port Forwards') },
-              { key: 'multi_front', label: t('多点前置 / 负载均衡', 'Multi-Node Fronting') },
-            ]}
-          />
-        </div>
-      )}
-
-      {tab === 'forward' && fwdSubTab === 'multi_front' && (() => {
+      {tab === 'tunnels' && tunnelSub === 'forward' && fwdSubTab === 'multi_front' && (() => {
         const fronts = matrix?.front_nodes || []
         const activeFrontObj = fronts.find((f) => f.id === selectedFrontId) || null
         const occupiedSet = new Set<number>(
@@ -1024,127 +1065,55 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
         </Suspense>
       )}
 
-      {tab === 'zerotrust' && (
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <ZeroTrustTab toast={toast} isViewer={isViewer} />
-        </div>
-      )}
-
       {tab === 'mesh' && (
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <MeshVpnTab toast={toast} isViewer={isViewer} />
+        <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto">
+          <div className="shrink-0">
+            <HeroTabs
+              variant="secondary"
+              value={meshSub}
+              onChange={(k) => setMeshSubTab(k as typeof meshSub)}
+              items={[
+                { key: 'wg', label: 'WireGuard (wg0)' },
+                { key: 'overlay', label: t('异地组网 (Tailscale / EasyTier)', 'Overlay Mesh') },
+              ]}
+            />
+          </div>
+          {meshSub === 'overlay' ? (
+            <MeshVpnTab toast={toast} isViewer={isViewer} />
+          ) : (
+            <WireGuardTab
+              wgCfg={wgCfg}
+              wgPeers={wgPeers}
+              isViewer={isViewer}
+              onExportConf={setExportConf}
+              onReload={load}
+              toast={toast}
+              confirm={confirm}
+            />
+          )}
         </div>
-      )}
-
-      {tab === 'wg' && (
-        <WireGuardTab
-          wgCfg={wgCfg}
-          wgPeers={wgPeers}
-          isViewer={isViewer}
-          onExportConf={setExportConf}
-          onReload={load}
-          toast={toast}
-          confirm={confirm}
-        />
       )}
 
       {/* Forwards Tab */}
-      {tab === 'forward' && fwdSubTab === 'rules' && (
-        <ViewportCard>
-          <div className="table-wrap">
-            <table className="panel-table">
-              <thead>
-                <tr>
-                  <th>{t('入口节点', 'Entry Node')}</th>
-                  <th>{t('监听端口', 'Listen')}</th>
-                  <th>{t('协议', 'Proto')}</th>
-                  <th>{t('目标节点', 'Target Node')}</th>
-                  <th>{t('目标地址', 'Target Addr')}</th>
-                  <th>{t('流量 (RX / TX)', 'Traffic (RX / TX)')}</th>
-                  <th>{t('备注')}</th>
-                  <th>{t('状态')}</th>
-                  {!isViewer && <th className="text-right">{t('操作')}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {forwards.length === 0 && (
-                  <tr>
-                    <td colSpan={isViewer ? 8 : 9} className="text-center text-[var(--text-subtle)] py-12">
-                      {t('暂无端口转发规则，支持任意节点转发到任意节点 (自动穿透 wg0)', 'No forwarding rules. Relay traffic across any nodes over wg0.')}
-                    </td>
-                  </tr>
-                )}
-                {forwards.map((f) => (
-                  <tr key={f.id}>
-                    <td className="mono font-medium">{f.entry_node_id}</td>
-                    <td className="mono font-semibold">:{f.listen_port}</td>
-                    <td className="mono">{f.protocol}</td>
-                    <td className="mono">{f.target_node_id}</td>
-                    <td className="mono">{f.target_addr}</td>
-                    <td className="mono text-[11px] text-[var(--text-muted)]">
-                      {fmtBytes(f.rx_bytes)} / {fmtBytes(f.tx_bytes)}
-                    </td>
-                    <td className="text-[var(--text-muted)]">{f.remark || '-'}</td>
-                    <td className="mono">
-                      <StatusDot
-                        ok={f.enabled && f.runtime_status !== 'error' && f.runtime_status !== 'pending_sync'}
-                        warn={f.runtime_status === 'error' || f.runtime_status === 'pending_sync'}
-                      />{' '}
-                      {!f.enabled
-                        ? t('已停用', 'Stopped')
-                        : f.runtime_status === 'error'
-                          ? t('异常', 'Error')
-                          : f.runtime_status === 'pending_sync'
-                            ? t('待同步', 'Pending')
-                            : t('运行中', 'Active')}
-                    </td>
-                    {!isViewer && (
-                      <td className="text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onPress={() => {
-                              setEditingFwdId(f.id)
-                              setFEntry(f.entry_node_id)
-                              setFPort(f.listen_port)
-                              setFProto(f.protocol)
-                              setFTargetNode(f.target_node_id || 'local')
-                              setFTargetAddr(f.target_addr)
-                              setFAutoFW(f.auto_firewall)
-                              setFRemark(f.remark || '')
-                              setFwRuleModal(true)
-                            }}
-                          >
-                            {t('编辑', 'Edit')}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onPress={async () => {
-                              await api(`/api/v1/forwards/${f.id}/toggle`, { method: 'POST' })
-                              toast(t('已切换转发状态', 'Forward status toggled'))
-                              load()
-                            }}
-                          >
-                            {f.enabled ? t('停用') : t('启用')}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onPress={() => setDelForward(f)}
-                          >
-                            {t('删除')}
-                          </Button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </ViewportCard>
+      {tab === 'tunnels' && tunnelSub === 'forward' && fwdSubTab === 'rules' && (
+        <ForwardRulesTab
+          forwards={forwards}
+          isViewer={isViewer}
+          onEdit={(f) => {
+            setEditingFwdId(f.id)
+            setFEntry(f.entry_node_id)
+            setFPort(f.listen_port)
+            setFProto(f.protocol)
+            setFTargetNode(f.target_node_id || 'local')
+            setFTargetAddr(f.target_addr)
+            setFAutoFW(f.auto_firewall)
+            setFRemark(f.remark || '')
+            setFwRuleModal(true)
+          }}
+          onDelete={(f) => setDelForward(f)}
+          onReload={load}
+          toast={toast}
+        />
       )}
 
       {/* Firewall Tab */}
@@ -1164,371 +1133,84 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
       </>
       )}
 
-      {deploySSHModal && (
-        <Modal title={t('SSH 一键部署节点并加入 wg0 组网', 'SSH Deploy Agent & WireGuard Mesh')} onClose={() => setDeploySSHModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <Input className="mono h-8 w-full" placeholder={t('远端服务器公网 IP', 'Remote Server IP')} value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <Input className="mono h-8 w-full" placeholder={t('SSH 端口 (22)', 'SSH Port (22)')} value={sshPort} onChange={(e) => setSshPort(e.target.value)} />
-              <Input className="mono h-8 w-full" placeholder={t('用户名 (root)', 'User (root)')} value={sshUser} onChange={(e) => setSshUser(e.target.value)} />
-            </div>
-            <HeroTabs
-              variant="secondary"
-              value={sshAuthType}
-              onChange={(k) => setSshAuthType(k as 'password' | 'key' | 'both')}
-              items={[
-                { key: 'password', label: t('仅密码', 'Password') },
-                { key: 'key', label: t('仅密钥', 'Key') },
-                { key: 'both', label: t('密码 + 密钥', 'Both') },
-              ]}
-            />
-            {(sshAuthType === 'key' || sshAuthType === 'both') && (
-              <div className="space-y-2">
-                {sshKeys.length > 0 && (
-                  <HeroSelect
-                    value={sshKeyId || '__raw__'}
-                    onChange={(v) => setSshKeyId(v === '__raw__' ? '' : v)}
-                    options={[
-                      ...sshKeys.map((k) => ({ value: k.id, label: `${k.name} (${k.algorithm})` })),
-                      { value: '__raw__', label: t('-- 手动粘贴私钥 --', '-- Paste Private Key --') },
-                    ]}
-                  />
-                )}
-                {(!sshKeyId || sshKeys.length === 0) && (
-                  <TextArea
-                    aria-label="Private Key"
-                    spellCheck={false}
-                    className="mono w-full min-h-[90px] text-[11px]"
-                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                    value={sshPrivKey}
-                    onChange={(e) => setSshPrivKey(e.target.value)}
-                  />
-                )}
-              </div>
-            )}
-            {(sshAuthType === 'password' || sshAuthType === 'both') && (
-              <Input type="password" className="mono h-8 w-full" placeholder={t('SSH 登录密码', 'SSH Password')} value={sshPass} onChange={(e) => setSshPass(e.target.value)} />
-            )}
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setDeploySSHModal(false)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await api('/api/v1/wg/deploy-ssh', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      host: sshHost.trim(),
-                      port: sshPort,
-                      username: sshUser,
-                      auth_type: sshAuthType,
-                      password: sshPass,
-                      ssh_key_id: sshKeyId,
-                      private_key: sshKeyId ? '' : sshPrivKey,
-                    }),
-                  })
-                  toast(t('已提交一键 SSH 组网部署后台任务', 'SSH deployment task started'))
-                  setDeploySSHModal(false)
-                }}
-              >
-                {t('立即 SSH 部署并组网', 'Deploy via SSH')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {clientModal && (
-        <Modal title={t('新增管理员 WireGuard 客户端', 'Add Admin WireGuard Client')} onClose={() => setClientModal(false)} widthClass="max-w-sm">
-          <div className="space-y-3">
-            <Input className="h-8 w-full" placeholder={t('设备名称 e.g. Windows-PC', 'Device name e.g. Windows-PC')} value={clientName} onChange={(e) => setClientName(e.target.value)} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setClientModal(false)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await api('/api/v1/wg/clients', { method: 'POST', body: JSON.stringify({ name: clientName.trim() }) })
-                  toast(t('已创建 WireGuard 客户端 Peer', 'WireGuard client peer created'))
-                  setClientModal(false)
-                  load()
-                }}
-              >
-                {t('创建', 'Create')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {exportConf && (
-        <Modal title={t('WireGuard 客户端配置 (.conf)', 'WireGuard Config (.conf)')} onClose={() => setExportConf(null)} widthClass="max-w-md">
-          <div className="space-y-3">
-            {exportConf.qr_matrix && (
-              <div className="flex justify-center p-2 panel-surface rounded-xl">
-                <QrCodeSvg matrix={exportConf.qr_matrix} size={180} alt="WireGuard QR" />
-              </div>
-            )}
-            <pre className="mono text-[11px] bg-[var(--surface)] border border-[var(--border)] rounded p-3 overflow-x-auto">{exportConf.conf}</pre>
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await copyText(exportConf.conf)
-                  toast(t('配置已复制到剪贴板', 'Config copied to clipboard'))
-                }}
-              >
-                {t('复制配置', 'Copy Config')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {fwRuleModal && (
-        <Modal
-          title={editingFwdId ? t('编辑端口转发规则', 'Edit Port Forward') : t('新建端口转发 (任意节点 → 任意节点)', 'New Port Forward (Any → Any Node)')}
-          onClose={() => setFwRuleModal(false)}
-          widthClass="max-w-md"
-        >
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div>
-                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('入口节点', 'Entry Node')}</Label>
-                <HeroSelect
-                  value={fEntry}
-                  onChange={setFEntry}
-                  options={nodes.map((n) => ({ value: n.id, label: n.name }))}
-                />
-              </div>
-              <div>
-                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('目标节点', 'Target Node')}</Label>
-                <HeroSelect
-                  value={fTargetNode}
-                  onChange={setFTargetNode}
-                  options={nodes.map((n) => ({ value: n.id, label: n.name }))}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <Input type="number" className="mono h-8 w-full" placeholder={t('入口监听端口', 'Listen Port')} value={String(fPort)} onChange={(e) => setFPort(Number(e.target.value))} />
-              <HeroSelect
-                value={fProto}
-                onChange={setFProto}
-                options={[
-                  { value: 'TCP+UDP', label: 'TCP+UDP' },
-                  { value: 'TCP', label: 'TCP' },
-                  { value: 'UDP', label: 'UDP' },
-                ]}
-              />
-            </div>
-            <Input className="mono h-8 w-full" placeholder={t('目标地址 e.g. 10.66.0.2:5432 或 127.0.0.1:8080', 'Target e.g. 10.66.0.2:5432 or 127.0.0.1:8080')} value={fTargetAddr} onChange={(e) => setFTargetAddr(e.target.value)} />
-            <Input className="h-8 w-full" placeholder={t('备注')} value={fRemark} onChange={(e) => setFRemark(e.target.value)} />
-            <HeroCheckbox checked={fAutoFW} onChange={setFAutoFW} label={t('自动在入口防火墙放行该监听端口', 'Auto-allow port in entry firewall')} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setFwRuleModal(false)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  const body = JSON.stringify({
-                    entry_node_id: fEntry,
-                    listen_port: fPort,
-                    protocol: fProto,
-                    target_node_id: fTargetNode,
-                    target_addr: fTargetAddr.trim(),
-                    auto_firewall: fAutoFW,
-                    remark: fRemark,
-                  })
-                  if (editingFwdId) {
-                    await api(`/api/v1/forwards/${editingFwdId}`, { method: 'PUT', body })
-                    toast(t('端口转发规则已更新并热重载', 'Forward rule updated'))
-                  } else {
-                    await api('/api/v1/forwards', { method: 'POST', body })
-                    toast(t('端口转发规则已创建并启动', 'Forward rule started'))
-                  }
-                  setFwRuleModal(false)
-                  setEditingFwdId(null)
-                  load()
-                }}
-              >
-                {editingFwdId ? t('保存并重载', 'Save & Reload') : t('确认启动', 'Create & Start')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {addRuleModal && (
-        <Modal title={t('添加防火墙规则', 'Add Firewall Rule')} onClose={() => setAddRuleModal(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <HeroSelect
-                value={rAction}
-                onChange={setRAction}
-                options={[
-                  { value: 'ACCEPT', label: t('ACCEPT (放行)', 'ACCEPT (Allow)') },
-                  { value: 'DROP', label: t('DROP (封禁)', 'DROP (Block)') },
-                ]}
-              />
-              <HeroSelect
-                value={rProto}
-                onChange={setRProto}
-                options={[
-                  { value: 'TCP', label: 'TCP' },
-                  { value: 'UDP', label: 'UDP' },
-                  { value: 'TCP+UDP', label: 'TCP+UDP' },
-                ]}
-              />
-            </div>
-            <Input className="mono h-8 w-full" placeholder={t('端口或范围 e.g. 443 或 8000-8100', 'Port or range e.g. 443 or 8000-8100')} value={rPort} onChange={(e) => setRPort(e.target.value)} />
-            <Input className="mono h-8 w-full" placeholder={t('来源 IP (留空表示全部)', 'Source IP (blank = any)')} value={rSource} onChange={(e) => setRSource(e.target.value)} />
-            <Input className="h-8 w-full" placeholder={t('备注')} value={rNote} onChange={(e) => setRNote(e.target.value)} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onPress={() => setAddRuleModal(false)}>
-                {t('取消')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onPress={async () => {
-                  await api('/api/v1/firewall/rules', {
-                    method: 'POST',
-                    body: JSON.stringify({ action: rAction, proto: rProto, port: rPort.trim(), source: rSource.trim(), note: rNote }),
-                  })
-                  toast(t('防火墙规则已写入', 'Firewall rule added'))
-                  setAddRuleModal(false)
-                  load()
-                }}
-              >
-                {t('添加规则', 'Add Rule')}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {dnsLBOpen && (
-        <Modal title={t('同步前置节点到 DNS 轮询负载均衡 (多 A 记录)', 'Sync Front Nodes to DNS Round-Robin LB')} onClose={() => setDnsLBOpen(false)} widthClass="max-w-md">
-          <div className="space-y-3">
-            <p className="text-[11px] text-[var(--text-muted)]">
-              {t(
-                '将所选前置节点 (B、C...) 的公网 IP 一键写入同一子域名的多条 A 记录，客户端访问该域名时自动均衡分发至各前置节点。',
-                'Creates multiple A records pointing to your active front nodes for round-robin DNS load balancing.',
-              )}
-            </p>
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('DNS 接口账号', 'DNS Account')}</Label>
-              {dnsAccounts.length > 0 ? (
-                <HeroSelect
-                  value={dnsAccId}
-                  onChange={async (id) => {
-                    setDnsAccId(id)
-                    const zs = await api<{ id: string; name: string }[]>(`/api/v1/dns/accounts/${id}/zones`, {
-                      nodeId: 'local',
-                      silentError: true,
-                    }).catch(() => [])
-                    setDnsZones(zs || [])
-                    if (zs && zs.length > 0) setDnsDomain(zs[0].name)
-                  }}
-                  options={dnsAccounts.map((a) => ({ value: a.id, label: `${a.name} (${a.provider})` }))}
-                />
-              ) : (
-                <div className="panel-surface p-2 text-[11px] text-[var(--text-muted)]">
-                  {t('暂无 DNS 接口账号，请先在「网站 → DNS 解析与接口」添加 Cloudflare / DNSPod / 阿里云凭据。', 'Add a DNS account in Websites first.')}
-                </div>
-              )}
-            </div>
-            <div>
-              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('主域名', 'Domain')}</Label>
-              {dnsZones.length > 0 ? (
-                <HeroSelect value={dnsDomain} onChange={setDnsDomain} options={dnsZones.map((z) => ({ value: z.name, label: z.name }))} />
-              ) : (
-                <Input className="mono w-full h-8" placeholder="example.com" value={dnsDomain} onChange={(e) => setDnsDomain(e.target.value)} />
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('主机记录', 'Subdomain')}</Label>
-                <Input className="mono w-full h-8" placeholder="db" value={dnsSub} onChange={(e) => setDnsSub(e.target.value)} />
-              </div>
-              <div>
-                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">TTL (s)</Label>
-                <Input type="number" className="mono w-full h-8" value={dnsTTL} onChange={(e) => setDnsTTL(e.target.value)} />
-              </div>
-            </div>
-            <HeroCheckbox checked={dnsProxied} onChange={setDnsProxied} label={t('Cloudflare 代理 (仅 HTTP/HTTPS 反代适用)', 'Cloudflare Proxied')} />
-            <Button
-              size="sm"
-              variant="primary"
-              fullWidth
-              isDisabled={!dnsAccId || !dnsDomain.trim()}
-              onPress={async () => {
-                const entryIds = (matrix?.front_nodes || []).filter((f) => frontMultiChecked[f.id]).map((f) => f.id)
-                const res = await api<{ fqdn: string; ips: string[] }>('/api/v1/forwards/dns-lb', {
-                  method: 'POST',
-                  nodeId: 'local',
-                  body: JSON.stringify({
-                    dns_account_id: dnsAccId,
-                    domain: dnsDomain.trim(),
-                    record_name: dnsSub.trim() || '@',
-                    entry_node_ids: entryIds.length > 0 ? entryIds : (matrix?.front_nodes || []).map((f) => f.id),
-                    ttl: Number(dnsTTL) || 60,
-                    proxied: dnsProxied,
-                  }),
-                })
-                toast(t('已同步 {n} 条 A 记录到 {fqdn}', 'Synced {n} A records to {fqdn}', { n: res.ips?.length || 0, fqdn: res.fqdn }))
-                setDnsLBOpen(false)
-              }}
-            >
-                {t('一键同步多节点 DNS 轮询', 'Sync Multi-Node DNS Records')}
-              </Button>
-            </div>
-          </Modal>
-        )}
-
-      <ConfirmDialog
-        open={!!delForward}
-        danger
-        title={t('删除端口转发规则', 'Delete Port Forward')}
-        message={t('确认删除端口转发规则 :{port} ({proto})？', 'Delete port forward :{port} ({proto})?', {
-          port: delForward?.listen_port || 0,
-          proto: delForward?.protocol || '',
-        })}
-        onCancel={() => setDelForward(null)}
-        onConfirm={async () => {
-          if (!delForward) return
-          await api(`/api/v1/forwards/${delForward.id}`, { method: 'DELETE', confirm: true })
-          toast(t('已删除转发规则', 'Forward deleted'))
-          setDelForward(null)
-          load()
-        }}
-      />
-
-      <ConfirmDialog
-        open={!!delFwRule}
-        danger
-        title={t('删除防火墙规则', 'Delete Firewall Rule')}
-        message={t('确认移除防火墙规则 ({action} {proto}/{port})？', 'Remove firewall rule ({action} {proto}/{port})?', {
-          action: delFwRule?.action || '',
-          proto: delFwRule?.proto || '',
-          port: delFwRule?.port || '',
-        })}
-        onCancel={() => setDelFwRule(null)}
-        onConfirm={async () => {
-          if (!delFwRule) return
-          await api(`/api/v1/firewall/rules?id=${encodeURIComponent(delFwRule.id)}`, { method: 'DELETE', confirm: true })
-          toast(t('已删除规则', 'Rule deleted'))
-          setDelFwRule(null)
-          load()
-        }}
+      <NetworkModals
+        toast={toast}
+        onReload={load}
+        nodes={nodes}
+        deploySSHModal={deploySSHModal}
+        setDeploySSHModal={setDeploySSHModal}
+        sshHost={sshHost}
+        setSshHost={setSshHost}
+        sshPort={sshPort}
+        setSshPort={setSshPort}
+        sshUser={sshUser}
+        setSshUser={setSshUser}
+        sshAuthType={sshAuthType}
+        setSshAuthType={setSshAuthType}
+        sshPass={sshPass}
+        setSshPass={setSshPass}
+        sshKeys={sshKeys}
+        sshKeyId={sshKeyId}
+        setSshKeyId={setSshKeyId}
+        sshPrivKey={sshPrivKey}
+        setSshPrivKey={setSshPrivKey}
+        clientModal={clientModal}
+        setClientModal={setClientModal}
+        clientName={clientName}
+        setClientName={setClientName}
+        exportConf={exportConf}
+        setExportConf={setExportConf}
+        fwRuleModal={fwRuleModal}
+        setFwRuleModal={setFwRuleModal}
+        editingFwdId={editingFwdId}
+        setEditingFwdId={setEditingFwdId}
+        fEntry={fEntry}
+        setFEntry={setFEntry}
+        fPort={fPort}
+        setFPort={setFPort}
+        fProto={fProto}
+        setFProto={setFProto}
+        fTargetNode={fTargetNode}
+        setFTargetNode={setFTargetNode}
+        fTargetAddr={fTargetAddr}
+        setFTargetAddr={setFTargetAddr}
+        fAutoFW={fAutoFW}
+        setFAutoFW={setFAutoFW}
+        fRemark={fRemark}
+        setFRemark={setFRemark}
+        addRuleModal={addRuleModal}
+        setAddRuleModal={setAddRuleModal}
+        rAction={rAction}
+        setRAction={setRAction}
+        rProto={rProto}
+        setRProto={setRProto}
+        rPort={rPort}
+        setRPort={setRPort}
+        rSource={rSource}
+        setRSource={setRSource}
+        rNote={rNote}
+        setRNote={setRNote}
+        dnsLBOpen={dnsLBOpen}
+        setDnsLBOpen={setDnsLBOpen}
+        dnsAccounts={dnsAccounts}
+        dnsAccId={dnsAccId}
+        setDnsAccId={setDnsAccId}
+        dnsZones={dnsZones}
+        setDnsZones={setDnsZones}
+        dnsDomain={dnsDomain}
+        setDnsDomain={setDnsDomain}
+        dnsSub={dnsSub}
+        setDnsSub={setDnsSub}
+        dnsTTL={dnsTTL}
+        setDnsTTL={setDnsTTL}
+        dnsProxied={dnsProxied}
+        setDnsProxied={setDnsProxied}
+        frontNodeIds={(matrix?.front_nodes || []).map((f) => f.id)}
+        frontMultiChecked={frontMultiChecked}
+        delForward={delForward}
+        setDelForward={setDelForward}
+        delFwRule={delFwRule}
+        setDelFwRule={setDelFwRule}
       />
       {confirmDialog}
     </PageShell>

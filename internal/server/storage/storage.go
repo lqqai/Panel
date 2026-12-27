@@ -13,7 +13,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -102,14 +101,18 @@ func Upload(st *store.Store, storageID, localFile, objectName string) (resolvedI
 			key = prefix + "/" + key
 		}
 		u := fmt.Sprintf("%s/%s/%s", ep, url.PathEscape(bucket), encodeS3Key(key))
+		creds, cerr := ResolveS3Credentials(st, t.Config)
+		if cerr != nil {
+			return t.ID, "", cerr
+		}
 		fi, serr := os.Stat(localFile)
 		if serr == nil && (fi.Size() > s3MultipartThreshold || fi.Size() > maxS3SinglePutBytes) {
-			if err := s3MultipartUpload(st, u, localFile, t.Config["region"], t.Config["access_key"], t.Config["secret_key"]); err != nil {
+			if err := s3MultipartUploadCreds(st, u, localFile, creds); err != nil {
 				return t.ID, "", err
 			}
 			return t.ID, u, nil
 		}
-		if err := s3SignAndDo(st, "PUT", u, localFile, t.Config["region"], t.Config["access_key"], t.Config["secret_key"]); err != nil {
+		if err := s3SignAndDoCreds(st, "PUT", u, localFile, creds); err != nil {
 			return t.ID, "", err
 		}
 		return t.ID, u, nil
@@ -219,12 +222,17 @@ func copyFile(src, dst string) error {
 
 // s3SignAndDo performs AWS Signature V4 S3 requests cleanly with stdlib crypto.
 func s3SignAndDo(st *store.Store, method, rawURL, filePath, region, accessKey, secretKey string) error {
+	return s3SignAndDoCreds(st, method, rawURL, filePath, S3Credentials{
+		AccessKey: accessKey,
+		SecretKey: secretKey,
+		Region:    region,
+	})
+}
+
+func s3SignAndDoCreds(st *store.Store, method, rawURL, filePath string, creds S3Credentials) error {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return err
-	}
-	if region == "" {
-		region = "auto"
 	}
 	var body io.Reader
 	var contentLen int64
@@ -255,48 +263,7 @@ func s3SignAndDo(st *store.Store, method, rawURL, filePath, region, accessKey, s
 	if contentLen > 0 {
 		req.ContentLength = contentLen
 	}
-	now := time.Now().UTC()
-	amzDate := now.Format("20060102T150405Z")
-	dateStamp := now.Format("20060102")
-
-	req.Header.Set("Host", u.Host)
-	req.Header.Set("x-amz-date", amzDate)
-	req.Header.Set("x-amz-content-sha256", payloadHash)
-
-	canonicalURI := u.EscapedPath()
-	if canonicalURI == "" {
-		canonicalURI = "/"
-	}
-	canonQuery := u.Query().Encode()
-	hdrMap := map[string]string{
-		"host":                 u.Host,
-		"x-amz-content-sha256": payloadHash,
-		"x-amz-date":           amzDate,
-	}
-	keys := make([]string, 0, len(hdrMap))
-	for k := range hdrMap {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var canonHdrs strings.Builder
-	for _, k := range keys {
-		canonHdrs.WriteString(k + ":" + hdrMap[k] + "\n")
-	}
-	signedHdrs := strings.Join(keys, ";")
-	canonReq := strings.Join([]string{method, canonicalURI, canonQuery, canonHdrs.String(), signedHdrs, payloadHash}, "\n")
-	canonHash := sha256HexBytes([]byte(canonReq))
-
-	scope := fmt.Sprintf("%s/%s/s3/aws4_request", dateStamp, region)
-	strToSign := fmt.Sprintf("AWS4-HMAC-SHA256\n%s\n%s\n%s", amzDate, scope, canonHash)
-
-	kDate := hmacSHA256([]byte("AWS4"+secretKey), dateStamp)
-	kRegion := hmacSHA256(kDate, region)
-	kService := hmacSHA256(kRegion, "s3")
-	kSigning := hmacSHA256(kService, "aws4_request")
-	sig := hex.EncodeToString(hmacSHA256(kSigning, strToSign))
-
-	authHdr := fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s", accessKey, scope, signedHdrs, sig)
-	req.Header.Set("Authorization", authHdr)
+	applyS3Auth(req, method, u, payloadHash, creds)
 
 	resp, err := proxyhttp.Client(st, 10*time.Minute).Do(req)
 	if err != nil {

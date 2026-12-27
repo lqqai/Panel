@@ -167,6 +167,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("POST /api/v1/storages/{id}/test", s.handleTestStorage)
 	reg("DELETE /api/v1/storages/{id}", s.handleDeleteStorage)
 	reg("GET /api/v1/backups", s.handleListBackups)
+	reg("GET /api/v1/backups/preflight", s.handleBackupPreflight)
 	reg("POST /api/v1/backups/run", s.handleRunBackup)
 	reg("GET /api/v1/backups/{id}/download", s.handleDownloadBackup)
 	reg("POST /api/v1/backups/{id}/restore", s.handleRestoreBackup)
@@ -206,6 +207,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("GET /api/v1/tools/qmediasync/logs", s.handleToolQMSLogs)
 	reg("POST /api/v1/tools/emby-stack/install", s.handleToolEmbyStackInstall)
 	reg("POST /api/v1/tools/diag", s.handleToolDiag)
+	reg("POST /api/v1/tools/dns-propagation", s.handleToolsDNSPropagation)
 	reg("POST /api/v1/tools/qrcode", s.handleToolsQRCode)
 	reg("GET /api/v1/tools/tunnels", s.handleListTunnels)
 	reg("POST /api/v1/tools/tunnels/{id}/install", s.handleInstallTunnel)
@@ -277,6 +279,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	reg("GET /api/v1/journal", s.handleQueryJournal)
 	reg("GET /api/v1/disks/mounts", s.handleDiskMounts)
 	reg("GET /api/v1/disks/analyze", s.handleDiskAnalyze)
+	reg("GET /api/v1/disks/analyze-tree", s.handleDiskAnalyzeTree)
 	reg("POST /api/v1/disks/swap", s.handleDiskSwap)
 	reg("POST /api/v1/disks/clean/scan", s.handleDiskCleanScan)
 	reg("POST /api/v1/disks/clean/execute", s.handleDiskCleanExec)
@@ -356,6 +359,7 @@ func (s *Server) registerNodeAPIRoutes(reg func(string, http.HandlerFunc)) {
 	s.registerStreamRoutes(reg)
 	s.registerDatabaseExtRoutes(reg)
 	s.registerMeshRoutes(reg)
+	s.registerRegistryWebhookRoutes(reg)
 }
 
 func (s *Server) Router(withUI bool) http.Handler {
@@ -383,6 +387,7 @@ func (s *Server) Router(withUI bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/agent/install.sh", s.handleAgentInstallScript)
 	mux.HandleFunc("GET /api/v1/agent/binary", s.handleAgentBinary)
 	mux.HandleFunc("GET /api/v1/public/status/{slug}", s.handlePublicStatusJSON)
+	mux.HandleFunc("GET /api/v1/public/probe-wall", s.handlePublicProbeWallJSON)
 	mux.HandleFunc("GET /api/v1/public/demo-info", s.handlePublicDemoInfo)
 	mux.HandleFunc("GET /api/v1/public/share/{token}/info", s.authSvc.RateLimit(false, s.handlePublicShareInfo))
 	mux.HandleFunc("GET /api/v1/public/share/{token}/download", s.authSvc.RateLimit(false, s.handlePublicShareDownload))
@@ -391,10 +396,14 @@ func (s *Server) Router(withUI bool) http.Handler {
 	s.registerSSOPublicRoutes(mux)
 	s.registerZeroTrustPublicRoutes(mux)
 	s.registerAIGatewayPublicRoutes(mux)
+	s.registerRegistryWebhookPublicRoutes(mux)
 	mux.HandleFunc("POST /api/v1/public/deploy-webhook/{id}", s.authSvc.RateLimit(true, s.handleDeployWebhook))
 	if withUI {
 		mux.HandleFunc("GET /status/{slug}", s.handlePublicStatusHTML)
 		mux.HandleFunc("GET /status/{slug}/", s.handlePublicStatusHTML)
+		mux.HandleFunc("GET /probe", s.handlePublicProbeWallHTML)
+		mux.HandleFunc("GET /probe/", s.handlePublicProbeWallHTML)
+		mux.HandleFunc("GET /probe/app.js", s.handlePublicProbeWallJS)
 		mux.HandleFunc("GET /share/{token}", s.authSvc.RateLimit(false, s.handlePublicShareHTML))
 		mux.HandleFunc("GET /share/{token}/", s.authSvc.RateLimit(false, s.handlePublicShareHTML))
 	}
@@ -530,6 +539,8 @@ func (s *Server) Router(withUI bool) http.Handler {
 	reg("POST /api/v1/monitors/silences", s.handleCreateAlertSilence)
 	reg("DELETE /api/v1/monitors/silences/{id}", s.handleDeleteAlertSilence)
 	reg("GET /api/v1/monitors/status-pages", s.handleListStatusPages)
+	reg("GET /api/v1/probe-wall/config", s.handleGetProbeWallConfig)
+	reg("PUT /api/v1/probe-wall/config", s.handlePutProbeWallConfig)
 	reg("POST /api/v1/monitors/status-pages", s.handleSaveStatusPage)
 	reg("DELETE /api/v1/monitors/status-pages/{id}", s.handleDeleteStatusPage)
 

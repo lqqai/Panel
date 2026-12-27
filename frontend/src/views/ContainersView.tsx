@@ -8,7 +8,9 @@ import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { useHashSubTab, useHashTab } from '../lib/nav'
+import { usePlugins } from '../lib/plugins'
 import { ComposeLogsModal } from '../components/containers/ComposeLogsModal'
+import { RegistryWebhooksModal } from '../components/containers/RegistryWebhooksModal'
 import { ContainerAuxModals } from '../components/containers/ContainerAuxModals'
 import { DockerComposeTab } from '../components/containers/DockerComposeTab'
 import { SimpleAppsCenter } from '../components/containers/SimpleAppsCenter'
@@ -83,6 +85,7 @@ export function ContainersView({
 }) {
   const isViewer = role === 'viewer'
   const { isSimple, setMode } = useUiMode()
+  const { isEnabled: isPluginEnabled } = usePlugins()
   const { lang, t } = useI18n()
   const { confirm, confirmDialog } = useConfirmDialog()
   type ContainersResp = { installed: boolean; items: ContainerItem[] }
@@ -105,9 +108,14 @@ export function ContainersView({
   const [metricsTarget, setMetricsTarget] = useState<ContainerItem | null>(null)
   const { info: rtInfo, reload: reloadRtInfo } = useRuntimeInfo()
   const [rtModalOpen, setRtModalOpen] = useState(false)
-  const orchTabs = visibleOrchestratorTabs(rtInfo)
+  const [webhooksOpen, setWebhooksOpen] = useState(false)
+  const rawOrchTabs = visibleOrchestratorTabs(rtInfo)
+  const orchTabs = {
+    swarm: rawOrchTabs.swarm && isPluginEnabled('orchestrator_swarm'),
+    k3s: rawOrchTabs.k3s && isPluginEnabled('orchestrator_k3s'),
+  }
   useEffect(() => {
-    if (rtInfo && ((tab === 'swarm' && !orchTabs.swarm) || (tab === 'k3s' && !orchTabs.k3s))) {
+    if ((tab === 'swarm' && !orchTabs.swarm) || (tab === 'k3s' && !orchTabs.k3s)) {
       setTab('containers')
     }
   }, [rtInfo, orchTabs.swarm, orchTabs.k3s, tab, setTab])
@@ -881,6 +889,9 @@ export function ContainersView({
         />
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onPress={() => setWebhooksOpen(true)}>
+            {t('镜像 Webhook', 'Webhooks')}
+          </Button>
           <Button size="sm" variant="outline" onPress={() => setRtModalOpen(true)}>
             <span>{rtInfo ? runtimeDisplayName(rtInfo.active) : t('运行时', 'Runtime')}</span>
             {rtInfo?.runtimes?.find((r) => r.name === rtInfo.active)?.rootless && (
@@ -2230,6 +2241,8 @@ export function ContainersView({
           load()
         }}
       />
+
+      <RegistryWebhooksModal open={webhooksOpen} onClose={() => setWebhooksOpen(false)} toast={toast} isViewer={isViewer} />
 
       {confirmDialog}
     </PageShell>

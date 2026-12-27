@@ -47,9 +47,14 @@ type completeMultipartReq struct {
 }
 
 func s3SignedRequest(st *store.Store, method string, u *url.URL, body []byte, contentType, region, accessKey, secretKey string) (*http.Response, error) {
-	if region == "" {
-		region = "auto"
-	}
+	return s3SignedRequestCreds(st, method, u, body, contentType, S3Credentials{
+		AccessKey: accessKey,
+		SecretKey: secretKey,
+		Region:    region,
+	})
+}
+
+func s3SignedRequestCreds(st *store.Store, method string, u *url.URL, body []byte, contentType string, creds S3Credentials) (*http.Response, error) {
 	payloadHash := sha256HexBytes(body)
 	var rdr io.Reader
 	if len(body) > 0 {
@@ -65,47 +70,7 @@ func s3SignedRequest(st *store.Store, method string, u *url.URL, body []byte, co
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	now := time.Now().UTC()
-	amzDate := now.Format("20060102T150405Z")
-	dateStamp := now.Format("20060102")
-
-	req.Header.Set("Host", u.Host)
-	req.Header.Set("x-amz-date", amzDate)
-	req.Header.Set("x-amz-content-sha256", payloadHash)
-
-	canonicalURI := u.EscapedPath()
-	if canonicalURI == "" {
-		canonicalURI = "/"
-	}
-	canonQuery := canonicalS3Query(u.RawQuery)
-	hdrMap := map[string]string{
-		"host":                 u.Host,
-		"x-amz-content-sha256": payloadHash,
-		"x-amz-date":           amzDate,
-	}
-	keys := make([]string, 0, len(hdrMap))
-	for k := range hdrMap {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var canonHdrs strings.Builder
-	for _, k := range keys {
-		canonHdrs.WriteString(k + ":" + hdrMap[k] + "\n")
-	}
-	signedHdrs := strings.Join(keys, ";")
-	canonReq := strings.Join([]string{method, canonicalURI, canonQuery, canonHdrs.String(), signedHdrs, payloadHash}, "\n")
-	canonHash := sha256HexBytes([]byte(canonReq))
-
-	scope := fmt.Sprintf("%s/%s/s3/aws4_request", dateStamp, region)
-	strToSign := fmt.Sprintf("AWS4-HMAC-SHA256\n%s\n%s\n%s", amzDate, scope, canonHash)
-
-	kDate := hmacSHA256([]byte("AWS4"+secretKey), dateStamp)
-	kRegion := hmacSHA256(kDate, region)
-	kService := hmacSHA256(kRegion, "s3")
-	kSigning := hmacSHA256(kService, "aws4_request")
-	sig := hex.EncodeToString(hmacSHA256(kSigning, strToSign))
-	req.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s", accessKey, scope, signedHdrs, sig))
-
+	applyS3Auth(req, method, u, payloadHash, creds)
 	return proxyhttp.Client(st, 10*time.Minute).Do(req)
 }
 
@@ -140,6 +105,14 @@ func s3URIEncode(s string) string {
 
 // s3MultipartUpload uploads large localFile to rawURL using AWS SigV4 Multipart Upload.
 func s3MultipartUpload(st *store.Store, rawURL, localFile, region, accessKey, secretKey string) error {
+	return s3MultipartUploadCreds(st, rawURL, localFile, S3Credentials{
+		AccessKey: accessKey,
+		SecretKey: secretKey,
+		Region:    region,
+	})
+}
+
+func s3MultipartUploadCreds(st *store.Store, rawURL, localFile string, creds S3Credentials) error {
 	f, err := os.Open(localFile)
 	if err != nil {
 		return err
@@ -154,7 +127,7 @@ func s3MultipartUpload(st *store.Store, rawURL, localFile, region, accessKey, se
 	// 1. InitiateMultipartUpload
 	initURL := *baseURL
 	initURL.RawQuery = "uploads="
-	resp, err := s3SignedRequest(st, http.MethodPost, &initURL, nil, "", region, accessKey, secretKey)
+	resp, err := s3SignedRequestCreds(st, http.MethodPost, &initURL, nil, "", creds)
 	if err != nil {
 		return fmt.Errorf("s3 init multipart: %w", err)
 	}
@@ -174,7 +147,7 @@ func s3MultipartUpload(st *store.Store, rawURL, localFile, region, accessKey, se
 		q := url.Values{}
 		q.Set("uploadId", uploadID)
 		abortURL.RawQuery = q.Encode()
-		if aresp, aerr := s3SignedRequest(st, http.MethodDelete, &abortURL, nil, "", region, accessKey, secretKey); aerr == nil && aresp != nil {
+		if aresp, aerr := s3SignedRequestCreds(st, http.MethodDelete, &abortURL, nil, "", creds); aerr == nil && aresp != nil {
 			_ = aresp.Body.Close()
 		}
 	}
@@ -206,7 +179,7 @@ func s3MultipartUpload(st *store.Store, rawURL, localFile, region, accessKey, se
 		q.Set("uploadId", uploadID)
 		partURL.RawQuery = q.Encode()
 
-		presp, perr := s3SignedRequest(st, http.MethodPut, &partURL, chunk, "application/octet-stream", region, accessKey, secretKey)
+		presp, perr := s3SignedRequestCreds(st, http.MethodPut, &partURL, chunk, "application/octet-stream", creds)
 		if perr != nil {
 			abort()
 			return fmt.Errorf("s3 upload part %d: %w", partNum, perr)
@@ -244,7 +217,7 @@ func s3MultipartUpload(st *store.Store, rawURL, localFile, region, accessKey, se
 	cq := url.Values{}
 	cq.Set("uploadId", uploadID)
 	compURL.RawQuery = cq.Encode()
-	cresp, cerr := s3SignedRequest(st, http.MethodPost, &compURL, xmlBytes, "application/xml", region, accessKey, secretKey)
+	cresp, cerr := s3SignedRequestCreds(st, http.MethodPost, &compURL, xmlBytes, "application/xml", creds)
 	if cerr != nil {
 		abort()
 		return fmt.Errorf("s3 complete multipart: %w", cerr)

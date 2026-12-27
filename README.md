@@ -1,12 +1,26 @@
+<div align="center">
+
 # Panel
 
-**中文** | [English](README.en.md)
+**多 VPS 集中运维面板 · 单二进制 · 零外部依赖 · AI 原生 · 插件可扩展**
 
-面向**多台 VPS 玩家的集中运维面板** — 柔和护眼的深炭灰/极简浅色双主题，React 19 + HeroUI v3 + Go `CGO_ENABLED=0` 单二进制（Web UI `:18888` / Agent Hub `:19999`）。
+[English](README.en.md) · [在线演示](http://94.16.105.240) · [公开探针大屏](http://94.16.105.240/probe) · [官方插件市场](https://github.com/lqqai/panel-marketplace)
 
-> **在线只读演示（Read-Only Sandbox）**  
-> 演示地址：[http://94.16.105.240](http://94.16.105.240) ｜ 只读账号：`demo` ｜ 密码：`DemoPanel123!`（登录页支持「一键登录演示」）  
-> 演示环境运行在非 root `systemd` 沙箱中，`PANEL_DEMO_MODE=1` 强制屏蔽全部写操作、交互终端、文件浏览与敏感接口，仅用于功能展示。
+<p>
+  <a href="https://github.com/lqqai/Panel/releases"><img src="https://img.shields.io/github/v/release/lqqai/Panel?style=flat-square&color=0b0b0c" alt="Release" /></a>
+  <a href="https://github.com/lqqai/Panel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/lqqai/Panel/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/Go-1.26%20%7C%20CGO__ENABLED%3D0-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
+  <img src="https://img.shields.io/badge/React-19%20%7C%20Vite%208-18181b?style=flat-square&logo=react&logoColor=61dafb" alt="Frontend" />
+  <a href="https://github.com/lqqai/panel-marketplace"><img src="https://img.shields.io/badge/Marketplace-14%2B%20Plugins-059669?style=flat-square" alt="Plugin Marketplace" /></a>
+  <img src="https://img.shields.io/badge/Probe-6.5%20MB-2563eb?style=flat-square" alt="panel-probe" />
+  <img src="https://img.shields.io/github/license/lqqai/Panel?style=flat-square&color=52525b" alt="License" />
+</p>
+
+</div>
+
+---
+
+> **在线只读演示**：[http://94.16.105.240](http://94.16.105.240) ｜ 账号 `demo` ｜ 密码 `DemoPanel123!`（支持一键登录，`PANEL_DEMO_MODE=1` 沙箱拦截全部写操作与敏感接口）
 
 <p align="center">
   <img src="docs/assets/preview-dark.png" alt="Panel Dark Dashboard" width="49%" />
@@ -15,119 +29,58 @@
 
 <p align="center">
   <img src="docs/assets/preview-fleet.png" alt="Multi-Node Fleet & Assets" width="49%" />
-  <img src="docs/assets/preview-appstore.png" alt="App Store 32+ Templates" width="49%" />
+  <img src="docs/assets/preview-appstore.png" alt="App Store Templates" width="49%" />
 </p>
-
-<p align="center">
-  <img src="docs/assets/preview-files.png" alt="Dual-Pane File Manager" width="49%" />
-  <img src="docs/assets/preview-tools.png" alt="Tools & Diagnostics" width="49%" />
-</p>
-
-## 为什么选择 Panel？
-
-| 维度 | 宝塔 / 1Panel | 哪吒监控 | **Panel** |
-|---|---|---|---|
-| 多台 VPS 集中管理 | 偏单机 | 监控为主，弱运维 | **主控 + Agent Hub 双向运维 + 跨节点汇总视图** |
-| 资产管理（到期/费用/流量） | 无 | 仅基础探针 | **到期提醒、月费/年费折算、流量配额保护、分组标签** |
-| 网络 / 隧道 / 测速 | 弱 | 弱 | **内置 NodeQuality / iperf3 / 端口转发 / WireGuard / frp / realm / gost** |
-| PT / 影音生态 | 弱 | 无 | **内置 qBittorrent Seedbox 调优、Vertex、Emby + 115 套件** |
-| 通知与移动运维 | 通用告警 | 单向通知 | **企微/钉钉/飞书/Server酱/PushPlus/ntfy/Bark/TG 双向操作 Bot** |
-| 权限与安全 | 偏基础 | 单用户 | **自定义角色矩阵、按节点/容器授权、强制 HTTPS、2FA、审计** |
 
 ## 核心亮点
 
-- **节点资产管理与跨节点视图**：记录每台机器的商家、分组、到期时间、计费周期、续费价格、月流量配额与重置日（留空或 `0` 默认无限 `∞`），提供总月费折算、到期预警与跨节点流量告警；「跨节点汇总」一屏查看全部在线节点的容器、网站、证书与告警，支持节点 `Commit SHA` 对比与 **「仅升级落后节点」**、按分组批量执行指令和下发 Compose。
-- **容器 Compose 双向编辑与自动纳管**：创建/编辑/复用容器支持表单 ↔ `docker-compose.yml` 双向无损切换、镜像更新检测与一键拉新重建；自动扫描宿主机外部 Docker Compose 项目并一键纳管编辑。
-- **远程应用商店（32+ 内置模板）**：支持 `appstore/index.json` 远程在线同步、CasaOS / 1Panel / Compose 一键导入转表单，离线内置兜底；表单化填写参数（服务端自动生成随机密钥、端口冲突检测），支持安装时可选一键绑定域名反向代理并自动签发证书、一键升级（自动升级前备份 + 失败回滚）及一键备份到备份中心。
-- **小白 / 极客双模式与可定制大菜单**：默认 **小白模式** 聚焦网站、容器、数据库、工具与通俗化健康总览/建站 3 步提醒（隐藏晦涩指标）；一键切换 **极客模式** 解锁完整监控图表与多节点高级工具；放大加宽左侧菜单并支持按模式独立拖拽排序与显隐。
-- **可执行 AI 悬浮助手（自动只读诊断闭环）**：默认接入 Cloudflare Workers AI 免费源（`@cf/openai/gpt-oss-20b`），单行清爽悬浮窗支持完整 Markdown 渲染（含嵌套行内代码、表格、代码块复制）与多会话历史持久化；默认开启「自动只读」——纯只读诊断命令自动执行并回传分析（最多 5 步），修改/高危命令暂停等待批准并记录审计。
-- **Tsubasa / Hysteria 2 与多标签 WebSSH**：内置 Tsubasa 与 Hysteria 2 一键托管，支持扫码导入二维码、一键放行对应 UDP 防火墙端口与 `yamabiko.toml` 导出；WebSSH 支持多标签页并发保持多个本机与远程会话。
-- **细粒度权限与安全基线**：预置 `admin` / `operator` / `viewer` 三种角色并支持自定义权限矩阵，可按节点甚至单个容器授权（分享单台机器给朋友或合租伙伴）；默认强制 HTTPS、Argon2id、TOTP 2FA + 备用恢复码、隐藏安全入口、SSH 防爆破自动封禁、TOFU `known_hosts`、高危操作 `X-Confirm-Action: true`。
-- **Git 部署发布流水线**：配合 Node / Python / Go / 静态运行时，支持 HTTPS Token / 自动生成 Ed25519 部署密钥、GitHub / Gitea / GitLab 验签 Webhook、原子 `current` 软链切换、受管 `systemd` 服务、健康检查失败自动回滚与历史版本一键回滚。
-- **本土化推送与 Telegram Bot 双向运维**：内置 Telegram、企业微信、钉钉（支持加签）、飞书/Lark（支持签名）、Server酱（Turbo/³）、PushPlus、ntfy、Bark、SMTP 与 Webhook；Telegram 通道支持一键开启双向 Bot（`/status`、`/nodes`、`/traffic`、`/containers`、`/alerts`、二次确认的 `/restart`/`/start`/`/stop`/`/service`），默认只读并可限定 `user_id`。
-- **移动端与 PWA 体验**：支持 PWA 安装与移动端底部快捷栏、卡片化告警视图。
-
-> **关于建站与 PHP / WordPress 定位说明**：Panel 聚焦多 VPS 集中运维，网站模块保持轻量，原生仅支持**静态站**与 **OpenResty / Nginx 反向代理**，不内置原生 PHP-FPM 环境。如需运行 **WordPress 等 PHP 应用**，请直接使用应用商店内置的 **WordPress + MariaDB Docker 模板**一键部署并绑定反向代理；Node.js / Python / Go / 前端静态项目推荐使用「运行环境与部署 → Git 部署」。
+- **极致轻量三档端侧**：主控 / Agent / **零 SQLite 探针 `panel-probe`（6.54 MB）**，256M 小内存 VPS 无压力运行；前端基于 Vite 8 + Rolldown，主入口仅 `208 kB`。
+- **公开探针大屏 (`/probe`)**：独立免登录展示地区国旗、实时速率、延迟/丢包微折线图与月流量进度条，支持 `?embed=1` 嵌入博客（自动屏蔽 IP、账单与敏感字段）。
+- **CI/CD 零停机部署**：GitOps 流水线 + **DockerHub / GHCR Webhook**（HMAC 验签）驱动容器 `rolling` / **`blue_green` 蓝绿健康检查切换**，失败自动回滚到上一镜像 Digest。
+- **插件化架构与官方插件市场**：内置 9 大模块开关实时控制界面（K3s / Swarm / ZFS+PVE 默认按需开启），原生对接独立仓库 **[lqqai/panel-marketplace](https://github.com/lqqai/panel-marketplace)**，首批提供 **14 款声明式工具包**（NextTrace、融合怪 Go、IPQuality、全球 DoH DNS 传播、Rathole、sing-box、NetBird、RustDesk、SafeLine、CrowdSec、Caddy+Coraza、Rclone、磁盘大文件分析器、Endlessh）及 Go HTTP/HMAC Webhook 外部扩展模板。
+- **多云灾备与企业级安全**：支持 **S3 IAM Role（EC2 IMDSv2 / EKS IRSA）/ Env / GCP Metadata 免静态密钥**、Multipart 分片、Restic/Kopia 增量、主控 DR 冷备与 **备份前磁盘余量预检**；内置 Passkey、OIDC/LDAP SSO、细粒度节点/容器 RBAC、WebSSH Asciicast 录像回放、L7 OWASP WAF 与 RFC 5424 SIEM。
+- **AI 原生运维闭环**：内联 **可执行运维计划卡片（风险定级 → 人工批准 → 执行流回传继续分析）**，内置统一 AI Gateway（`pnl_ai_...`）、本地 Ollama/vLLM 探测与标准 **MCP Server**（`/api/v1/mcp`）。
 
 ## 一键安装
 
 ```bash
-# 默认安装（终端交互模式下可自定义 Web / Hub 端口，回车使用默认 18888 / 19999）
+# Linux 宿主机（推荐）
 curl -fsSL https://raw.githubusercontent.com/lqqai/Panel/main/scripts/install.sh | sudo bash
 
-# 通过参数自定义端口（加 -y / --non-interactive 可跳过交互提示）
+# 自定义端口与无交互安装
 curl -fsSL https://raw.githubusercontent.com/lqqai/Panel/main/scripts/install.sh | sudo bash -s -- --web-port 28888 --api-port 29999 -y
 ```
 
-支持环境变量自定义：
-- `PANEL_WEB_PORT=18888`、`PANEL_API_PORT=19999`、`PANEL_DATA_DIR=/opt/panel/data`
-- `PANEL_NON_INTERACTIVE=1`（跳过交互式端口提示）
-- `PANEL_INIT_PASS=...`（未设置时自动生成 128 位随机密码并写入 `init_admin.txt`，权限 `0600`）
-- `PANEL_LOCAL_INSTALL=1`（允许安装当前目录本地 `./panel-server` / `panel-agent`）
-- `PANEL_SKIP_CHECKSUM=1`（默认强制校验 SHA-256，仅内网自建镜像可跳过）
-- `PANEL_LOG_LEVEL=info`、`PANEL_LOG_FORMAT=text|json`（结构化日志配置）
-
-### Docker Compose 部署（可选，免编译开箱即用）
-
-官方多架构镜像（`linux/amd64` / `linux/arm64`）自动发布至 GHCR 与 Docker Hub：
-- GHCR：`ghcr.io/lqqai/panel:latest`
-- Docker Hub：`lqqai/panel:latest`
-
 ```bash
+# Docker Compose（多架构镜像 ghcr.io/lqqai/panel:latest）
 docker compose up -d
 ```
 
-> **容器化运行限制说明**：Docker 部署的 `panel-server` 默认处于独立网络与命名空间内，无法直接管理宿主机的 `systemd` 服务、宿主机防火墙（ufw/iptables）、物理磁盘 S.M.A.R.T. 与 `/etc/fstab`；如需管理宿主机容器可按 `docker-compose.yml` 注释挂载 `/var/run/docker.sock`。生产环境推荐通过一键脚本部署为宿主机服务。
+## 插件市场
 
-## 更新、卸载与救援命令
+官方声明式工具包与扩展注册中心已独立维护于 **[github.com/lqqai/panel-marketplace](https://github.com/lqqai/panel-marketplace)**，Panel 默认自动同步以下索引，也支持添加任意第三方或私有源：
+
+```text
+https://raw.githubusercontent.com/lqqai/panel-marketplace/main/index.json
+```
+
+## 常用对比
+
+| 维度 | 1Panel / 宝塔 | Coolify / Dokploy | 哪吒 / Komari | **Panel** |
+| :--- | :---: | :---: | :---: | :---: |
+| 多 VPS 集中运维 + 资产账单 | 弱 | 偏单 PaaS | 仅探针 | **完整闭环** |
+| 公开探针大屏（可嵌入） | 无 | 无 | 强 | **内置 `/probe`** |
+| 蓝绿 Webhook + Digest 回滚 | 弱 | 强 | 无 | **内置** |
+| 穿透组网 + L7 WAF + 零信任 | 弱 | 偏反代 | 无 | **内置** |
+| AI 计划闭环 + MCP + Gateway | 弱 | 基础 MCP | 无 | **全套原生** |
+| 独立插件市场 + 单二进制 | 重 / 多依赖 | 重 | 弱 | **6.5MB 探针 + Git 市场** |
+
+## 救援命令
 
 ```bash
-panel update                 # 校验 SHA-256、自动备份与失败回滚
-panel uninstall              # 完整卸载（加 --keep-data 保留数据）
-panel info                   # 查看版本、端口、安全入口与白名单
-panel reset-password [新密码] # 重置管理员密码并清空登录黑名单
-panel reset-2fa              # 紧急解除 2FA
-panel reset-entrance [code]  # 清除或重设隐藏安全入口
-panel reset-https            # 重置为自签名证书
+panel update                  # 校验 SHA-256 在线更新（自动备份与回滚）
+panel info                    # 查看版本、端口与安全入口
+panel reset-password [新密码] # 重置管理员密码并解封黑名单
+panel reset-2fa               # 紧急解除 2FA
+panel uninstall --keep-data   # 卸载并保留数据
 ```
-
-## 本地开发
-
-**Linux / macOS**：
-```bash
-cd frontend && pnpm install --frozen-lockfile && pnpm run lint && pnpm test && pnpm run typecheck && pnpm build
-cd ..
-go vet ./... && go test -race -count=1 ./...
-PANEL_ALLOW_HTTP=1 go run ./cmd/panel-server
-```
-
-**Windows (PowerShell 5.1)**：
-```powershell
-cd frontend; pnpm install --frozen-lockfile; pnpm run lint; pnpm test; pnpm run typecheck; pnpm build
-cd ..
-go vet ./...; go test -count=1 ./...
-$env:PANEL_ALLOW_HTTP="1"; go run ./cmd/panel-server
-```
-
-## FAQ
-
-- **忘记密码或触发 24h IP 黑名单？** SSH 登录服务器执行 `panel reset-password` 或 `panel reset-blacklist`。
-- **同一个 Telegram Bot Token 能同时给多个程序用吗？** 不能，Telegram `getUpdates` 会与其它轮询程序或 Webhook 冲突（报错 409）。
-- **如何接入 Prometheus / Grafana？** 抓取 `GET /api/v1/metrics/prometheus`（使用带 `dashboard:read` 权限的 API Token）。
-- **数据库升级失败怎么办？** 每次 schema 版本升级前会自动执行 WAL checkpoint 并备份到 `data/backups/pre-migrate-vN-<ts>.db`，每步迁移在独立 SQL 事务内执行，失败自动回滚。
-
-## 文档索引
-
-- 架构说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- OpenAPI 规范：[docs/openapi.yaml](docs/openapi.yaml)
-- 术语表：[docs/GLOSSARY.md](docs/GLOSSARY.md)
-- 应用商店模板提交指南：[appstore/README.md](appstore/README.md)
-- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
-- 公开只读 Demo 部署与录屏指南：[docs/DEMO.md](docs/DEMO.md)
-- 安全策略：[SECURITY.md](SECURITY.md)
-
-## Roadmap
-
-- 社区远程应用商店持续扩充（目标 100+ 模板）
-- 更丰富的 AI 自动化诊断剧本与自定义巡检模板
-- 面向第三种语言的多语言独立字典包与按 key 查找改造

@@ -1,7 +1,9 @@
 import { Suspense, lazy } from 'react'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
+import { useUiMode } from '../lib/uiMode'
 import { HeroTabs, PageShell, PageToolbar, SubViewLoadingSkeleton } from '../components/UiPrimitives'
+import { SimpleOpsCenter } from '../components/monitors/SimpleOpsCenter'
 
 const MonitorsView = lazy(() => import('./MonitorsView').then((m) => ({ default: m.MonitorsView })))
 const BackupsView = lazy(() => import('./BackupsView').then((m) => ({ default: m.BackupsView })))
@@ -22,6 +24,7 @@ export function OpsHubView({
   onAskAI?: (prompt: string) => void
 }) {
   const { t } = useI18n()
+  const { isSimple, setMode } = useUiMode()
   const [tab, setTab] = useHashTab<'uptime' | 'alerts' | 'automation' | 'domains' | 'logcenter' | 'backups' | 'crons' | 'security'>('uptime', [
     'uptime',
     'alerts',
@@ -32,6 +35,20 @@ export function OpsHubView({
     'crons',
     'security',
   ])
+
+  if (isSimple) {
+    return (
+      <SimpleOpsCenter
+        toast={toast}
+        isViewer={role === 'viewer'}
+        onOpenTab={(next) => {
+          setMode('geek')
+          setTab(next)
+        }}
+        onSwitchGeek={() => setMode('geek')}
+      />
+    )
+  }
 
   return (
     <PageShell>

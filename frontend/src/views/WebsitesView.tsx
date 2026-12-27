@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Button, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
 import { Globe } from 'lucide-react'
-import { api, copyText, fmtTime, getActiveNodeId, getCached } from '../lib/api'
+import { api, copyText, getActiveNodeId, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { StreamProxiesTab } from '../components/websites/StreamProxiesTab'
+import { WebsiteLogsTab } from '../components/websites/WebsiteLogsTab'
+import { WebsiteCertsTab } from '../components/websites/WebsiteCertsTab'
 import { navigateTo, useHashSubTab, useHashTab } from '../lib/nav'
 import { useUiMode } from '../lib/uiMode'
 import { SimpleWebsitesStudio } from '../components/websites/SimpleWebsitesStudio'
-import { AiAnalyzeButton } from '../components/AiAnalyzeButton'
 import { EditableSiteOptions, SiteEditModal } from '../components/websites/SiteEditModal'
 import { SiteDdnsModal, SiteDdnsTab } from '../components/websites/SiteDdnsSection'
 import { WebsiteModals } from '../components/websites/WebsiteModals'
@@ -965,128 +966,24 @@ export function WebsitesView({
       )}
 
       {tab === 'logs' && (
-        <ViewportCard
-          bodyClassName="p-3 flex flex-col gap-2"
-          header={
-            <div className="flex flex-wrap items-center gap-2 w-full">
-              <HeroSelect
-                size="sm"
-                className="w-44"
-                value={logSiteId}
-                onChange={setLogSiteId}
-                options={sites.map((s) => ({ value: s.id, label: s.name }))}
-              />
-              <HeroTabs
-                variant="secondary"
-                value={logKind}
-                onChange={(k) => setLogKind(k as 'access' | 'error')}
-                items={[
-                  { key: 'access', label: 'access.log' },
-                  { key: 'error', label: 'error.log' },
-                ]}
-              />
-              <Input
-                className="mono h-7 w-44"
-                placeholder={t('关键词过滤...', 'Grep...')}
-                value={logGrep}
-                onChange={(e) => setLogGrep(e.target.value)}
-              />
-              <Button
-                size="sm"
-                variant="primary"
-                isDisabled={!logSiteId}
-                onPress={async () => {
-                  const res = await api<{ path: string; logs: string }>(
-                    `/api/v1/websites/${logSiteId}/logs?kind=${logKind}&lines=300&grep=${encodeURIComponent(logGrep)}`,
-                  )
-                  setLogPath(res.path)
-                  setLogText(res.logs)
-                  if (logKind === 'access') {
-                    const st = await api<NonNullable<typeof logStats>>(`/api/v1/websites/${logSiteId}/logs/stats`, { silentError: true }).catch(() => null)
-                    setLogStats(st)
-                  }
-                }}
-              >
-                {t('查询日志', 'Load Logs')}
-              </Button>
-              {!isViewer && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  isDisabled={!logSiteId}
-                  onPress={() => {
-                    confirm({
-                      title: t('清空站点日志', 'Clear Website Logs'),
-                      message: t('确认清空当前所选站点的 {kind} 日志文件？', 'Truncate {kind} log file for selected website?', { kind: logKind }),
-                      danger: true,
-                      onConfirm: async () => {
-                        await api(`/api/v1/websites/${logSiteId}/logs?kind=${logKind}`, { method: 'DELETE' })
-                        setLogText('')
-                        toast(t('日志已清空', 'Logs cleared'))
-                      },
-                    })
-                  }}
-                >
-                  {t('清空', 'Clear')}
-                </Button>
-              )}
-            </div>
-          }
-        >
-          {logKind === 'access' && logStats && logStats.total_requests > 0 && (
-            <div className="shrink-0 space-y-2 pb-1">
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mono text-[11px]">
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
-                  <div className="text-[10px] text-[var(--text-subtle)]">{t('总请求', 'Total')}</div>
-                  <div className="font-semibold text-[13px]">{logStats.total_requests}</div>
-                </div>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
-                  <div className="text-[10px] text-emerald-600 dark:text-emerald-400">2xx</div>
-                  <div className="font-semibold text-[13px]">{logStats.status_2xx}</div>
-                </div>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
-                  <div className="text-[10px] text-sky-600 dark:text-sky-400">3xx</div>
-                  <div className="font-semibold text-[13px]">{logStats.status_3xx}</div>
-                </div>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
-                  <div className="text-[10px] text-amber-600 dark:text-amber-400">4xx</div>
-                  <div className="font-semibold text-[13px]">{logStats.status_4xx}</div>
-                </div>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-1.5">
-                  <div className="text-[10px] text-red-600 dark:text-red-400">5xx</div>
-                  <div className="font-semibold text-[13px]">{logStats.status_5xx}</div>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] mono">
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/40 px-3 py-2 space-y-0.5">
-                  <div className="text-[10px] text-[var(--text-subtle)]">{t('Top 5 IP', 'Top 5 IPs')}</div>
-                  {logStats.top_ips.map((it) => (
-                    <div key={it.key} className="flex justify-between gap-2"><span className="truncate">{it.key}</span><span className="text-[var(--text-muted)]">{it.count}</span></div>
-                  ))}
-                </div>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/40 px-3 py-2 space-y-0.5">
-                  <div className="text-[10px] text-[var(--text-subtle)]">{t('Top 5 URL', 'Top 5 Paths')}</div>
-                  {logStats.top_paths.map((it) => (
-                    <div key={it.key} className="flex justify-between gap-2"><span className="truncate">{it.key}</span><span className="text-[var(--text-muted)]">{it.count}</span></div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-          {logPath && <div className="mono text-[11px] text-[var(--text-subtle)]">{logPath}</div>}
-          <pre className="term-log-box flex-1 min-h-[280px] p-3 overflow-auto text-[11px] whitespace-pre-wrap">
-            {logText || t('点击「查询日志」拉取当前站点运行日志', 'Click Load Logs to fetch site logs')}
-          </pre>
-          {!isViewer && logText && (
-            <div className="flex justify-end pt-2">
-              <AiAnalyzeButton
-                scene="websites"
-                prompt={t('请分析以下网站访问/错误日志中的异常状态码、502/超时或攻击特征：', 'Analyze anomalies, 502/timeout errors, or attack patterns in this website log:')}
-                context={logText}
-              />
-            </div>
-          )}
-        </ViewportCard>
+        <WebsiteLogsTab
+          sites={sites}
+          isViewer={isViewer}
+          logSiteId={logSiteId}
+          setLogSiteId={setLogSiteId}
+          logKind={logKind}
+          setLogKind={setLogKind}
+          logGrep={logGrep}
+          setLogGrep={setLogGrep}
+          logPath={logPath}
+          setLogPath={setLogPath}
+          logText={logText}
+          setLogText={setLogText}
+          logStats={logStats}
+          setLogStats={setLogStats}
+          confirm={confirm}
+          toast={toast}
+        />
       )}
 
       {tab === 'streams' && (
@@ -1095,146 +992,19 @@ export function WebsitesView({
         </div>
       )}
 
-      {tab === 'certs' && !isViewer && (!loaded ? <LoadingCard rows={5} /> : (
-        <ViewportCard>
-          <div className="table-wrap">
-            <table className="panel-table">
-              <thead>
-                <tr>
-                  <th>{t('主域名', 'Primary Domain')}</th>
-                  <th>{t('来源', 'Source')}</th>
-                  <th>{t('颁发机构', 'Issuer')}</th>
-                  <th>{t('验证方式', 'Challenge')}</th>
-                  <th>{t('到期时间', 'Expires')}</th>
-                  <th>{t('自动续签', 'Auto Renew')}</th>
-                  <th>{t('多节点分发', 'Sync Nodes')}</th>
-                  <th>{t('状态')}</th>
-                  <th className="text-right">{t('操作')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {certs.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="text-center text-[var(--text-subtle)] py-12">
-                      {t('暂无证书', 'No certificates')}
-                    </td>
-                  </tr>
-                )}
-                {certs.map((c) => {
-                  const hasExpiry = c.not_after > 0
-                  const msLeft = hasExpiry ? c.not_after * 1000 - Date.now() : 0
-                  const isExpired = hasExpiry && msLeft <= 0
-                  const daysLeft = hasExpiry ? Math.ceil(msLeft / 86400000) : 0
-                  return (
-                    <tr key={c.id}>
-                      <td className="mono font-medium">{c.primary_domain}</td>
-                      <td className="mono">{c.source}</td>
-                      <td className="mono text-[var(--text-muted)]">{c.issuer}</td>
-                      <td className="mono">{c.challenge_type}</td>
-                      <td className="whitespace-nowrap">
-                        {hasExpiry ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="mono text-[12px] text-[var(--text-muted)]">{fmtTime(c.not_after)}</span>
-                            <Chip
-                              size="sm"
-                              variant="soft"
-                              color={isExpired ? 'danger' : daysLeft <= 7 ? 'warning' : 'success'}
-                              className="text-[11px] h-5 px-1.5"
-                            >
-                              {isExpired
-                                ? t('已过期', 'Expired')
-                                : t('剩 {d} 天', '{d}d left', { d: daysLeft })}
-                            </Chip>
-                          </div>
-                        ) : (
-                          <span className="text-[var(--text-subtle)]">-</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        {c.source === 'acme' ? (
-                          <div className="inline-flex items-center gap-2">
-                            <HeroSwitch
-                              checked={Boolean(c.auto_renew)}
-                              onChange={async (v) => {
-                                await api(`/api/v1/certs/${c.id}/auto-renew`, {
-                                  method: 'PUT',
-                                  body: JSON.stringify({ auto_renew: v }),
-                                })
-                                setCerts((prev) =>
-                                  prev.map((item) => (item.id === c.id ? { ...item, auto_renew: v } : item)),
-                                )
-                                toast(
-                                  v
-                                    ? t('已开启到期前 7 天自动续签', 'Enabled 7-day auto-renew')
-                                    : t('已关闭自动续签', 'Disabled auto-renew'),
-                                )
-                              }}
-                            />
-                            <span className="text-[11.5px] text-[var(--text-subtle)]">
-                              {c.auto_renew ? t('到期前 7 天', '7d before') : t('已关闭', 'Off')}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-[var(--text-subtle)]">-</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <Button size="sm" variant="outline" onPress={() => setSyncCertTarget(c)}>
-                          {(c.sync_nodes || []).includes('*')
-                            ? t('全部节点', 'All Nodes')
-                            : (c.sync_nodes || []).length > 0
-                              ? t('{n} 台节点', '{n} node(s)', { n: (c.sync_nodes || []).length })
-                              : t('配置分发', 'Sync')}
-                        </Button>
-                      </td>
-                      <td className="mono">
-                        <div>{c.renew_status || 'active'}</div>
-                        {c.renew_error && (
-                          <div className="text-[11px] text-red-500 max-w-[180px] truncate">{c.renew_error}</div>
-                        )}
-                      </td>
-                      <td className="text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          {c.source === 'acme' && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onPress={async () => {
-                                await api(`/api/v1/certs/${c.id}/renew`, { method: 'POST' })
-                                toast(t('已提交 {dom} 续签任务', 'Renewal submitted for {dom}', { dom: c.primary_domain }))
-                              }}
-                            >
-                              {t('续签', 'Renew')}
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onPress={() => {
-                              confirm({
-                                title: t('删除 SSL 证书', 'Delete SSL Certificate'),
-                                message: t('确认删除证书 ({domains})？已绑定站点可能需要重新配置证书。', 'Delete certificate ({domains})?', { domains: c.primary_domain }),
-                                danger: true,
-                                onConfirm: async () => {
-                                  await api(`/api/v1/certs/${c.id}`, { method: 'DELETE', confirm: true })
-                                  toast(t('已删除证书', 'Certificate deleted'))
-                                  load()
-                                },
-                              })
-                            }}
-                          >
-                            {t('删除')}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </ViewportCard>
-      ))}
+      {tab === 'certs' && !isViewer && (
+        <WebsiteCertsTab
+          loaded={loaded}
+          certs={certs}
+          onToggleAutoRenew={(id, v) =>
+            setCerts((prev) => prev.map((item) => (item.id === id ? { ...item, auto_renew: v } : item)))
+          }
+          onSyncNodes={(c) => setSyncCertTarget(c)}
+          onReload={load}
+          confirm={confirm}
+          toast={toast}
+        />
+      )}
 
       {tab === 'dns' && !isViewer && (
         <div className="flex-1 min-h-0 flex flex-col gap-3">

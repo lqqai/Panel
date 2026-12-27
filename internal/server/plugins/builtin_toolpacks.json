@@ -1,0 +1,726 @@
+{
+  "schema_version": 1,
+  "name": "Panel Official Marketplace",
+  "repo": "lqqai/panel-marketplace",
+  "generated_at": 1798375820,
+  "count": 14,
+  "items": [
+    {
+      "schema_version": 1,
+      "id": "caddy-coraza",
+      "kind": "compose-app",
+      "name": {
+        "zh": "Caddy + Coraza WAF",
+        "en": "Caddy + Coraza WAF"
+      },
+      "description": {
+        "zh": "Caddy 自动 HTTPS 反向代理集成 OWASP Coraza WAF",
+        "en": "Caddy reverse proxy paired with OWASP Coraza WAF"
+      },
+      "version": "2.9.0",
+      "min_panel_version": "1.0.14",
+      "category": "security",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/corazawaf/coraza-caddy",
+      "permissions": [
+        "docker:manage",
+        "network:ports"
+      ],
+      "tags": [
+        "caddy",
+        "coraza",
+        "waf"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "upstream",
+            "label_zh": "上游地址",
+            "label_en": "Upstream",
+            "type": "text",
+            "default": "http://127.0.0.1:8080"
+          }
+        ]
+      },
+      "runtime": {
+        "service_name": "caddy-coraza",
+        "config_format": "yaml",
+        "compose_template": "services:\n  caddy:\n    image: ghcr.io/corazawaf/coraza-caddy:latest\n    container_name: caddy-coraza\n    ports: [\"80:80\", \"443:443\"]\n    restart: unless-stopped\n    volumes:\n      - ./Caddyfile:/etc/caddy/Caddyfile:ro\n"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/caddy-coraza/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/caddy-coraza/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "crowdsec-bouncer",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "CrowdSec 防护联动",
+        "en": "CrowdSec + Bouncer"
+      },
+      "description": {
+        "zh": "协同威胁情报引擎与本地 nftables/iptables 防火墙封禁联动",
+        "en": "Collaborative IPS with nftables/iptables firewall bouncer"
+      },
+      "version": "1.6.4",
+      "min_panel_version": "1.0.14",
+      "category": "security",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "MIT",
+      "homepage": "https://github.com/crowdsecurity/crowdsec",
+      "permissions": [
+        "systemd:manage",
+        "firewall:manage"
+      ],
+      "tags": [
+        "ips",
+        "crowdsec",
+        "firewall"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "bouncer",
+            "label_zh": "Bouncer 类型",
+            "label_en": "Bouncer",
+            "type": "select",
+            "default": "nftables",
+            "options": [
+              "nftables",
+              "iptables"
+            ]
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "cscli",
+        "service_name": "crowdsec",
+        "install_cmd": "curl -s https://packagecloud.io/install/repositories/crowdsec/crowdsec/script.deb.sh | bash && apt-get install -y crowdsec crowdsec-firewall-bouncer-{{bouncer}}"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/crowdsec-bouncer/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/crowdsec-bouncer/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "disk-analyzer",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "磁盘大文件分析器",
+        "en": "Disk Space Analyzer"
+      },
+      "description": {
+        "zh": "交互式 ncdu / duf 风格目录占用树与日志/缓存安全清理建议",
+        "en": "Interactive ncdu/duf directory tree analyzer & cleanup suggestions"
+      },
+      "version": "1.0.0",
+      "min_panel_version": "1.0.14",
+      "category": "storage",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/lqqai/Panel",
+      "permissions": [
+        "filesystem:read"
+      ],
+      "tags": [
+        "disk",
+        "ncdu",
+        "duf",
+        "builtin"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "root_path",
+            "label_zh": "默认扫描路径",
+            "label_en": "Default Path",
+            "type": "path",
+            "default": "/var"
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "builtin",
+        "config_format": "json"
+      },
+      "builtin_handler": "disks.analyze",
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/disk-analyzer/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/disk-analyzer/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "dns-propagation",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "全球 DoH DNS 传播",
+        "en": "Global DoH DNS Propagation"
+      },
+      "description": {
+        "zh": "并发对比 Cloudflare / Google / Quad9 / AliDNS / DNSPod 解析一致性",
+        "en": "Compare DNS resolution across 5 global DoH resolvers"
+      },
+      "version": "1.0.0",
+      "min_panel_version": "1.0.14",
+      "category": "diag",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/lqqai/Panel",
+      "permissions": [
+        "network:outbound"
+      ],
+      "tags": [
+        "dns",
+        "doh",
+        "builtin"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "default_record",
+            "label_zh": "默认记录类型",
+            "label_en": "Default Record",
+            "type": "select",
+            "default": "A",
+            "options": [
+              "A",
+              "AAAA",
+              "CNAME",
+              "MX",
+              "TXT"
+            ]
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "builtin",
+        "config_format": "json"
+      },
+      "builtin_handler": "tools.dns_propagation",
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/dns-propagation/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/dns-propagation/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "ecs-bench",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "融合怪 (Go 版)",
+        "en": "ECS Benchmark (Go)"
+      },
+      "description": {
+        "zh": "spiritLHLS/ecs 零依赖综合性能、三网回程与流媒体解锁测评",
+        "en": "Zero-dependency all-in-one VPS hardware, network & unlock benchmark"
+      },
+      "version": "0.1.5",
+      "min_panel_version": "1.0.14",
+      "category": "diag",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "MIT",
+      "homepage": "https://github.com/spiritLHLS/ecs",
+      "permissions": [
+        "exec:cli",
+        "network:outbound"
+      ],
+      "tags": [
+        "benchmark",
+        "cpu",
+        "disk",
+        "unlock"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "mode",
+            "label_zh": "模式",
+            "label_en": "Mode",
+            "type": "select",
+            "default": "basic",
+            "options": [
+              "basic",
+              "full",
+              "network"
+            ]
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "ecs",
+        "install_cmd": "curl -L https://raw.githubusercontent.com/spiritLHLS/ecs/main/goecs.sh -o /tmp/goecs.sh && bash /tmp/goecs.sh install",
+        "run_cmd": "goecs -l zh -menu=false"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/ecs-bench/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/ecs-bench/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "endlessh",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "Endlessh SSH 蜜罐",
+        "en": "Endlessh Honeypot"
+      },
+      "description": {
+        "zh": "极低开销 SSH 蜜罐 tarpit，无限拖慢自动化扫描与爆破机器人",
+        "en": "Ultra-light SSH tarpit honeypot that traps scanners & brute-forcers"
+      },
+      "version": "1.1.0",
+      "min_panel_version": "1.0.14",
+      "category": "storage",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "Unlicense",
+      "homepage": "https://github.com/skeeto/endlessh",
+      "permissions": [
+        "systemd:manage",
+        "network:ports"
+      ],
+      "tags": [
+        "honeypot",
+        "ssh",
+        "security"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "listen_port",
+            "label_zh": "蜜罐端口",
+            "label_en": "Honeypot Port",
+            "type": "port",
+            "default": "22"
+          },
+          {
+            "key": "delay_ms",
+            "label_zh": "响应延迟 (ms)",
+            "label_en": "Banner Delay (ms)",
+            "type": "number",
+            "default": "10000"
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "endlessh",
+        "service_name": "panel-endlessh",
+        "config_format": "ini",
+        "config_template": "Port {{listen_port}}\nDelay {{delay_ms}}\nMaxLineLength 32\nMaxClients 4096\nLogLevel 1\n"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/endlessh/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/endlessh/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "ipquality",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "IPQuality 体检",
+        "en": "IPQuality Check"
+      },
+      "description": {
+        "zh": "检测 IP 欺诈分、风险标签、邮局连通性与流媒体/AI 解锁",
+        "en": "Check IP fraud score, reputation, SMTP & streaming/AI unlock"
+      },
+      "version": "1.2.0",
+      "min_panel_version": "1.0.14",
+      "category": "diag",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "MIT",
+      "homepage": "https://github.com/xykt/IPQuality",
+      "permissions": [
+        "network:outbound",
+        "exec:cli"
+      ],
+      "tags": [
+        "ip",
+        "fraud",
+        "streaming"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "ip_ver",
+            "label_zh": "协议",
+            "label_en": "IP Version",
+            "type": "select",
+            "default": "-4",
+            "options": [
+              "-4",
+              "-6"
+            ]
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "ipquality",
+        "run_cmd": "bash <(curl -sL https://IP.Check.Place) {{ip_ver}} -n"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/ipquality/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/ipquality/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "netbird",
+      "kind": "compose-app",
+      "name": {
+        "zh": "NetBird 零信任组网",
+        "en": "NetBird Mesh"
+      },
+      "description": {
+        "zh": "基于 WireGuard 的开源零信任虚拟组网客户端与管理端",
+        "en": "Open-source WireGuard zero-trust mesh networking"
+      },
+      "version": "0.39.0",
+      "min_panel_version": "1.0.14",
+      "category": "tunnel",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "BSD-3-Clause",
+      "homepage": "https://github.com/netbirdio/netbird",
+      "permissions": [
+        "docker:manage",
+        "network:tun"
+      ],
+      "tags": [
+        "mesh",
+        "wireguard",
+        "zero-trust"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "setup_key",
+            "label_zh": "Setup Key",
+            "label_en": "Setup Key",
+            "type": "password",
+            "default": ""
+          },
+          {
+            "key": "mgmt_url",
+            "label_zh": "管理端 URL",
+            "label_en": "Management URL",
+            "type": "text",
+            "default": "https://api.netbird.io:443"
+          }
+        ]
+      },
+      "runtime": {
+        "service_name": "netbird",
+        "config_format": "yaml",
+        "compose_template": "services:\n  netbird:\n    image: netbirdio/netbird:latest\n    container_name: netbird\n    network_mode: host\n    cap_add: [NET_ADMIN]\n    restart: unless-stopped\n    environment:\n      NB_SETUP_KEY: \"{{setup_key}}\"\n      NB_MANAGEMENT_URL: \"{{mgmt_url}}\"\n    volumes:\n      - netbird-data:/etc/netbird\nvolumes:\n  netbird-data:\n"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/netbird/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/netbird/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "nexttrace",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "NextTrace 路由追踪",
+        "en": "NextTrace"
+      },
+      "description": {
+        "zh": "现代三网去/回程可视化路由追踪（带 ASN 与地理跳点）",
+        "en": "Modern visual traceroute with ASN & GeoIP hop mapping"
+      },
+      "version": "1.3.7",
+      "min_panel_version": "1.0.14",
+      "category": "diag",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "GPL-3.0",
+      "homepage": "https://github.com/nxtrace/NTrace-core",
+      "permissions": [
+        "network:raw",
+        "exec:cli"
+      ],
+      "tags": [
+        "traceroute",
+        "asn",
+        "network"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "default_target",
+            "label_zh": "默认目标",
+            "label_en": "Default Target",
+            "type": "text",
+            "default": "1.1.1.1"
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "nexttrace",
+        "install_cmd": "curl -sL nxtrace.org/nt | bash",
+        "run_cmd": "nexttrace --raw {{default_target}}"
+      },
+      "builtin_handler": "diag.nexttrace",
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/nexttrace/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/nexttrace/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "rathole",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "Rathole 内网穿透",
+        "en": "Rathole Tunnel"
+      },
+      "description": {
+        "zh": "Rust 编写的高吞吐、低延迟安全反向内网穿透",
+        "en": "Fast, secure Rust reverse proxy tunnel for NAT traversal"
+      },
+      "version": "0.5.0",
+      "min_panel_version": "1.0.14",
+      "category": "tunnel",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/rapiz1/rathole",
+      "permissions": [
+        "systemd:manage",
+        "network:ports"
+      ],
+      "tags": [
+        "tunnel",
+        "rust",
+        "nat"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "bind_addr",
+            "label_zh": "监听地址",
+            "label_en": "Bind Addr",
+            "type": "text",
+            "default": "0.0.0.0:2333"
+          },
+          {
+            "key": "default_token",
+            "label_zh": "认证 Token",
+            "label_en": "Default Token",
+            "type": "password",
+            "random": true
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "rathole",
+        "service_name": "panel-rathole",
+        "config_format": "toml",
+        "config_template": "[server]\nbind_addr = \"{{bind_addr}}\"\ndefault_token = \"{{default_token}}\"\n\n[server.services.web]\nbind_addr = \"0.0.0.0:5202\"\n"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/rathole/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/rathole/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "rclone-sync",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "Rclone 挂载与同步",
+        "en": "Rclone Mount & Sync"
+      },
+      "description": {
+        "zh": "将 S3/R2/WebDAV/Google Drive/OneDrive 挂载为本地目录或定时同步",
+        "en": "Mount & sync S3/R2/WebDAV/GDrive/OneDrive cloud storage"
+      },
+      "version": "1.69.1",
+      "min_panel_version": "1.0.14",
+      "category": "storage",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "MIT",
+      "homepage": "https://github.com/rclone/rclone",
+      "permissions": [
+        "filesystem:mount",
+        "systemd:manage"
+      ],
+      "tags": [
+        "rclone",
+        "mount",
+        "backup"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "remote",
+            "label_zh": "Remote 路径",
+            "label_en": "Remote",
+            "type": "text",
+            "default": "myremote:bucket"
+          },
+          {
+            "key": "mount_dir",
+            "label_zh": "本地挂载点",
+            "label_en": "Mount Point",
+            "type": "path",
+            "default": "/mnt/rclone"
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "rclone",
+        "service_name": "panel-rclone",
+        "install_cmd": "curl https://rclone.org/install.sh | bash"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/rclone-sync/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/rclone-sync/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "rustdesk-server",
+      "kind": "compose-app",
+      "name": {
+        "zh": "RustDesk 远程桌面",
+        "en": "RustDesk Server"
+      },
+      "description": {
+        "zh": "一键自建 RustDesk ID 与中继服务 (hbbs / hbbr)",
+        "en": "Self-hosted RustDesk rendezvous & relay server (hbbs / hbbr)"
+      },
+      "version": "1.1.12",
+      "min_panel_version": "1.0.14",
+      "category": "tunnel",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "AGPL-3.0",
+      "homepage": "https://github.com/rustdesk/rustdesk-server",
+      "permissions": [
+        "docker:manage",
+        "network:ports"
+      ],
+      "tags": [
+        "remote-desktop",
+        "relay"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "relay_host",
+            "label_zh": "公网域名或 IP",
+            "label_en": "Public Host / IP",
+            "type": "text",
+            "default": "your.domain.com"
+          }
+        ]
+      },
+      "runtime": {
+        "service_name": "rustdesk-server",
+        "config_format": "yaml",
+        "compose_template": "services:\n  hbbs:\n    image: rustdesk/rustdesk-server:latest\n    container_name: hbbs\n    command: hbbs -r {{relay_host}}:21117\n    network_mode: host\n    restart: unless-stopped\n    volumes:\n      - ./data:/root\n  hbbr:\n    image: rustdesk/rustdesk-server:latest\n    container_name: hbbr\n    command: hbbr\n    network_mode: host\n    restart: unless-stopped\n    volumes:\n      - ./data:/root\n"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/rustdesk-server/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/rustdesk-server/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "safeline-waf",
+      "kind": "compose-app",
+      "name": {
+        "zh": "SafeLine 雷池 WAF",
+        "en": "SafeLine WAF"
+      },
+      "description": {
+        "zh": "长亭开源智能语义分析 Web 应用防火墙社区版",
+        "en": "Community semantic-analysis Web Application Firewall"
+      },
+      "version": "7.5.0",
+      "min_panel_version": "1.0.14",
+      "category": "security",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "GPL-3.0",
+      "homepage": "https://github.com/chaitin/SafeLine",
+      "permissions": [
+        "docker:manage",
+        "network:ports"
+      ],
+      "tags": [
+        "waf",
+        "security",
+        "http"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "mgmt_port",
+            "label_zh": "管理端口",
+            "label_en": "Admin Port",
+            "type": "port",
+            "default": "9443"
+          }
+        ]
+      },
+      "runtime": {
+        "service_name": "safeline-waf",
+        "config_format": "yaml",
+        "install_cmd": "bash -c \"$(curl -fsSLk https://waf-ce.chaitin.cn/release/latest/manager.sh)\""
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/safeline-waf/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/safeline-waf/README.md"
+    },
+    {
+      "schema_version": 1,
+      "id": "sing-box",
+      "kind": "tool-pack",
+      "name": {
+        "zh": "sing-box 统一内核",
+        "en": "sing-box"
+      },
+      "description": {
+        "zh": "多协议通用网络核心，支持配置校验与 systemd 托管",
+        "en": "Universal proxy platform with config validation & systemd unit"
+      },
+      "version": "1.11.4",
+      "min_panel_version": "1.0.14",
+      "category": "tunnel",
+      "trust": "official",
+      "author": "lqqai",
+      "license": "GPL-3.0",
+      "homepage": "https://github.com/SagerNet/sing-box",
+      "permissions": [
+        "systemd:manage",
+        "network:ports"
+      ],
+      "tags": [
+        "proxy",
+        "hy2",
+        "vless",
+        "tuic"
+      ],
+      "ui": {
+        "fields": [
+          {
+            "key": "listen_port",
+            "label_zh": "监听端口",
+            "label_en": "Listen Port",
+            "type": "port",
+            "default": "8443"
+          },
+          {
+            "key": "password",
+            "label_zh": "密码",
+            "label_en": "Password",
+            "type": "password",
+            "random": true
+          }
+        ]
+      },
+      "runtime": {
+        "binary": "sing-box",
+        "service_name": "panel-sing-box",
+        "config_format": "json",
+        "install_cmd": "curl -fsSL https://sing-box.app/install.sh | sh",
+        "config_template": "{\n  \"log\": {\"level\": \"info\"},\n  \"inbounds\": [{\"type\": \"hysteria2\", \"listen\": \"::\", \"listen_port\": {{listen_port}}, \"users\": [{\"password\": \"{{password}}\"}]}],\n  \"outbounds\": [{\"type\": \"direct\"}]\n}\n"
+      },
+      "icon_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/sing-box/icon.svg",
+      "readme_url": "https://raw.githubusercontent.com/lqqai/panel-marketplace/main/plugins/sing-box/README.md"
+    }
+  ]
+}

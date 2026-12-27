@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.0.15 (2026-12-27)
+
+- **公开多节点探针大屏 (`/probe`)**：新增独立免登录实时探针大屏（地区国旗、实时 Rx/Tx 速率、延迟/丢包 SVG 微折线图、月流量进度条、搜索与分组筛选），严格屏蔽 IP / 账单 / 密钥；支持 `?embed=1` iframe 嵌入博客（独立 `/probe/app.js` 严格遵循 `script-src 'self'`）；后台「运维 → 监控状态 → 公开状态页」内建可视化配置与嵌入代码复制。
+- **CI/CD Registry Webhook 与零停机蓝绿更新**：新增 `container_webhooks` 表与 `/api/v1/public/registry-webhook/{token}` 公开端点，支持 DockerHub、GHCR（HMAC `X-Hub-Signature-256` 验签）及通用 JSON 触发容器 `rolling` / `blue_green` 预检健康切换与失败自动回滚到上一镜像 Digest。
+- **S3 IAM Role / Workload Identity 与备份前磁盘预检**：纯标准库支持 AWS EC2 IMDSv2、EKS IRSA STS `AssumeRoleWithWebIdentity`、Env 与 GCP Metadata 免静态密钥；归档前自动校验数据与临时目录可用空间（`GET /api/v1/backups/preflight`）。
+- **插件化生态与独立官方市场 `lqqai/panel-marketplace`**：
+  - 9 大内置模块开关全链路接通前后端 UI（`orchestrator_k3s` / `orchestrator_swarm` / `storage_adv` 默认关闭按需开启）。
+  - 外部扩展补齐 SSRF 安全 `/health` Ping 探测、HMAC-SHA256 签名 `/events` 异步派发与管理员安全代理转发。
+  - 原生对接独立官方市场仓库 **[lqqai/panel-marketplace](https://github.com/lqqai/panel-marketplace)**（14 款声明式工具包：NextTrace / 融合怪 Go / IPQuality / 全球 DoH DNS 传播 / Rathole / sing-box / NetBird / RustDesk / SafeLine / CrowdSec / Caddy+Coraza / Rclone / 磁盘大文件分析器 / Endlessh），支持多第三方源同步。
+- **内置诊断、磁盘分析、网络重组与架构瘦身**：
+  - 新增全球 5-DoH 并发 DNS 传播检查、`nexttrace` 诊断与交互式 `ncdu/duf` 目录占用树（`/api/v1/disks/analyze-tree`）。
+  - 网络域由 8 个主 Tab 精简为 **5 个**（接口流量 / 穿透转发 / 虚拟组网 / 防火墙 / Cloudflare），移除重复 `cloudflared` 卡片并完整兼容旧深链。
+  - 外置 `QBManifest` 34 条哈希至 `qb_manifest.json`（`//go:embed`）；拆解 3 个后端巨型 handler 与 5 个前端巨型视图；补全小白模式（网络/运维）并上线 AI 内联可执行计划卡片 `AiActionPlanCard`。
+  - `docs/openapi.yaml` 同步至 **530** 条 REST 路由；精炼焕新带徽章 `README.md`。
+
 ## v1.0.14 (2026-12-27)
 
 - **全局加载体验重构**：

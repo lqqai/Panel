@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Panel API
-  version: 1.0.14
+  version: 1.0.15
   description: |
     Panel 多节点 Linux 服务器集中运维面板 HTTP API。
     - 统一响应信封：`{ "code": 0, "data": ..., "message": "ok" }`（非 0 表示错误码）。
@@ -3110,4 +3110,105 @@ paths:
     get:
       tags: [zerotrust]
       summary: "GET /api/v1/zerotrust/verify"
+      responses: { "200": { description: ok } }
+  /api/v1/backups/preflight:
+    get:
+      tags: [backups]
+      summary: "GET /api/v1/backups/preflight"
+      responses: { "200": { description: ok } }
+  /api/v1/disks/analyze-tree:
+    get:
+      tags: [disks]
+      summary: "GET /api/v1/disks/analyze-tree"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/webhooks:
+    get:
+      tags: [docker]
+      summary: "GET /api/v1/docker/webhooks"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/webhooks"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/webhooks/{id}:
+    delete:
+      tags: [docker]
+      summary: "DELETE /api/v1/docker/webhooks/{id}"
+      responses: { "200": { description: ok } }
+  /api/v1/docker/webhooks/{id}/trigger:
+    post:
+      tags: [docker]
+      summary: "POST /api/v1/docker/webhooks/{id}/trigger"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/external/{id}/ping:
+    post:
+      tags: [plugins]
+      summary: "POST /api/v1/plugins/external/{id}/ping"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/external/{id}/proxy/{path...}:
+    get:
+      tags: [plugins]
+      summary: "GET /api/v1/plugins/external/{id}/proxy/{path...}"
+      responses: { "200": { description: ok } }
+    post:
+      tags: [plugins]
+      summary: "POST /api/v1/plugins/external/{id}/proxy/{path...}"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/external/{id}/test-event:
+    post:
+      tags: [plugins]
+      summary: "POST /api/v1/plugins/external/{id}/test-event"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/market:
+    get:
+      tags: [plugins]
+      summary: "GET /api/v1/plugins/market"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/market/sources:
+    get:
+      tags: [plugins]
+      summary: "GET /api/v1/plugins/market/sources"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [plugins]
+      summary: "PUT /api/v1/plugins/market/sources"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/market/sync:
+    post:
+      tags: [plugins]
+      summary: "POST /api/v1/plugins/market/sync"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/market/{id}/action:
+    post:
+      tags: [plugins]
+      summary: "POST /api/v1/plugins/market/{id}/action"
+      responses: { "200": { description: ok } }
+  /api/v1/plugins/market/{id}/install:
+    post:
+      tags: [plugins]
+      summary: "POST /api/v1/plugins/market/{id}/install"
+      responses: { "200": { description: ok } }
+  /api/v1/probe-wall/config:
+    get:
+      tags: [probe-wall]
+      summary: "GET /api/v1/probe-wall/config"
+      responses: { "200": { description: ok } }
+    put:
+      tags: [probe-wall]
+      summary: "PUT /api/v1/probe-wall/config"
+      responses: { "200": { description: ok } }
+  /api/v1/public/probe-wall:
+    get:
+      tags: [public]
+      summary: "GET /api/v1/public/probe-wall"
+      responses: { "200": { description: ok } }
+  /api/v1/public/registry-webhook/{token}:
+    post:
+      tags: [public]
+      summary: "POST /api/v1/public/registry-webhook/{token}"
+      responses: { "200": { description: ok } }
+  /api/v1/tools/dns-propagation:
+    post:
+      tags: [tools]
+      summary: "POST /api/v1/tools/dns-propagation"
       responses: { "200": { description: ok } }

@@ -620,6 +620,10 @@ type ContainerUpgradeResult struct {
 	RollbackImage string `json:"rollback_image,omitempty"`
 	RolledBack    bool   `json:"rolled_back,omitempty"`
 	Reason        string `json:"reason,omitempty"`
+	PrevDigest    string `json:"prev_digest,omitempty"`
+	NewDigest     string `json:"new_digest,omitempty"`
+	Strategy      string `json:"strategy,omitempty"`
+	HealthStatus  string `json:"health_status,omitempty"`
 }
 
 func (m *Manager) inspectContainerImageID(ref string) string {

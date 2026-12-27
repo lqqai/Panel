@@ -16,7 +16,7 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
     case 'cloudflare':
       return { navKey: 'network', tab: 'cloudflare', subTab: tab }
     case 'tools':
-      return { navKey: 'network', tab: 'tools', subTab: tab }
+      return { navKey: 'network', tab: 'tunnels', subTab: 'tools' }
     case 'processes':
       if (tab === 'journal' || tab === 'logs') {
         return { navKey: 'monitors', tab: 'logcenter', subTab: tab }
@@ -47,10 +47,16 @@ export function normalizeRoute(rawNav: string, rawTab?: string): NormalizedRoute
         return { navKey: 'network', tab: 'overview', subTab: tab }
       }
       if (tab === 'forward' || tab === 'multi_front') {
-        return { navKey: 'network', tab: 'forward', subTab: tab }
+        return { navKey: 'network', tab: 'tunnels', subTab: 'forward' }
       }
-      if (tab === 'tunnels' || tab === 'utility' || tab === 'all' || tab === 'installed' || tab === 'available') {
-        return { navKey: 'network', tab: 'tools', subTab: tab }
+      if (tab === 'zerotrust') {
+        return { navKey: 'network', tab: 'tunnels', subTab: 'zerotrust' }
+      }
+      if (tab === 'tools' || tab === 'tunnels' || tab === 'utility' || tab === 'all' || tab === 'installed' || tab === 'available') {
+        return { navKey: 'network', tab: 'tunnels', subTab: 'tools' }
+      }
+      if (tab === 'wg') {
+        return { navKey: 'network', tab: 'mesh', subTab: 'wg' }
       }
       return { navKey: 'network', tab }
     case 'containers':

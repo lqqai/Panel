@@ -615,6 +615,66 @@ var schemaMigrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 10,
+		Name:    "v10_probe_webhooks_toolpacks",
+		Up: func(tx *sql.Tx) error {
+			cols := []struct{ table, col, ddl string }{
+				{"container_watch_policies", "prev_digest", "TEXT NOT NULL DEFAULT ''"},
+				{"container_watch_policies", "strategy", "TEXT NOT NULL DEFAULT 'rolling'"},
+				{"container_watch_policies", "health_url", "TEXT NOT NULL DEFAULT ''"},
+				{"external_plugins", "webhook_events_json", "TEXT NOT NULL DEFAULT '[]'"},
+				{"external_plugins", "ui_mount", "TEXT NOT NULL DEFAULT ''"},
+				{"external_plugins", "last_ping_ok", "INTEGER NOT NULL DEFAULT 0"},
+				{"external_plugins", "last_ping_at", "INTEGER NOT NULL DEFAULT 0"},
+				{"external_plugins", "last_ping_ms", "INTEGER NOT NULL DEFAULT 0"},
+			}
+			for _, c := range cols {
+				if err := ensureColumnTx(tx, c.table, c.col, c.ddl); err != nil {
+					return fmt.Errorf("%s.%s: %w", c.table, c.col, err)
+				}
+			}
+			stmts := []string{
+				`CREATE TABLE IF NOT EXISTS container_webhooks (
+					id                TEXT PRIMARY KEY,
+					node_id           TEXT NOT NULL DEFAULT 'local',
+					name              TEXT NOT NULL,
+					container_name    TEXT NOT NULL,
+					image_match       TEXT NOT NULL DEFAULT '',
+					token             TEXT NOT NULL UNIQUE,
+					secret_enc        TEXT NOT NULL DEFAULT '',
+					strategy          TEXT NOT NULL DEFAULT 'rolling',
+					health_url        TEXT NOT NULL DEFAULT '',
+					health_timeout    INTEGER NOT NULL DEFAULT 30,
+					auto_rollback     INTEGER NOT NULL DEFAULT 1,
+					website_id        TEXT NOT NULL DEFAULT '',
+					enabled           INTEGER NOT NULL DEFAULT 1,
+					last_triggered_at INTEGER NOT NULL DEFAULT 0,
+					last_status       TEXT NOT NULL DEFAULT '',
+					last_message      TEXT NOT NULL DEFAULT '',
+					prev_digest       TEXT NOT NULL DEFAULT '',
+					created_at        INTEGER NOT NULL,
+					updated_at        INTEGER NOT NULL
+				)`,
+				`CREATE TABLE IF NOT EXISTS plugin_market_installed (
+					id           TEXT PRIMARY KEY,
+					kind         TEXT NOT NULL DEFAULT 'tool-pack',
+					version      TEXT NOT NULL DEFAULT '',
+					source_url   TEXT NOT NULL DEFAULT '',
+					config_json  TEXT NOT NULL DEFAULT '{}',
+					status       TEXT NOT NULL DEFAULT 'installed',
+					installed_at INTEGER NOT NULL,
+					updated_at   INTEGER NOT NULL
+				)`,
+			}
+			for _, q := range stmts {
+				if _, err := tx.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // runMigrations executes all pending migrations strictly in version order, each wrapped in a SQL transaction.

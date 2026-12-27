@@ -3,7 +3,9 @@ import { Button, Card, Chip, Input, Label, Spinner } from '@heroui/react'
 import { api, fmtBytes, fmtTime, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { StorageVirtualPanel } from '../components/disks/StorageVirtualPanel'
+import { DiskAnalyzerTab } from '../components/disks/DiskAnalyzerTab'
 import { useHashSubTab } from '../lib/nav'
+import { usePlugins } from '../lib/plugins'
 import {
   HeroCheckbox,
   HeroProgress,
@@ -120,15 +122,24 @@ export function DisksView({
 }) {
   const isViewer = role === 'viewer'
   const { t } = useI18n()
+  const { isEnabled: isPluginEnabled } = usePlugins()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [tab, setTab] = useHashSubTab<'overview' | 'smart' | 'bench' | 'remotes' | 'fstab' | 'pools'>('overview', [
+  const [tab, setTab] = useHashSubTab<'overview' | 'analyzer' | 'smart' | 'bench' | 'remotes' | 'fstab' | 'pools'>('overview', [
     'overview',
+    'analyzer',
     'smart',
     'bench',
     'remotes',
     'fstab',
     'pools',
   ])
+  const showPoolsTab = isPluginEnabled('storage_adv')
+  useEffect(() => {
+    if (tab === 'pools' && !showPoolsTab) {
+      setTab('overview')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, showPoolsTab])
   const cachedMounts = getCached<{ mounts: MountInfo[]; swap_active: boolean; swap_label: string }>('/api/v1/disks/mounts')
   const [loaded, setLoaded] = useState(() => Boolean(cachedMounts))
   const [mounts, setMounts] = useState<MountInfo[]>(() => cachedMounts?.mounts || [])
@@ -264,8 +275,9 @@ export function DisksView({
           onChange={(k) => setTab(k as typeof tab)}
           items={[
             { key: 'overview', label: t('分区 & 清理', 'Partitions & Cleaner') },
+            { key: 'analyzer', label: t('大文件分析', 'Space Analyzer') },
             { key: 'smart', label: t('S.M.A.R.T.', 'S.M.A.R.T.') },
-            { key: 'pools', label: t('存储池 / PVE', 'Pools / PVE') },
+            ...(showPoolsTab ? [{ key: 'pools', label: t('存储池 / PVE', 'Pools / PVE') }] : []),
             ...(!isViewer
               ? [
                   { key: 'bench', label: t('磁盘测速', 'Benchmark') },
@@ -457,6 +469,8 @@ export function DisksView({
           </div>
         )}
       </PageToolbar>
+
+      {tab === 'analyzer' && <DiskAnalyzerTab toast={toast} />}
 
       {tab === 'overview' && (!loaded ? <LoadingCard rows={7} /> : (
       <>

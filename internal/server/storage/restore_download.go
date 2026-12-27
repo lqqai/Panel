@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -55,7 +54,11 @@ func DownloadToFile(st *store.Store, storageID, objectPath, localDest string) er
 	case "local":
 		return copyFile(objectPath, localDest)
 	case "s3":
-		return s3Download(st, objectPath, localDest, t.Config["region"], t.Config["access_key"], t.Config["secret_key"])
+		creds, cerr := ResolveS3Credentials(st, t.Config)
+		if cerr != nil {
+			return cerr
+		}
+		return s3DownloadCreds(st, objectPath, localDest, creds)
 	case "webdav":
 		req, err := http.NewRequest("GET", objectPath, nil)
 		if err != nil {
@@ -113,7 +116,11 @@ func DeleteObject(st *store.Store, storageID, objectPath string) error {
 		}
 		return err
 	case "s3":
-		return s3SignAndDo(st, "DELETE", objectPath, "", t.Config["region"], t.Config["access_key"], t.Config["secret_key"])
+		creds, cerr := ResolveS3Credentials(st, t.Config)
+		if cerr != nil {
+			return cerr
+		}
+		return s3SignAndDoCreds(st, "DELETE", objectPath, "", creds)
 	case "webdav":
 		req, err := http.NewRequest("DELETE", objectPath, nil)
 		if err != nil {
@@ -155,56 +162,17 @@ func sftpRemotePath(objectPath string) (string, error) {
 	return "", errors.New("invalid sftp object path")
 }
 
-func s3Download(st *store.Store, rawURL, localDest, region, accessKey, secretKey string) error {
+func s3DownloadCreds(st *store.Store, rawURL, localDest string, creds S3Credentials) error {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return err
-	}
-	if region == "" {
-		region = "auto"
 	}
 	payloadHash := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
-	amzDate := now.Format("20060102T150405Z")
-	dateStamp := now.Format("20060102")
-	req.Header.Set("Host", u.Host)
-	req.Header.Set("x-amz-date", amzDate)
-	req.Header.Set("x-amz-content-sha256", payloadHash)
-
-	canonicalURI := u.EscapedPath()
-	if canonicalURI == "" {
-		canonicalURI = "/"
-	}
-	canonQuery := u.Query().Encode()
-	hdrMap := map[string]string{
-		"host":                 u.Host,
-		"x-amz-content-sha256": payloadHash,
-		"x-amz-date":           amzDate,
-	}
-	keys := make([]string, 0, len(hdrMap))
-	for k := range hdrMap {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var canonHdrs strings.Builder
-	for _, k := range keys {
-		canonHdrs.WriteString(k + ":" + hdrMap[k] + "\n")
-	}
-	signedHdrs := strings.Join(keys, ";")
-	canonReq := strings.Join([]string{"GET", canonicalURI, canonQuery, canonHdrs.String(), signedHdrs, payloadHash}, "\n")
-	canonHash := sha256HexBytes([]byte(canonReq))
-	scope := fmt.Sprintf("%s/%s/s3/aws4_request", dateStamp, region)
-	strToSign := fmt.Sprintf("AWS4-HMAC-SHA256\n%s\n%s\n%s", amzDate, scope, canonHash)
-	kDate := hmacSHA256([]byte("AWS4"+secretKey), dateStamp)
-	kRegion := hmacSHA256(kDate, region)
-	kService := hmacSHA256(kRegion, "s3")
-	kSigning := hmacSHA256(kService, "aws4_request")
-	sig := fmt.Sprintf("%x", hmacSHA256(kSigning, strToSign))
-	req.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s", accessKey, scope, signedHdrs, sig))
+	applyS3Auth(req, "GET", u, payloadHash, creds)
 
 	resp, err := proxyhttp.Client(st, 10*time.Minute).Do(req)
 	if err != nil {

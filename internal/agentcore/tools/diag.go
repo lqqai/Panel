@@ -284,8 +284,24 @@ func RunDiag(parentCtx context.Context, req DiagRequest) DiagResult {
 			res.Output = res.Summary
 		}
 
+	case "nexttrace":
+		res.Tool = "nexttrace"
+		if _, err := exec.LookPath("nexttrace"); err == nil {
+			out, nerr := exec.CommandContext(ctx, "nexttrace", "--raw", "-n", target).CombinedOutput()
+			res.Output = clampDiagOutput(strings.TrimSpace(string(out)))
+			if nerr == nil {
+				res.OK = true
+				res.Summary = fmt.Sprintf("nexttrace %s complete", target)
+			} else {
+				res.Summary = fmt.Sprintf("nexttrace %s failed: %v", target, nerr)
+			}
+		} else {
+			res.Summary = "nexttrace not installed (install from Marketplace -> nexttrace)"
+			res.Output = res.Summary
+		}
+
 	default:
-		res.Summary = "unsupported diagnostic type (expected ping, tcping, dns, mtr)"
+		res.Summary = "unsupported diagnostic type (expected ping, tcping, dns, mtr, nexttrace)"
 		res.Output = res.Summary
 	}
 

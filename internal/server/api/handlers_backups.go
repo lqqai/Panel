@@ -12,10 +12,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"panel/internal/auth"
 	"panel/internal/server/nodehub"
+	"panel/internal/server/plugins"
 	"panel/internal/server/storage"
 	"panel/internal/vault"
 )
@@ -273,6 +275,20 @@ func (s *Server) executeBackup(req backupRunReq, appendLog func(string)) error {
 	}
 
 	started := time.Now().Unix()
+	minFreeMB := int64(512)
+	if raw := strings.TrimSpace(s.st.GetSetting("backup_min_free_mb")); raw != "" {
+		if v, verr := strconv.ParseInt(raw, 10, 64); verr == nil && v >= 64 {
+			minFreeMB = v
+		}
+	}
+	pf, pferr := storage.CheckDiskPreflight(bakDir, 0, minFreeMB<<20)
+	appendLog("[backup] preflight disk check: " + pf.Message + "\n")
+	if pferr != nil {
+		recordFail(started, pferr)
+		s.notifySvc.Broadcast("backup", "[Panel] 备份前磁盘预检失败: "+req.Source, pferr.Error())
+		s.st.RecordAlertEvent(nodeID, "backup", "critical", "[Panel] 备份前磁盘预检失败: "+req.Source, pferr.Error())
+		return pferr
+	}
 	appendLog("[backup] creating archive " + objName + "...\n")
 	rawDst := dst
 	if req.Encrypt {
@@ -327,7 +343,26 @@ func (s *Server) executeBackup(req backupRunReq, appendLog func(string)) error {
 		newID("bak"), nodeID, req.Category, srcID, req.Source, resolvedID, remoteObj, sz, sum, encInt, started, now, now)
 	storage.EnforceRetention(s.st, nodeID, req.Category, srcID, req.Retention)
 	appendLog("[backup] stored at " + remoteObj + " (sha256=" + sum + ")\n")
+	go plugins.DispatchEvent(s.st, "backup.completed", map[string]any{
+		"node_id": nodeID, "category": req.Category, "source": req.Source, "size_bytes": sz, "sha256": sum,
+	})
 	return nil
+}
+
+func (s *Server) handleBackupPreflight(w http.ResponseWriter, r *http.Request) {
+	bakDir := filepath.Join(s.st.DataDir, "backups")
+	minFreeMB := int64(512)
+	if raw := strings.TrimSpace(s.st.GetSetting("backup_min_free_mb")); raw != "" {
+		if v, verr := strconv.ParseInt(raw, 10, 64); verr == nil && v >= 64 {
+			minFreeMB = v
+		}
+	}
+	res, err := storage.CheckDiskPreflight(bakDir, 0, minFreeMB<<20)
+	if err != nil {
+		auth.WriteJSON(w, 200, 0, res, err.Error())
+		return
+	}
+	auth.WriteJSON(w, 200, 0, res, "ok")
 }
 
 func (s *Server) buildLocalBackupArchive(serverID, websiteID, sourcePath, dst string, extras ...string) error {

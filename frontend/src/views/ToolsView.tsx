@@ -1,16 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, Chip, Input, Skeleton, Spinner } from '@heroui/react'
+import { Button, Card, Input, Skeleton, Spinner } from '@heroui/react'
 import {
   Activity,
-  ArrowLeft,
   ChevronRight,
   Cloud,
-  Copy,
   ExternalLink,
   Film,
   Gauge,
   History,
-  Layers,
   Network,
   Package,
   Play,
@@ -25,6 +22,10 @@ import { useVisibilityInterval } from '../hooks/useVisibilityInterval'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
 import { useHashTab } from '../lib/nav'
+import { usePlugins } from '../lib/plugins'
+import { DnsPropagationModal } from '../components/tools/DnsPropagationModal'
+import { ToolPackMarketPanel } from '../components/tools/ToolPackMarketPanel'
+import { ToolPackDetailSubView } from '../components/tools/ToolPackDetailSubView'
 import { SimpleToolsBox } from '../components/tools/SimpleToolsBox'
 import { TunnelConfigModal, TunnelUninstallModal } from '../components/tools/TunnelConfigModal'
 import { ensureClientConfigPassword } from '../components/tools/tunnelHelpers'
@@ -90,7 +91,9 @@ export function ToolsView({
 }) {
   const isViewer = role === 'viewer'
   const { isSimple, setMode } = useUiMode()
+  const { isEnabled: isPluginEnabled } = usePlugins()
   const { t } = useI18n()
+  const [dnsPropOpen, setDnsPropOpen] = useState(false)
   const { confirm, confirmDialog } = useConfirmDialog()
 
   const cachedStatus = getCached<ToolsStatus>('/api/v1/tools/status')
@@ -102,12 +105,13 @@ export function ToolsView({
   const [refreshing, setRefreshing] = useState(false)
 
   // Filter & search & sub-page
-  const [filterTab, setFilterTab] = useHashTab<'all' | 'installed' | 'available' | 'tunnels' | 'utility'>('all', [
+  const [filterTab, setFilterTab] = useHashTab<'all' | 'installed' | 'available' | 'tunnels' | 'utility' | 'market'>('all', [
     'all',
     'installed',
     'available',
     'tunnels',
     'utility',
+    'market',
   ])
   const [query, setQuery] = useState('')
   const [activePack, setActivePack] = useState<'pt-pack' | 'emby-pack' | null>(null)
@@ -1085,7 +1089,7 @@ export function ToolsView({
           </Button>
         ),
       },
-      ...tunnels.map((tn): ToolTileItem => ({
+      ...tunnels.filter((tn) => tn.id !== 'cloudflared').map((tn): ToolTileItem => ({
         id: tn.id,
         kind: 'service',
         isTunnel: true,
@@ -1136,15 +1140,25 @@ export function ToolsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qb, vx, qbInstalled, qbRunning, vxInstalled, vxRunning, ptInstalledCount, ptRunningCount, emby, qms, embyInstalled, embyRunning, qmsInstalled, qmsRunning, embyPackInstalledCount, embyPackRunningCount, nqRuns, iperfServer, iperfRuns, iperfToggling, status?.docker_installed, catalog, tunnels, isViewer, t])
 
-  const installableTiles = tiles.filter((x) => x.kind === 'service' || x.kind === 'pack')
+  const gatedTiles = useMemo(() => {
+    return tiles.filter((item) => {
+      if (item.id === 'pt-pack' || item.id === 'qb' || item.id === 'vertex') return isPluginEnabled('tools_pt')
+      if (item.id === 'emby-pack' || item.id === 'emby' || item.id === 'qmediasync') return isPluginEnabled('tools_emby')
+      if (item.isTunnel) return isPluginEnabled('tools_tunnels')
+      if (item.kind === 'utility') return isPluginEnabled('tools_bench')
+      return true
+    })
+  }, [tiles, isPluginEnabled])
+
+  const installableTiles = gatedTiles.filter((x) => x.kind === 'service' || x.kind === 'pack')
   const installedCount = installableTiles.filter((x) => x.installed).length
   const availableCount = installableTiles.length - installedCount
-  const tunnelTilesCount = tiles.filter((x) => x.isTunnel).length
-  const utilityCount = tiles.filter((x) => x.kind === 'utility').length
+  const tunnelTilesCount = gatedTiles.filter((x) => x.isTunnel).length
+  const utilityCount = gatedTiles.filter((x) => x.kind === 'utility').length
 
   const filteredTiles = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return tiles.filter((item) => {
+    return gatedTiles.filter((item) => {
       const isInstallable = item.kind === 'service' || item.kind === 'pack'
       if (filterTab === 'installed' && (!isInstallable || !item.installed)) return false
       if (filterTab === 'available' && (!isInstallable || item.installed)) return false
@@ -1159,7 +1173,7 @@ export function ToolsView({
         (item.searchKeywords || '').toLowerCase().includes(q)
       )
     })
-  }, [tiles, filterTab, query])
+  }, [gatedTiles, filterTab, query])
 
   const renderToolCard = (item: ToolTileItem) => {
     const handleCardClick = () => {
@@ -1353,156 +1367,44 @@ export function ToolsView({
   return (
     <Wrapper {...wrapperProps}>
       {activePack === 'pt-pack' ? (
-        <>
-          <PageToolbar>
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <Button size="sm" variant="outline" onPress={() => setActivePack(null)}>
-                <ArrowLeft className="w-3.5 h-3.5" />
-                {t('返回', 'Back')}
-              </Button>
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--text)]">
-                  <Package className="w-3.5 h-3.5" />
-                </div>
-                <span className="text-[14px] font-semibold tracking-tight truncate">{t('懒人PT工具包', 'Lazy PT Toolkit')}</span>
-                <Chip size="sm" variant="soft" className="mono gap-1.5 shrink-0">
-                  <StatusDot
-                    ok={ptRunningCount > 0 && (ptInstalledCount === 1 || ptRunningCount === 2)}
-                    warn={ptInstalledCount > 0 && ((ptInstalledCount === 1 && ptRunningCount === 0) || (ptInstalledCount === 2 && ptRunningCount < 2))}
-                  />
-                  <span>{ptInstalledCount}/2 {t('已安装', 'installed')}</span>
-                </Chip>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="outline" isDisabled={refreshing} onPress={handleRefresh}>
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                {t('刷新', 'Refresh')}
-              </Button>
-              {!isViewer && (
-                <Button size="sm" variant="primary" onPress={openStackModal}>
-                  <Layers className="w-3.5 h-3.5" />
-                  {ptInstalledCount === 0 ? t('一键部署', 'Deploy All') : t('组合部署', 'Combo Deploy')}
-                </Button>
-              )}
-            </div>
-          </PageToolbar>
-
-          <ViewportCard bodyClassName="p-4 flex flex-col gap-3">
-            {!loaded ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
-                <Skeleton className="h-[164px] rounded-xl" />
-                <Skeleton className="h-[164px] rounded-xl" />
-              </div>
-            ) : (
-              <>
-                {qbInstalled && vxInstalled && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--surface-2)]/60 border border-[var(--border)] text-[12px]">
-                    <span className="text-[var(--text-muted)]">
-                      {t('Vertex 连接 qBittorrent 内网地址', 'Internal qBittorrent URL for Vertex')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const u = `http://host.docker.internal:${qb?.web_port || 8080}`
-                        await copyText(u)
-                        toast(t('已复制下载器内网地址', 'Copied downloader URL'))
-                      }}
-                      className="mono text-[11px] inline-flex items-center gap-1.5 hover:underline cursor-pointer"
-                    >
-                      <span>http://host.docker.internal:{qb?.web_port || 8080}</span>
-                      <Copy className="w-3 h-3" />
-                    </button>
-                  </div>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
-                  {ptComponentTiles.map(renderToolCard)}
-                </div>
-              </>
-            )}
-          </ViewportCard>
-        </>
+        <ToolPackDetailSubView
+          pack="pt-pack"
+          loaded={loaded}
+          refreshing={refreshing}
+          isViewer={isViewer}
+          installedCount={ptInstalledCount}
+          runningCount={ptRunningCount}
+          showInternalHint={qbInstalled && vxInstalled}
+          internalLabel={t('Vertex 连接 qBittorrent 内网地址', 'Internal qBittorrent URL for Vertex')}
+          internalURL={`http://host.docker.internal:${qb?.web_port || 8080}`}
+          tiles={ptComponentTiles.map(renderToolCard)}
+          onBack={() => setActivePack(null)}
+          onRefresh={handleRefresh}
+          onDeployAll={openStackModal}
+          toast={toast}
+        />
       ) : activePack === 'emby-pack' ? (
-        <>
-          <PageToolbar>
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <Button size="sm" variant="outline" onPress={() => setActivePack(null)}>
-                <ArrowLeft className="w-3.5 h-3.5" />
-                {t('返回', 'Back')}
-              </Button>
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--text)]">
-                  <Film className="w-3.5 h-3.5" />
-                </div>
-                <span className="text-[14px] font-semibold tracking-tight truncate">{t('Emby + 115 直连', 'Emby + 115 Direct')}</span>
-                <Chip size="sm" variant="soft" className="mono gap-1.5 shrink-0">
-                  <StatusDot
-                    ok={embyPackRunningCount > 0 && (embyPackInstalledCount === 1 || embyPackRunningCount === 2)}
-                    warn={embyPackInstalledCount > 0 && ((embyPackInstalledCount === 1 && embyPackRunningCount === 0) || (embyPackInstalledCount === 2 && embyPackRunningCount < 2))}
-                  />
-                  <span>{embyPackInstalledCount}/2 {t('已安装', 'installed')}</span>
-                </Chip>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="outline" isDisabled={refreshing} onPress={handleRefresh}>
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                {t('刷新', 'Refresh')}
-              </Button>
-              {!isViewer && (
-                <Button size="sm" variant="primary" onPress={() => setEmbyStackOpen(true)}>
-                  <Layers className="w-3.5 h-3.5" />
-                  {embyPackInstalledCount === 0 ? t('一键部署', 'Deploy All') : t('组合部署', 'Combo Deploy')}
-                </Button>
-              )}
-            </div>
-          </PageToolbar>
-
-          <ViewportCard bodyClassName="p-4 flex flex-col gap-3">
-            {!loaded ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
-                <Skeleton className="h-[164px] rounded-xl" />
-                <Skeleton className="h-[164px] rounded-xl" />
-              </div>
-            ) : (
-              <>
-                <div className="rounded-xl bg-[var(--surface-2)]/60 border border-[var(--border)] px-3.5 py-2.5 flex flex-col gap-2 text-[12px]">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[var(--text-muted)]">
-                      {t('QMediaSync 容器内连 Emby 地址 / 共享媒体目录', 'Internal Emby URL / Shared Media Dir')}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const u = `http://${emby?.container_name || 'emby'}:8096`
-                          await copyText(u)
-                          toast(t('已复制 Emby 内网地址', 'Copied internal Emby URL'))
-                        }}
-                        className="mono text-[11px] inline-flex items-center gap-1.5 hover:underline cursor-pointer"
-                      >
-                        <span>http://{emby?.container_name || 'emby'}:8096</span>
-                        <Copy className="w-3 h-3" />
-                      </button>
-                      <span className="mono text-[11px] text-[var(--text-subtle)]">
-                        {emby?.media_dir || qms?.media_dir || '/opt/emby-115/media'} → /media
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-[11px] text-[var(--text-subtle)] leading-relaxed">
-                    {t(
-                      `1. 打开 QMediaSync (:${qms?.web_port || 12333}，初始账密 admin / admin123) 扫码绑定 115 并同步 STRM 到 /media；2. 在 Emby (:${emby?.port || 8096}) 添加 /media 或本地映射目录到媒体库（如需挂载本地目录，可在部署/重配 Emby 时添加映射）；3. 播放器连接 302 端口 :${qms?.proxy_port || 8095} 或 Emby 实现直连播放。`,
-                      `1. Open QMediaSync (:${qms?.web_port || 12333}, default admin / admin123) to bind 115 and sync .strm to /media; 2. Add /media or local mapped folders in Emby (:${emby?.port || 8096}) (configure extra local mounts when deploying/reconfiguring Emby); 3. Connect players to 302 port :${qms?.proxy_port || 8095} or Emby for direct playback.`,
-                    )}
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
-                  {embyComponentTiles.map(renderToolCard)}
-                </div>
-              </>
-            )}
-          </ViewportCard>
-        </>
+        <ToolPackDetailSubView
+          pack="emby-pack"
+          loaded={loaded}
+          refreshing={refreshing}
+          isViewer={isViewer}
+          installedCount={embyPackInstalledCount}
+          runningCount={embyPackRunningCount}
+          showInternalHint
+          internalLabel={t('QMediaSync 容器内连 Emby 地址 / 共享媒体目录', 'Internal Emby URL / Shared Media Dir')}
+          internalURL={`http://${emby?.container_name || 'emby'}:8096`}
+          extraHint={`${emby?.media_dir || qms?.media_dir || '/opt/emby-115/media'} → /media`}
+          guideText={t(
+            `1. 打开 QMediaSync (:${qms?.web_port || 12333}，初始账密 admin / admin123) 扫码绑定 115 并同步 STRM 到 /media；2. 在 Emby (:${emby?.port || 8096}) 添加 /media 或本地映射目录到媒体库（如需挂载本地目录，可在部署/重配 Emby 时添加映射）；3. 播放器连接 302 端口 :${qms?.proxy_port || 8095} 或 Emby 实现直连播放。`,
+            `1. Open QMediaSync (:${qms?.web_port || 12333}, default admin / admin123) to bind 115 and sync .strm to /media; 2. Add /media or local mapped folders in Emby (:${emby?.port || 8096}) (configure extra local mounts when deploying/reconfiguring Emby); 3. Connect players to 302 port :${qms?.proxy_port || 8095} or Emby for direct playback.`,
+          )}
+          tiles={embyComponentTiles.map(renderToolCard)}
+          onBack={() => setActivePack(null)}
+          onRefresh={handleRefresh}
+          onDeployAll={() => setEmbyStackOpen(true)}
+          toast={toast}
+        />
       ) : isSimple ? (
         <SimpleToolsBox
           isViewer={isViewer}
@@ -1535,11 +1437,12 @@ export function ToolsView({
                 value={filterTab}
                 onChange={(k) => setFilterTab(k as typeof filterTab)}
                 items={[
-                  { key: 'all', label: `${t('全部', 'All')} (${tiles.length})` },
+                  { key: 'all', label: `${t('全部', 'All')} (${gatedTiles.length})` },
                   { key: 'installed', label: `${t('已安装', 'Installed')} (${installedCount})` },
                   { key: 'available', label: `${t('未安装', 'Available')} (${availableCount})` },
                   ...(isViewer ? [] : [{ key: 'tunnels', label: `${t('穿透 & 协议', 'Tunnels & Protocols')} (${tunnelTilesCount})` }]),
                   { key: 'utility', label: `${t('诊断', 'Diagnostics')} (${utilityCount})` },
+                  { key: 'market', label: t('工具包市场', 'Marketplace') },
                 ]}
               />
               <div className="relative w-full sm:w-52">
@@ -1554,6 +1457,9 @@ export function ToolsView({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onPress={() => setDnsPropOpen(true)}>
+                {t('DNS 传播检查', 'DNS Propagation')}
+              </Button>
               <Button size="sm" variant="outline" isDisabled={refreshing} onPress={handleRefresh}>
                 <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                 {t('刷新', 'Refresh')}
@@ -1561,6 +1467,9 @@ export function ToolsView({
             </div>
           </PageToolbar>
 
+          {filterTab === 'market' ? (
+            <ToolPackMarketPanel toast={toast} isViewer={isViewer} />
+          ) : (
           <ViewportCard bodyClassName="p-4 flex flex-col">
             {!loaded ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
@@ -1610,6 +1519,7 @@ export function ToolsView({
               </div>
             )}
           </ViewportCard>
+          )}
         </>
       )}
 
@@ -1818,6 +1728,7 @@ export function ToolsView({
           toast={toast}
         />
       )}
+      <DnsPropagationModal open={dnsPropOpen} onClose={() => setDnsPropOpen(false)} toast={toast} />
       {confirmDialog}
     </Wrapper>
   )

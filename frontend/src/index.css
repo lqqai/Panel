@@ -483,3 +483,84 @@ html[data-skin="black"] .app-icon-box {
   mask-image: none !important;
   -webkit-mask-image: none !important;
 }
+
+/* Global monochrome loading indicators (de-ai-ui: zero gradient, GPU-composited) */
+@keyframes panel-progress-slide {
+  0% {
+    transform: translateX(-110%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(45%) scaleX(0.65);
+  }
+  100% {
+    transform: translateX(230%) scaleX(0.35);
+  }
+}
+
+@keyframes panel-fade-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.panel-top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 90;
+  height: 2px;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  animation: panel-fade-enter 160ms ease-out 90ms forwards;
+}
+
+.panel-top-progress-bar {
+  height: 100%;
+  width: 42%;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  opacity: 0.85;
+  transform-origin: left center;
+  will-change: transform;
+  animation: panel-progress-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.panel-boot-track {
+  position: relative;
+  width: 112px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  overflow: hidden;
+}
+
+.panel-boot-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  will-change: transform;
+  animation: panel-progress-slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.panel-skeleton-enter {
+  animation: panel-fade-enter 160ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-top-progress-bar,
+  .panel-boot-bar {
+    animation: none;
+    width: 55%;
+    transform: translateX(40%);
+  }
+  .panel-skeleton-enter {
+    animation: none;
+  }
+}

@@ -25,14 +25,16 @@ export default defineConfig({
     outDir: '../internal/embedfs/dist',
     emptyOutDir: true,
     sourcemap: false,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-heroui': ['@heroui/react'],
-          'vendor-icons': ['lucide-react'],
-          'vendor-xterm': ['@xterm/xterm', '@xterm/addon-fit'],
-          'vendor-yaml': ['yaml'],
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'vendor-heroui', test: /[\\/]node_modules[\\/]@heroui[\\/]/ },
+            { name: 'vendor-icons', test: /[\\/]node_modules[\\/]lucide-react[\\/]/ },
+            { name: 'vendor-xterm', test: /[\\/]node_modules[\\/]@xterm[\\/]/ },
+            { name: 'vendor-yaml', test: /[\\/]node_modules[\\/]yaml[\\/]/ },
+          ],
         },
       },
     },

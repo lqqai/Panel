@@ -1,8 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react'
-import { Spinner } from '@heroui/react'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
-import { HeroTabs, PageShell, PageToolbar } from '../components/UiPrimitives'
+import { HeroTabs, PageShell, PageToolbar, SubViewLoadingSkeleton } from '../components/UiPrimitives'
 
 const ProcessesView = lazy(() => import('./ProcessesView').then((m) => ({ default: m.ProcessesView })))
 const DisksView = lazy(() => import('./DisksView').then((m) => ({ default: m.DisksView })))
@@ -32,13 +31,6 @@ export function HostHubView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isViewer, tab])
 
-  const fallback = (
-    <div className="flex items-center gap-2 mono text-[12px] text-[var(--text-subtle)] p-6">
-      <Spinner size="sm" color="current" />
-      <span>{t('加载中...', 'Loading...')}</span>
-    </div>
-  )
-
   return (
     <PageShell>
       <PageToolbar>
@@ -54,7 +46,7 @@ export function HostHubView({
         />
       </PageToolbar>
 
-      <Suspense fallback={fallback}>
+      <Suspense fallback={<SubViewLoadingSkeleton />}>
         {tab === 'procs' && <ProcessesView toast={toast} role={role} embeddedMode="procs" />}
         {tab === 'disks' && <DisksView toast={toast} role={role} embedded />}
         {tab === 'runtimes' && <RuntimesTab toast={toast} isViewer={isViewer} />}

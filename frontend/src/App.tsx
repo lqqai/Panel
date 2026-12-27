@@ -1,9 +1,9 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { Spinner } from '@heroui/react'
 import { api, clearApiCache, sanitizeErrorMessage } from './lib/api'
 import { translateDynamic, useI18n } from './lib/i18n'
 import { AuthGate } from './components/AuthGate'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { AppBootSplash, PageLoadingSkeleton } from './components/UiPrimitives'
 import { normalizeRoute } from './lib/nav'
 import { PermProvider } from './lib/perm'
 import { PluginsProvider } from './lib/plugins'
@@ -32,6 +32,37 @@ const SshView = lazy(() => retryImport(() => import('./views/SshView').then((m) 
 const HostHubView = lazy(() => retryImport(() => import('./views/HostHubView').then((m) => ({ default: m.HostHubView }))))
 const OpsHubView = lazy(() => retryImport(() => import('./views/OpsHubView').then((m) => ({ default: m.OpsHubView }))))
 const SettingsView = lazy(() => retryImport(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))))
+
+const VIEW_PRELOADERS: Record<NavKey, () => Promise<unknown>> = {
+  dashboard: () => import('./views/DashboardView'),
+  nodes: () => import('./views/NodesView'),
+  containers: () => import('./views/ContainersView'),
+  websites: () => import('./views/WebsitesView'),
+  databases: () => import('./views/DatabasesView'),
+  files: () => import('./views/FilesView'),
+  network: () => import('./views/NetworkView'),
+  ssh: () => import('./views/SshView'),
+  hostsys: () => import('./views/HostHubView'),
+  monitors: () => import('./views/OpsHubView'),
+  settings: () => import('./views/SettingsView'),
+}
+
+const preloadedNavs = new Set<NavKey>()
+
+function preloadNavView(nav: NavKey) {
+  if (preloadedNavs.has(nav)) return
+  preloadedNavs.add(nav)
+  VIEW_PRELOADERS[nav]().catch(() => {
+    preloadedNavs.delete(nav)
+  })
+}
+
+function skeletonVariantForNav(nav: NavKey): 'table' | 'dashboard' | 'terminal' | 'split' {
+  if (nav === 'dashboard') return 'dashboard'
+  if (nav === 'files') return 'split'
+  if (nav === 'ssh') return 'terminal'
+  return 'table'
+}
 
 interface MeData {
   user_id: string
@@ -204,16 +235,14 @@ export default function App() {
     >
       <PluginsProvider enabled={authed === true}>
       {authed === null ? (
-        <div className="min-h-screen flex flex-col items-center justify-center gap-3 mono text-[12px] text-[var(--text-muted)]">
-          <Spinner size="md" color="current" />
-          <span>{t('加载中...', 'Loading...')}</span>
-        </div>
+        <AppBootSplash />
       ) : !authed ? (
         <AuthGate onAuthenticated={checkSession} />
       ) : (
         <Shell
           activeNav={activeNav}
           onSelectNav={navigate}
+          onPrefetchNav={preloadNavView}
           skin={skin}
           onToggleSkin={setSkin}
           username={me?.username || 'admin'}
@@ -225,14 +254,7 @@ export default function App() {
           onTriggerAI={setAiPrompt}
         >
           <ErrorBoundary key={activeNav}>
-            <Suspense
-              fallback={
-                <div className="flex items-center gap-2 mono text-[12px] text-[var(--text-subtle)] p-6">
-                  <Spinner size="sm" color="current" />
-                  <span>{t('加载中...', 'Loading...')}</span>
-                </div>
-              }
-            >
+            <Suspense fallback={<PageLoadingSkeleton variant={skeletonVariantForNav(activeNav)} />}>
               {activeNav === 'dashboard' && (
                 <DashboardView
                   skin={skin}

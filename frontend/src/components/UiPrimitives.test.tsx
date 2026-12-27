@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { HeroTabs } from './UiPrimitives'
+import { AppBootSplash, HeroTabs, LoadingCard, PageLoadingSkeleton, SubViewLoadingSkeleton } from './UiPrimitives'
 import { renderWithI18n } from '../test/renderHelper'
 
 describe('HeroTabs', () => {
@@ -59,4 +59,55 @@ describe('HeroTabs', () => {
     expect(tabs[1].getAttribute('aria-selected')).toBe('true')
     await rendered.unmount()
   })
+})
+
+describe('Global loading primitives', () => {
+  it('renders AppBootSplash with logo, wordmark, and monochrome boot track', async () => {
+    const rendered = await renderWithI18n(<AppBootSplash />)
+    const status = rendered.container.querySelector('[role="status"]')
+    expect(status?.getAttribute('aria-busy')).toBe('true')
+    expect(rendered.container.querySelector('.panel-boot-bar')).toBeTruthy()
+    expect(rendered.container.textContent).toContain('PANEL')
+    expect(rendered.container.textContent).not.toContain('加载中...')
+    expect(rendered.container.innerHTML).not.toContain('gradient')
+    await rendered.unmount()
+  })
+
+  it('renders LoadingCard with exact number of structured table skeleton rows', async () => {
+    const rendered = await renderWithI18n(<LoadingCard rows={4} />)
+    const rows = rendered.container.querySelectorAll('[data-loading-row="true"]')
+    expect(rows).toHaveLength(4)
+    expect(rendered.container.innerHTML).not.toContain('gradient')
+    await rendered.unmount()
+  })
+
+  it('renders SubViewLoadingSkeleton with top progress bar and skeleton rows', async () => {
+    const rendered = await renderWithI18n(<SubViewLoadingSkeleton rows={5} />)
+    const status = rendered.container.querySelector('[role="status"]')
+    expect(status?.getAttribute('aria-busy')).toBe('true')
+    expect(rendered.container.querySelector('.panel-top-progress')).toBeTruthy()
+    expect(rendered.container.querySelectorAll('[data-loading-row="true"]')).toHaveLength(5)
+    expect(rendered.container.textContent).not.toContain('加载中...')
+    expect(rendered.container.innerHTML).not.toContain('gradient')
+    await rendered.unmount()
+  })
+
+  it.each(['table', 'dashboard', 'terminal', 'split'] as const)(
+    'renders PageLoadingSkeleton variant "%s" cleanly',
+    async (variant) => {
+      const rendered = await renderWithI18n(<PageLoadingSkeleton variant={variant} />)
+      const status = rendered.container.querySelector('[role="status"]')
+      expect(status?.getAttribute('aria-busy')).toBe('true')
+      expect(rendered.container.querySelector('.panel-top-progress')).toBeTruthy()
+      expect(rendered.container.textContent).not.toContain('加载中...')
+      expect(rendered.container.innerHTML).not.toContain('gradient')
+      if (variant === 'table' || variant === 'terminal') {
+        expect(rendered.container.querySelectorAll('[data-loading-row="true"]').length).toBeGreaterThan(0)
+      }
+      if (variant === 'split') {
+        expect(rendered.container.querySelectorAll('[data-loading-row="true"]')).toHaveLength(12)
+      }
+      await rendered.unmount()
+    },
+  )
 })

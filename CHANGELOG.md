@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.14 (2026-12-27)
+
+- **全局加载体验重构**：
+  - 移除空白画布 + 左上角 `加载中...` 占位，统一引入顶部 2px 纯单色不确定进度条（`.panel-top-progress`，延迟 90ms 淡入防闪烁，支持 `prefers-reduced-motion`）。
+  - 新增按页面结构匹配的 `PageLoadingSkeleton`（`table` / `dashboard` / `terminal` / `split` 四种变体）、`SubViewLoadingSkeleton` 与品牌冷启动页 `AppBootSplash`（`PanelLogo` + 细长单色轨道）。
+  - 升级 `LoadingCard` 为错落宽度的多列表格骨架，并在侧边栏悬停/聚焦/触摸时自动预加载目标路由块，减少切页等待。
+- **前端工具链与依赖升级**：
+  - 升级至 `vite@8.4.6`（迁移至 Rolldown 原生 `rolldownOptions.output.codeSplitting.groups`）、`@vitejs/plugin-react@6.4.0`、`@xterm/xterm@6.0.0`、`lucide-react@1.96.0`、`typescript-eslint@8.77.0`、`globals@17.15.1`（`typescript` 保持 `^6.0.3` 以兼容 `typescript-eslint` 与 AST 工具脚本）。
+  - 生产构建耗时缩短至 ~1.1s，主入口包体积由 464 KB 降至 **208.51 kB**（gzip `59.13 kB`）。
+- **稳定性与规范修复**：
+  - 包含 `nav.ts` 延迟切换标签回调的 `window` 存在性防护与 `dbclient/browser.go` 冗余 `fmt.Sprintf` 清理。
+
 ## v1.0.13 (2026-12-27)
 
 - **Schema v8 & v9 全量架构与功能升级**：

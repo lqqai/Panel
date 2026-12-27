@@ -15,6 +15,7 @@ import {
 } from '@heroui/react'
 import { X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
+import { PanelLogo } from './PanelLogo'
 
 export function StatusDot({ ok, warn }: { ok?: boolean; warn?: boolean }) {
   return (
@@ -286,6 +287,19 @@ export function HeroCheckbox({
   )
 }
 
+const LOADING_TITLE_WIDTHS = ['w-28', 'w-36', 'w-24', 'w-40', 'w-32', 'w-28', 'w-36', 'w-24']
+const LOADING_META_WIDTHS = ['w-20', 'w-16', 'w-24', 'w-20', 'w-14', 'w-24', 'w-16', 'w-20']
+const LOADING_VAL_WIDTHS = ['w-16', 'w-24', 'w-20', 'w-28', 'w-16', 'w-20', 'w-24', 'w-14']
+const LOADING_TERM_WIDTHS = ['w-2/5', 'w-3/5', 'w-1/2', 'w-4/5', 'w-2/3', 'w-1/3', 'w-3/4', 'w-1/2']
+
+export function TopLoadingBar() {
+  return (
+    <div aria-hidden="true" className="panel-top-progress">
+      <div className="panel-top-progress-bar" />
+    </div>
+  )
+}
+
 export function LoadingCard({
   rows = 6,
   className = '',
@@ -296,13 +310,217 @@ export function LoadingCard({
   return (
     <ViewportCard
       className={className}
-      bodyClassName="p-4 space-y-3"
-      header={<Skeleton className="h-4 w-36 rounded-md" />}
+      bodyClassName="p-0"
+      header={
+        <>
+          <div className="flex items-center gap-2.5">
+            <Skeleton className="h-4 w-28 rounded-md" />
+            <Skeleton className="h-4 w-12 rounded-full opacity-60" />
+          </div>
+          <Skeleton className="h-7 w-20 rounded-lg opacity-70" />
+        </>
+      }
     >
-      {Array.from({ length: rows }).map((_, i) => (
-        <Skeleton key={i} className="h-9 w-full rounded-lg" />
-      ))}
+      <div data-loading-rows className="flex flex-col">
+        <div className="px-4 sm:px-5 py-2.5 border-b border-[var(--border)] bg-[var(--surface-2)]/40 grid grid-cols-12 gap-3 items-center">
+          <div className="col-span-8 sm:col-span-4">
+            <Skeleton className="h-3 w-16 rounded" />
+          </div>
+          <div className="hidden sm:flex col-span-3">
+            <Skeleton className="h-3 w-14 rounded" />
+          </div>
+          <div className="hidden md:flex col-span-3">
+            <Skeleton className="h-3 w-20 rounded" />
+          </div>
+          <div className="col-span-4 sm:col-span-2 flex justify-end">
+            <Skeleton className="h-3 w-10 rounded" />
+          </div>
+        </div>
+        <div className="divide-y divide-[var(--border)]">
+          {Array.from({ length: rows }).map((_, i) => (
+            <div
+              key={i}
+              data-loading-row="true"
+              className="px-4 sm:px-5 py-3.5 grid grid-cols-12 gap-3 items-center"
+            >
+              <div className="col-span-8 sm:col-span-4 flex items-center gap-2.5 min-w-0">
+                <Skeleton className="h-2.5 w-2.5 rounded-full shrink-0 opacity-70" />
+                <Skeleton className={`h-3.5 ${LOADING_TITLE_WIDTHS[i % LOADING_TITLE_WIDTHS.length]} max-w-full rounded-md`} />
+              </div>
+              <div className="hidden sm:flex col-span-3 items-center">
+                <Skeleton className={`h-5 ${LOADING_META_WIDTHS[i % LOADING_META_WIDTHS.length]} rounded-full opacity-75`} />
+              </div>
+              <div className="hidden md:flex col-span-3 items-center">
+                <Skeleton className={`h-3.5 ${LOADING_VAL_WIDTHS[i % LOADING_VAL_WIDTHS.length]} rounded-md opacity-70`} />
+              </div>
+              <div className="col-span-4 sm:col-span-2 flex justify-end">
+                <Skeleton className="h-7 w-16 rounded-lg opacity-65" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </ViewportCard>
+  )
+}
+
+export function SubViewLoadingSkeleton({ rows = 6 }: { rows?: number }) {
+  const { t } = useI18n()
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={t('内容加载中', 'Loading content')}
+      className="flex-1 min-h-0 flex flex-col panel-skeleton-enter"
+    >
+      <TopLoadingBar />
+      <span className="sr-only">{t('内容加载中', 'Loading content')}</span>
+      <LoadingCard rows={rows} />
+    </div>
+  )
+}
+
+function ToolbarSkeleton({ tabs = 4 }: { tabs?: number }) {
+  const tabWidths = ['w-16', 'w-14', 'w-18', 'w-14', 'w-16']
+  return (
+    <PageToolbar>
+      <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] max-w-full overflow-hidden">
+        {Array.from({ length: tabs }).map((_, i) => (
+          <Skeleton
+            key={i}
+            className={`h-8 ${tabWidths[i % tabWidths.length]} rounded-xl ${i === 0 ? 'opacity-100' : 'opacity-55'}`}
+          />
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <Skeleton className="h-8 w-20 rounded-xl opacity-70" />
+        <Skeleton className="h-8 w-24 rounded-xl opacity-85" />
+      </div>
+    </PageToolbar>
+  )
+}
+
+export function PageLoadingSkeleton({
+  variant = 'table',
+}: {
+  variant?: 'table' | 'dashboard' | 'terminal' | 'split'
+}) {
+  const { t } = useI18n()
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={t('页面加载中', 'Loading view')}
+      className="md:h-full flex flex-col min-h-0"
+    >
+      <TopLoadingBar />
+      <span className="sr-only">{t('页面加载中', 'Loading view')}</span>
+      <PageShell className="panel-skeleton-enter">
+        {variant === 'dashboard' && (
+          <>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Card
+                  key={i}
+                  className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-2xl p-4 shadow-xs gap-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Skeleton className="h-3 w-16 rounded opacity-70" />
+                    <Skeleton className="h-6 w-6 rounded-lg opacity-60" />
+                  </div>
+                  <Skeleton className="h-7 w-24 rounded-md" />
+                  <Skeleton className="h-2 w-full rounded-full opacity-55" />
+                </Card>
+              ))}
+            </div>
+            <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <ViewportCard
+                className="lg:col-span-8 min-h-[260px]"
+                bodyClassName="p-5 flex flex-col justify-between gap-4"
+                header={
+                  <>
+                    <Skeleton className="h-4 w-32 rounded-md" />
+                    <Skeleton className="h-7 w-28 rounded-xl opacity-70" />
+                  </>
+                }
+              >
+                <Skeleton className="flex-1 min-h-[160px] w-full rounded-xl opacity-55" />
+                <div className="flex items-center gap-4">
+                  <Skeleton className="h-3 w-20 rounded opacity-60" />
+                  <Skeleton className="h-3 w-20 rounded opacity-60" />
+                  <Skeleton className="h-3 w-20 rounded opacity-60" />
+                </div>
+              </ViewportCard>
+              <div className="lg:col-span-4 min-h-[260px] flex flex-col">
+                <LoadingCard rows={5} />
+              </div>
+            </div>
+          </>
+        )}
+
+        {variant === 'split' && (
+          <>
+            <ToolbarSkeleton tabs={3} />
+            <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <LoadingCard rows={6} />
+              <LoadingCard rows={6} />
+            </div>
+          </>
+        )}
+
+        {variant === 'terminal' && (
+          <>
+            <ToolbarSkeleton tabs={3} />
+            <ViewportCard
+              className="min-h-[320px]"
+              bodyClassName="p-5 space-y-3"
+              header={
+                <>
+                  <div className="flex items-center gap-2">
+                    <Skeleton className="h-7 w-28 rounded-lg" />
+                    <Skeleton className="h-7 w-24 rounded-lg opacity-60" />
+                  </div>
+                  <Skeleton className="h-7 w-20 rounded-lg opacity-70" />
+                </>
+              }
+            >
+              {LOADING_TERM_WIDTHS.map((w, i) => (
+                <div key={i} data-loading-row="true" className="flex items-center gap-2.5">
+                  <Skeleton className="h-3.5 w-3.5 rounded shrink-0 opacity-60" />
+                  <Skeleton className={`h-3.5 ${w} rounded-md opacity-75`} />
+                </div>
+              ))}
+            </ViewportCard>
+          </>
+        )}
+
+        {variant === 'table' && (
+          <>
+            <ToolbarSkeleton tabs={4} />
+            <LoadingCard rows={6} />
+          </>
+        )}
+      </PageShell>
+    </div>
+  )
+}
+
+export function AppBootSplash() {
+  const { t } = useI18n()
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={t('正在初始化面板', 'Initializing Panel')}
+      className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)] flex flex-col items-center justify-center gap-4 px-6 select-none panel-skeleton-enter"
+    >
+      <PanelLogo size={40} />
+      <div className="text-[12px] font-semibold tracking-[0.24em] uppercase text-[var(--text)]">PANEL</div>
+      <div className="panel-boot-track" aria-hidden="true">
+        <div className="panel-boot-bar" />
+      </div>
+      <span className="sr-only">{t('正在初始化面板', 'Initializing Panel')}</span>
+    </div>
   )
 }
 

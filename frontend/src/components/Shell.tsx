@@ -106,6 +106,7 @@ export interface NodeSummary {
 export function Shell({
   activeNav,
   onSelectNav,
+  onPrefetchNav,
   skin,
   onToggleSkin,
   username,
@@ -119,6 +120,7 @@ export function Shell({
 }: {
   activeNav: NavKey
   onSelectNav: (nav: NavKey) => void
+  onPrefetchNav?: (nav: NavKey) => void
   skin: 'white' | 'black'
   onToggleSkin: (s: 'white' | 'black') => void
   username: string
@@ -980,6 +982,8 @@ export function Shell({
                     {!isGroupClosed && (
                       <button
                         onClick={() => onSelectNav(item.key)}
+                        onMouseEnter={() => onPrefetchNav?.(item.key)}
+                        onFocus={() => onPrefetchNav?.(item.key)}
                         title={isSimple && item.key === 'network' ? t('工具', 'Tools') : t(item.label, item.labelEn)}
                         className={`w-full flex items-center gap-3 px-3 ${isSimple ? 'py-2.5 text-[14px]' : 'py-1.5 text-[13px]'} leading-5 rounded-xl font-medium transition-all cursor-pointer ${
                           active
@@ -1199,6 +1203,7 @@ export function Shell({
                           onSelectNav(item.key)
                           setMobileNavOpen(false)
                         }}
+                        onTouchStart={() => onPrefetchNav?.(item.key)}
                         className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[14px] font-medium transition-all cursor-pointer ${
                           active
                             ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-sm'
@@ -1339,6 +1344,7 @@ export function Shell({
             <button
               key={item.key}
               onClick={() => onSelectNav(item.key)}
+              onTouchStart={() => onPrefetchNav?.(item.key)}
               className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer ${
                 active ? 'text-[var(--text)] font-semibold' : 'text-[var(--text-subtle)]'
               }`}

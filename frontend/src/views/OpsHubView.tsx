@@ -1,8 +1,7 @@
 import { Suspense, lazy } from 'react'
-import { Spinner } from '@heroui/react'
 import { useI18n } from '../lib/i18n'
 import { useHashTab } from '../lib/nav'
-import { HeroTabs, PageShell, PageToolbar } from '../components/UiPrimitives'
+import { HeroTabs, PageShell, PageToolbar, SubViewLoadingSkeleton } from '../components/UiPrimitives'
 
 const MonitorsView = lazy(() => import('./MonitorsView').then((m) => ({ default: m.MonitorsView })))
 const BackupsView = lazy(() => import('./BackupsView').then((m) => ({ default: m.BackupsView })))
@@ -34,13 +33,6 @@ export function OpsHubView({
     'security',
   ])
 
-  const fallback = (
-    <div className="flex items-center gap-2 mono text-[12px] text-[var(--text-subtle)] p-6">
-      <Spinner size="sm" color="current" />
-      <span>{t('加载中...', 'Loading...')}</span>
-    </div>
-  )
-
   return (
     <PageShell>
       <PageToolbar>
@@ -60,7 +52,7 @@ export function OpsHubView({
         />
       </PageToolbar>
 
-      <Suspense fallback={fallback}>
+      <Suspense fallback={<SubViewLoadingSkeleton />}>
         {tab === 'uptime' && <MonitorsView toast={toast} role={role} embeddedGroup="uptime" />}
         {tab === 'alerts' && <MonitorsView toast={toast} role={role} embeddedGroup="alerts" />}
         {tab === 'automation' && <AutomationDomainsPanel mode="automation" toast={toast} isViewer={role === 'viewer'} />}

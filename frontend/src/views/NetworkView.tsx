@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { Button, Card, Chip, Input, Label, Spinner, TextArea } from '@heroui/react'
+import { Button, Card, Chip, Input, Label, TextArea } from '@heroui/react'
 import { api, copyText, fmtBytes, getCached } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useUiMode } from '../lib/uiMode'
@@ -27,6 +27,7 @@ import {
   HeroTabs,
   LoadingCard,
   Modal,
+  PageLoadingSkeleton,
   PageShell,
   PageToolbar,
   StatusDot,
@@ -370,7 +371,7 @@ export function NetworkView({ toast, role = 'admin' }: { toast: (m: string, err?
 
   if (isSimple) {
     return (
-      <Suspense fallback={<div className="flex items-center gap-2 mono text-[12px] text-[var(--text-subtle)] p-6"><Spinner size="sm" color="current" /><span>{t('加载中...', 'Loading...')}</span></div>}>
+      <Suspense fallback={<PageLoadingSkeleton variant="table" />}>
         <ToolsView toast={toast} role={role} />
       </Suspense>
     )

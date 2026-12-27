@@ -1325,7 +1325,6 @@ export function SettingsView({
             setUninstallModal={setUninstallModal}
             toast={toast}
           />
-          <SettingsEnterprisePanel mode="iac" toast={toast} />
           <SettingsPluginsPanel toast={toast} />
         </div>
       )}

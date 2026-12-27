@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Input, Label, TextArea } from '@heroui/react'
+import { Button, Input, Label } from '@heroui/react'
 import { api, copyText } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { HeroSelect, StatusDot, ViewportCard } from '../UiPrimitives'
@@ -26,7 +26,7 @@ export function SettingsEnterprisePanel({
   mode,
   toast,
 }: {
-  mode: 'sso' | 'iac' | 'ai-extra'
+  mode: 'sso' | 'ai-extra'
   toast: (m: string, err?: boolean) => void
 }) {
   const { t } = useI18n()
@@ -36,7 +36,6 @@ export function SettingsEnterprisePanel({
   const [ssoIssuer, setSsoIssuer] = useState('')
   const [ssoClientId, setSsoClientId] = useState('')
   const [ssoSecret, setSsoSecret] = useState('')
-  const [iacText, setIacText] = useState('')
   const [playbooks, setPlaybooks] = useState<PlaybookItem[]>([])
 
   const load = async () => {
@@ -57,29 +56,31 @@ export function SettingsEnterprisePanel({
   if (mode === 'sso') {
     return (
       <div className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-2 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
           <div>
-            <Label className="text-[11px]">{t('名称', 'Name')}</Label>
-            <Input value={ssoName} onChange={(e) => setSsoName(e.target.value)} placeholder="Authentik" />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('名称', 'Name')}</Label>
+            <Input className="h-8 w-full" value={ssoName} onChange={(e) => setSsoName(e.target.value)} placeholder="Authentik" />
           </div>
           <div>
-            <Label className="text-[11px]">{t('协议', 'Protocol')}</Label>
-            <HeroSelect value={ssoProto} onChange={setSsoProto} options={[{ value: 'oidc', label: 'OIDC / OAuth2' }, { value: 'ldap', label: 'LDAPv3' }]} />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('协议', 'Protocol')}</Label>
+            <HeroSelect size="sm" value={ssoProto} onChange={setSsoProto} options={[{ value: 'oidc', label: 'OIDC / OAuth2' }, { value: 'ldap', label: 'LDAPv3' }]} />
           </div>
           <div>
-            <Label className="text-[11px]">{ssoProto === 'oidc' ? 'Issuer URL' : 'LDAP URL'}</Label>
-            <Input value={ssoIssuer} onChange={(e) => setSsoIssuer(e.target.value)} placeholder={ssoProto === 'oidc' ? 'https://auth.example.com' : 'ldaps://ldap.example.com'} />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{ssoProto === 'oidc' ? 'Issuer URL' : 'LDAP URL'}</Label>
+            <Input className="h-8 w-full mono" value={ssoIssuer} onChange={(e) => setSsoIssuer(e.target.value)} placeholder={ssoProto === 'oidc' ? 'https://auth.example.com' : 'ldaps://ldap.example.com'} />
           </div>
           <div>
-            <Label className="text-[11px]">{ssoProto === 'oidc' ? 'Client ID' : 'Base DN'}</Label>
-            <Input value={ssoClientId} onChange={(e) => setSsoClientId(e.target.value)} />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{ssoProto === 'oidc' ? 'Client ID' : 'Base DN'}</Label>
+            <Input className="h-8 w-full mono" value={ssoClientId} onChange={(e) => setSsoClientId(e.target.value)} />
           </div>
           <div>
-            <Label className="text-[11px]">{ssoProto === 'oidc' ? 'Client Secret' : 'Bind Pass'}</Label>
-            <Input type="password" value={ssoSecret} onChange={(e) => setSsoSecret(e.target.value)} />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{ssoProto === 'oidc' ? 'Client Secret' : 'Bind Pass'}</Label>
+            <Input className="h-8 w-full mono" type="password" value={ssoSecret} onChange={(e) => setSsoSecret(e.target.value)} />
           </div>
           <Button
             size="sm"
+            variant="primary"
+            className="h-8"
             onPress={async () => {
               try {
                 const payload =
@@ -101,6 +102,7 @@ export function SettingsEnterprisePanel({
         </div>
 
         <ViewportCard header={<span className="text-[13px] font-semibold">{t('已配置 SSO 登录源', 'Configured SSO Providers')}</span>}>
+          <div className="table-wrap">
           <table className="panel-table">
             <thead>
               <tr>
@@ -144,70 +146,8 @@ export function SettingsEnterprisePanel({
               )}
             </tbody>
           </table>
+          </div>
         </ViewportCard>
-      </div>
-    )
-  }
-
-  if (mode === 'iac') {
-    return (
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-[14px] font-semibold">{t('配置即代码（IaC）', 'Configuration as Code (IaC)')}</div>
-            <div className="text-[12px] text-[var(--text-subtle)]">
-              {t('导出脱敏声明式 JSON 快照（节点资产/域名监控/自动化/AI 剧本），支持 Dry-Run 预检差异后应用。', 'Export secret-free declarative config bundle and preview diffs via dry-run before applying.')}
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onPress={async () => {
-                const res = await api<Record<string, unknown>>('/api/v1/iac/export')
-                setIacText(JSON.stringify(res, null, 2))
-                toast(t('已导出当前配置', 'Exported current configuration'))
-              }}
-            >
-              {t('导出快照', 'Export')}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onPress={async () => {
-                try {
-                  const res = await api<{ diffs: unknown[] }>('/api/v1/iac/apply', {
-                    method: 'POST',
-                    body: JSON.stringify({ dry_run: true, bundle: JSON.parse(iacText) }),
-                  })
-                  toast(t('预检完成，变更项: {n}', 'Dry-run complete, changes: {n}', { n: (res.diffs || []).length }))
-                } catch (e) {
-                  toast((e as Error).message, true)
-                }
-              }}
-            >
-              {t('预检 Diff', 'Dry-Run')}
-            </Button>
-            <Button
-              size="sm"
-              onPress={async () => {
-                try {
-                  await api('/api/v1/iac/apply', {
-                    method: 'POST',
-                    headers: { 'X-Confirm-Action': 'true' },
-                    body: JSON.stringify({ dry_run: false, bundle: JSON.parse(iacText) }),
-                  })
-                  toast(t('配置已应用', 'Configuration applied'))
-                } catch (e) {
-                  toast((e as Error).message, true)
-                }
-              }}
-            >
-              {t('正式应用', 'Apply')}
-            </Button>
-          </div>
-        </div>
-        <TextArea rows={10} value={iacText} onChange={(e) => setIacText(e.target.value)} className="mono text-[12px]" placeholder='{"version":"1.1", ...}' />
       </div>
     )
   }
@@ -250,6 +190,7 @@ export function SettingsEnterprisePanel({
       </div>
 
       <ViewportCard header={<span className="text-[13px] font-semibold">{t('多节点 AI 巡检剧本', 'Fleet AI Inspection Playbooks')}</span>}>
+        <div className="table-wrap">
         <table className="panel-table">
           <thead>
             <tr>
@@ -285,6 +226,7 @@ export function SettingsEnterprisePanel({
             ))}
           </tbody>
         </table>
+        </div>
       </ViewportCard>
     </div>
   )

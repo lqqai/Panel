@@ -103,14 +103,15 @@ export function BackupExtensionsPanel({
         </div>
 
         {!isViewer && (
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-2 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
             <div>
-              <Label className="text-[11px]">{t('仓库名称', 'Repo Name')}</Label>
-              <Input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="nas-restic" />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('仓库名称', 'Repo Name')}</Label>
+              <Input className="h-8 w-full" value={rName} onChange={(e) => setRName(e.target.value)} placeholder="nas-restic" />
             </div>
             <div>
-              <Label className="text-[11px]">{t('引擎', 'Engine')}</Label>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('引擎', 'Engine')}</Label>
               <HeroSelect
+                size="sm"
                 value={rEngine}
                 onChange={setREngine}
                 options={[
@@ -120,15 +121,17 @@ export function BackupExtensionsPanel({
               />
             </div>
             <div>
-              <Label className="text-[11px]">{t('仓库 URI', 'Repo URI')}</Label>
-              <Input value={rUri} onChange={(e) => setRUri(e.target.value)} placeholder="s3:https://.../repo" />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('仓库 URI', 'Repo URI')}</Label>
+              <Input className="h-8 w-full mono" value={rUri} onChange={(e) => setRUri(e.target.value)} placeholder="s3:https://.../repo" />
             </div>
             <div>
-              <Label className="text-[11px]">{t('仓库密码', 'Password')}</Label>
-              <Input type="password" value={rPass} onChange={(e) => setRPass(e.target.value)} placeholder="••••••" />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('仓库密码', 'Password')}</Label>
+              <Input className="h-8 w-full mono" type="password" value={rPass} onChange={(e) => setRPass(e.target.value)} placeholder="••••••" />
             </div>
             <Button
               size="sm"
+              variant="primary"
+              className="h-8"
               onPress={async () => {
                 try {
                   await api('/api/v1/backups/incremental/repos', {
@@ -150,6 +153,7 @@ export function BackupExtensionsPanel({
         )}
 
         <ViewportCard header={<span className="text-[13px] font-semibold">{t('Restic / Kopia 增量去重仓库', 'Restic / Kopia Incremental Repositories')}</span>}>
+          <div className="table-wrap">
           <table className="panel-table">
             <thead>
               <tr>
@@ -235,6 +239,7 @@ export function BackupExtensionsPanel({
               )}
             </tbody>
           </table>
+          </div>
         </ViewportCard>
       </div>
     )
@@ -256,34 +261,37 @@ export function BackupExtensionsPanel({
             label={t('启用自动容灾', 'Enable Auto DR')}
           />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <div>
-            <Label className="text-[11px]">{t('目标存储', 'Storage Target')}</Label>
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('目标存储', 'Storage Target')}</Label>
             <HeroSelect
+              size="sm"
               value={drCfg.storage_id || '__default__'}
               onChange={(v) => setDrCfg({ ...drCfg, storage_id: v === '__default__' ? '' : v })}
               options={[{ value: '__default__', label: t('默认存储', 'Default') }, ...storages.map((s) => ({ value: s.id, label: `${s.name} (${s.type})` }))]}
             />
           </div>
           <div>
-            <Label className="text-[11px]">{t('间隔（小时）', 'Interval (hours)')}</Label>
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('间隔（小时）', 'Interval (hours)')}</Label>
             <Input
+              className="h-8 w-full mono"
               type="number"
               value={String(drCfg.interval_hours)}
               onChange={(e) => setDrCfg({ ...drCfg, interval_hours: Number(e.target.value) || 24 })}
             />
           </div>
           <div>
-            <Label className="text-[11px]">{t('保留份数', 'Keep Count')}</Label>
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('保留份数', 'Keep Count')}</Label>
             <Input
+              className="h-8 w-full mono"
               type="number"
               value={String(drCfg.keep)}
               onChange={(e) => setDrCfg({ ...drCfg, keep: Number(e.target.value) || 7 })}
             />
           </div>
           <div>
-            <Label className="text-[11px]">{drCfg.has_passphrase ? t('更新恢复口令（留空保持不变）', 'New Passphrase (optional)') : t('恢复口令（至少 8 位）', 'Passphrase (min 8 chars)')}</Label>
-            <Input type="password" value={drPass} onChange={(e) => setDrPass(e.target.value)} placeholder="••••••••" />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{drCfg.has_passphrase ? t('更新恢复口令（留空保持不变）', 'New Passphrase (optional)') : t('恢复口令（至少 8 位）', 'Passphrase (min 8 chars)')}</Label>
+            <Input className="h-8 w-full mono" type="password" value={drPass} onChange={(e) => setDrPass(e.target.value)} placeholder="••••••••" />
           </div>
         </div>
         {!isViewer && (
@@ -326,6 +334,7 @@ export function BackupExtensionsPanel({
       </div>
 
       <ViewportCard header={<span className="text-[13px] font-semibold">{t('容灾备份记录', 'DR Backup History')}</span>}>
+        <div className="table-wrap">
         <table className="panel-table">
           <thead>
             <tr>
@@ -356,6 +365,7 @@ export function BackupExtensionsPanel({
             )}
           </tbody>
         </table>
+        </div>
       </ViewportCard>
     </div>
   )

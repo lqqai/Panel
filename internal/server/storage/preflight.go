@@ -52,11 +52,16 @@ func CheckDiskPreflight(dir string, estimatedBytes, minFreeBytes int64) (DiskPre
 		res.Message = fmt.Sprintf("insufficient disk space in %s: free %d MiB < required %d MiB", dir, du.Free>>20, required>>20)
 		return res, fmt.Errorf("%s", res.Message)
 	}
+	tmpReq := required
+	const maxTmpProbeReq = int64(64) << 20
+	if tmpReq > maxTmpProbeReq {
+		tmpReq = maxTmpProbeReq
+	}
 	if tmpU, terr := gdisk.Usage(res.TmpDir); terr == nil {
 		res.TmpFreeBytes = tmpU.Free
-		if tmpU.Free < uint64(required) {
+		if tmpU.Free < uint64(tmpReq) {
 			res.OK = false
-			res.Message = fmt.Sprintf("insufficient temp disk space in %s: free %d MiB < required %d MiB", res.TmpDir, tmpU.Free>>20, required>>20)
+			res.Message = fmt.Sprintf("insufficient temp disk space in %s: free %d MiB < required %d MiB", res.TmpDir, tmpU.Free>>20, tmpReq>>20)
 			return res, fmt.Errorf("%s", res.Message)
 		}
 	}

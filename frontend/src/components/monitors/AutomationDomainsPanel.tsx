@@ -93,14 +93,15 @@ export function AutomationDomainsPanel({
         )}
 
         {!isViewer && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
             <div>
-              <Label className="text-[11px]">{t('规则名称', 'Rule Name')}</Label>
-              <Input value={rName} onChange={(e) => setRName(e.target.value)} placeholder={t('月流量 95% 熔断', 'Traffic 95% breaker')} />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('规则名称', 'Rule Name')}</Label>
+              <Input className="h-8 w-full" value={rName} onChange={(e) => setRName(e.target.value)} placeholder={t('月流量 95% 熔断', 'Traffic 95% breaker')} />
             </div>
             <div>
-              <Label className="text-[11px]">{t('触发事件', 'Trigger')}</Label>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('触发事件', 'Trigger')}</Label>
               <HeroSelect
+                size="sm"
                 value={rTrigger}
                 onChange={setRTrigger}
                 options={[
@@ -114,8 +115,9 @@ export function AutomationDomainsPanel({
               />
             </div>
             <div>
-              <Label className="text-[11px]">{t('执行动作', 'Action')}</Label>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('执行动作', 'Action')}</Label>
               <HeroSelect
+                size="sm"
                 value={rAction}
                 onChange={setRAction}
                 options={[
@@ -150,6 +152,7 @@ export function AutomationDomainsPanel({
         )}
 
         <ViewportCard header={<span className="text-[13px] font-semibold">{t('事件驱动自动化剧本（Runbooks）', 'Event-Driven Automation Runbooks')}</span>}>
+          <div className="table-wrap">
           <table className="panel-table">
             <thead>
               <tr>
@@ -209,6 +212,7 @@ export function AutomationDomainsPanel({
               )}
             </tbody>
           </table>
+          </div>
         </ViewportCard>
       </div>
     )
@@ -217,17 +221,19 @@ export function AutomationDomainsPanel({
   return (
     <div className="space-y-4">
       {!isViewer && (
-        <div className="flex flex-wrap gap-2 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+        <div className="flex flex-wrap gap-2.5 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
           <div className="flex-1 min-w-[200px]">
-            <Label className="text-[11px]">{t('域名', 'Domain')}</Label>
-            <Input value={domInput} onChange={(e) => setDomInput(e.target.value)} placeholder="example.com" />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('域名', 'Domain')}</Label>
+            <Input className="h-8 w-full mono" value={domInput} onChange={(e) => setDomInput(e.target.value)} placeholder="example.com" />
           </div>
           <div className="w-28">
-            <Label className="text-[11px]">{t('预警天数', 'Warn Days')}</Label>
-            <Input type="number" value={warnDays} onChange={(e) => setWarnDays(e.target.value)} />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('预警天数', 'Warn Days')}</Label>
+            <Input className="h-8 w-full mono" type="number" value={warnDays} onChange={(e) => setWarnDays(e.target.value)} />
           </div>
           <Button
             size="sm"
+            variant="primary"
+            className="h-8"
             onPress={async () => {
               try {
                 await api('/api/v1/monitors/domains', {
@@ -248,6 +254,7 @@ export function AutomationDomainsPanel({
       )}
 
       <ViewportCard header={<span className="text-[13px] font-semibold">{t('域名 WHOIS / RDAP 到期监控', 'Domain WHOIS / RDAP Expiry Monitors')}</span>}>
+        <div className="table-wrap">
         <table className="panel-table">
           <thead>
             <tr>
@@ -308,6 +315,7 @@ export function AutomationDomainsPanel({
             )}
           </tbody>
         </table>
+        </div>
       </ViewportCard>
     </div>
   )

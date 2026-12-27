@@ -35,29 +35,31 @@ export function StreamProxiesTab({ toast, isViewer }: { toast: (m: string, err?:
   return (
     <div className="space-y-4">
       {!isViewer && (
-        <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
           <div>
-            <Label className="text-[11px]">{t('名称', 'Name')}</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="pg-proxy" />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('名称', 'Name')}</Label>
+            <Input className="h-8 w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="pg-proxy" />
           </div>
           <div>
-            <Label className="text-[11px]">{t('监听端口', 'Listen Port')}</Label>
-            <Input type="number" value={port} onChange={(e) => setPort(e.target.value)} />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('监听端口', 'Listen Port')}</Label>
+            <Input className="h-8 w-full mono" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
           </div>
           <div>
-            <Label className="text-[11px]">{t('协议', 'Protocol')}</Label>
-            <HeroSelect value={proto} onChange={setProto} options={[{ value: 'tcp', label: 'TCP' }, { value: 'udp', label: 'UDP' }, { value: 'sni', label: 'SNI' }]} />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('协议', 'Protocol')}</Label>
+            <HeroSelect size="sm" value={proto} onChange={setProto} options={[{ value: 'tcp', label: 'TCP' }, { value: 'udp', label: 'UDP' }, { value: 'sni', label: 'SNI' }]} />
           </div>
           <div>
-            <Label className="text-[11px]">{t('后端地址 (逗号分隔)', 'Upstreams (csv)')}</Label>
-            <Input value={upstream} onChange={(e) => setUpstream(e.target.value)} placeholder="10.0.0.2:5432" />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('后端地址 (逗号分隔)', 'Upstreams (csv)')}</Label>
+            <Input className="h-8 w-full mono" value={upstream} onChange={(e) => setUpstream(e.target.value)} placeholder="10.0.0.2:5432" />
           </div>
           <div>
-            <Label className="text-[11px]">{t('调度', 'LB Method')}</Label>
-            <HeroSelect value={lb} onChange={setLb} options={[{ value: 'round_robin', label: 'Round Robin' }, { value: 'least_conn', label: 'Least Conn' }, { value: 'hash', label: 'IP Hash' }]} />
+            <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('调度', 'LB Method')}</Label>
+            <HeroSelect size="sm" value={lb} onChange={setLb} options={[{ value: 'round_robin', label: 'Round Robin' }, { value: 'least_conn', label: 'Least Conn' }, { value: 'hash', label: 'IP Hash' }]} />
           </div>
           <Button
             size="sm"
+            variant="primary"
+            className="h-8"
             onPress={async () => {
               try {
                 const upstreams = upstream
@@ -83,6 +85,7 @@ export function StreamProxiesTab({ toast, isViewer }: { toast: (m: string, err?:
       )}
 
       <ViewportCard header={<span className="text-[13px] font-semibold">{t('Nginx 四层 Stream 代理（TCP / UDP / SNI）', 'Nginx L4 Stream Proxies')}</span>}>
+        <div className="table-wrap">
         <table className="panel-table">
           <thead>
             <tr>
@@ -126,6 +129,7 @@ export function StreamProxiesTab({ toast, isViewer }: { toast: (m: string, err?:
             )}
           </tbody>
         </table>
+        </div>
       </ViewportCard>
     </div>
   )

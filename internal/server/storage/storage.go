@@ -220,15 +220,6 @@ func copyFile(src, dst string) error {
 	return cerr
 }
 
-// s3SignAndDo performs AWS Signature V4 S3 requests cleanly with stdlib crypto.
-func s3SignAndDo(st *store.Store, method, rawURL, filePath, region, accessKey, secretKey string) error {
-	return s3SignAndDoCreds(st, method, rawURL, filePath, S3Credentials{
-		AccessKey: accessKey,
-		SecretKey: secretKey,
-		Region:    region,
-	})
-}
-
 func s3SignAndDoCreds(st *store.Store, method, rawURL, filePath string, creds S3Credentials) error {
 	u, err := url.Parse(rawURL)
 	if err != nil {

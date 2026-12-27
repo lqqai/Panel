@@ -156,7 +156,7 @@ export function LogExtensionsModal({
         <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-2">
             <div className="w-36">
-              <Label className="text-[11px]">{t('来源类型', 'Source Type')}</Label>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('来源类型', 'Source Type')}</Label>
               <HeroSelect
                 size="sm"
                 value={srcType}
@@ -170,8 +170,9 @@ export function LogExtensionsModal({
               />
             </div>
             <div className="flex-1 min-w-[180px]">
-              <Label className="text-[11px]">{t('来源名称 / 路径', 'Source Name / Path')}</Label>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('来源名称 / 路径', 'Source Name / Path')}</Label>
               <Input
+                className="h-8 w-full mono"
                 value={srcName}
                 onChange={(e) => setSrcName(e.target.value)}
                 placeholder={srcType === 'nginx' ? '/var/log/nginx/error.log' : srcType === 'systemd' ? 'nginx.service' : 'my-container'}
@@ -204,8 +205,8 @@ export function LogExtensionsModal({
         <div className="space-y-3">
           <div className="flex gap-2 items-end">
             <div className="flex-1">
-              <Label className="text-[11px]">{t('将当前筛选条件保存为', 'Save current filters as')}</Label>
-              <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder={t('例如：最近 1h 错误日志', 'e.g. Errors last 1h')} />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('将当前筛选条件保存为', 'Save current filters as')}</Label>
+              <Input className="h-8 w-full" value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder={t('例如：最近 1h 错误日志', 'e.g. Errors last 1h')} />
             </div>
             <Button
               size="sm"
@@ -228,7 +229,7 @@ export function LogExtensionsModal({
               {t('保存当前', 'Save Current')}
             </Button>
           </div>
-          <div className="max-h-72 overflow-auto border border-[var(--border)] rounded-xl">
+          <div className="max-h-72 overflow-auto border border-[var(--border)] rounded-xl table-wrap">
             <table className="panel-table">
               <thead>
                 <tr>
@@ -282,17 +283,17 @@ export function LogExtensionsModal({
 
       {mode === 'alerts' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
             <div>
-              <Label className="text-[11px]">{t('规则名', 'Rule Name')}</Label>
-              <Input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="502 spike" />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('规则名', 'Rule Name')}</Label>
+              <Input className="h-8 w-full" value={rName} onChange={(e) => setRName(e.target.value)} placeholder="502 spike" />
             </div>
             <div>
-              <Label className="text-[11px]">{t('关键字/正则', 'Pattern')}</Label>
-              <Input value={rPattern} onChange={(e) => setRPattern(e.target.value)} placeholder="OOM|502" />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('关键字/正则', 'Pattern')}</Label>
+              <Input className="h-8 w-full mono" value={rPattern} onChange={(e) => setRPattern(e.target.value)} placeholder="OOM|502" />
             </div>
             <div>
-              <Label className="text-[11px]">{t('最低级别', 'Level')}</Label>
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('最低级别', 'Level')}</Label>
               <HeroSelect
                 size="sm"
                 value={rLevel}
@@ -305,16 +306,17 @@ export function LogExtensionsModal({
               />
             </div>
             <div>
-              <Label className="text-[11px]">{t('窗口秒', 'Window s')}</Label>
-              <Input type="number" value={rWin} onChange={(e) => setRWin(e.target.value)} />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('窗口秒', 'Window s')}</Label>
+              <Input className="h-8 w-full mono" type="number" value={rWin} onChange={(e) => setRWin(e.target.value)} />
             </div>
             <div>
-              <Label className="text-[11px]">{t('阈值次', 'Threshold')}</Label>
-              <Input type="number" value={rThresh} onChange={(e) => setRThresh(e.target.value)} />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('阈值次', 'Threshold')}</Label>
+              <Input className="h-8 w-full mono" type="number" value={rThresh} onChange={(e) => setRThresh(e.target.value)} />
             </div>
             <Button
               size="sm"
               variant="primary"
+              className="h-8"
               onPress={async () => {
                 if (!rName.trim() || !rPattern.trim()) return
                 try {
@@ -346,7 +348,7 @@ export function LogExtensionsModal({
             </div>
           </div>
 
-          <div className="max-h-64 overflow-auto border border-[var(--border)] rounded-xl">
+          <div className="max-h-64 overflow-auto border border-[var(--border)] rounded-xl table-wrap">
             <table className="panel-table">
               <thead>
                 <tr>

@@ -51,7 +51,7 @@ export function ZeroTrustTab({ toast, isViewer }: { toast: (m: string, err?: boo
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5">
             <div className="text-[13px] font-semibold">{t('站点 Forward Auth 零信任策略', 'Site Forward Auth Policy')}</div>
-            <Input value={dom} onChange={(e) => setDom(e.target.value)} placeholder="app.example.com" />
+            <Input className="h-8 w-full mono" value={dom} onChange={(e) => setDom(e.target.value)} placeholder="app.example.com" />
             <HeroCheckbox checked={req2FA} onChange={setReq2FA} label={t('强制要求 2FA / TOTP 会话', 'Require 2FA / TOTP session')} />
             <Button
               size="sm"
@@ -77,14 +77,14 @@ export function ZeroTrustTab({ toast, isViewer }: { toast: (m: string, err?: boo
 
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5">
             <div className="text-[13px] font-semibold">{t('免 root 用户态穿透隧道（Pangolin 思路）', 'Rootless User-Space Reverse Tunnel')}</div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <Label className="text-[11px]">{t('隧道名', 'Name')}</Label>
-                <Input value={tunName} onChange={(e) => setTunName(e.target.value)} placeholder="home-jellyfin" />
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('隧道名', 'Name')}</Label>
+                <Input className="h-8 w-full" value={tunName} onChange={(e) => setTunName(e.target.value)} placeholder="home-jellyfin" />
               </div>
               <div>
-                <Label className="text-[11px]">{t('内网目标', 'Origin Target')}</Label>
-                <Input value={tunTarget} onChange={(e) => setTunTarget(e.target.value)} placeholder="127.0.0.1:8096" />
+                <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('内网目标', 'Origin Target')}</Label>
+                <Input className="h-8 w-full mono" value={tunTarget} onChange={(e) => setTunTarget(e.target.value)} placeholder="127.0.0.1:8096" />
               </div>
             </div>
             <Button
@@ -121,6 +121,7 @@ export function ZeroTrustTab({ toast, isViewer }: { toast: (m: string, err?: boo
       )}
 
       <ViewportCard header={<span className="text-[13px] font-semibold">{t('已配置策略与穿透隧道', 'Policies & Active Tunnels')}</span>}>
+        <div className="table-wrap">
         <table className="panel-table">
           <thead>
             <tr>
@@ -167,6 +168,7 @@ export function ZeroTrustTab({ toast, isViewer }: { toast: (m: string, err?: boo
             )}
           </tbody>
         </table>
+        </div>
       </ViewportCard>
     </div>
   )

@@ -58,12 +58,12 @@ export function MeshVpnTab({ toast, isViewer }: { toast: (m: string, err?: boole
               {!isViewer && e.installed && e.engine === 'tailscale' && (
                 <div className="space-y-2">
                   <div>
-                    <Label className="text-[11px]">{t('控制端 URL（Headscale 可选）', 'Login Server (optional)')}</Label>
-                    <Input value={loginServer} onChange={(ev) => setLoginServer(ev.target.value)} placeholder="https://headscale.example.com" />
+                    <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('控制端 URL（Headscale 可选）', 'Login Server (optional)')}</Label>
+                    <Input className="h-8 w-full mono" value={loginServer} onChange={(ev) => setLoginServer(ev.target.value)} placeholder="https://headscale.example.com" />
                   </div>
                   <div>
-                    <Label className="text-[11px]">Auth Key</Label>
-                    <Input type="password" value={authKey} onChange={(ev) => setAuthKey(ev.target.value)} placeholder="tskey-auth-..." />
+                    <Label className="block text-[11px] text-[var(--text-muted)] mb-1">Auth Key</Label>
+                    <Input className="h-8 w-full mono" type="password" value={authKey} onChange={(ev) => setAuthKey(ev.target.value)} placeholder="tskey-auth-..." />
                   </div>
                   <div className="flex gap-2">
                     <Button
@@ -100,9 +100,9 @@ export function MeshVpnTab({ toast, isViewer }: { toast: (m: string, err?: boole
 
               {!isViewer && e.installed && e.engine === 'easytier' && (
                 <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <Input value={etNet} onChange={(ev) => setEtNet(ev.target.value)} placeholder={t('网络名', 'Network Name')} />
-                    <Input type="password" value={etSecret} onChange={(ev) => setEtSecret(ev.target.value)} placeholder={t('密钥', 'Secret')} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <Input className="h-8 w-full" value={etNet} onChange={(ev) => setEtNet(ev.target.value)} placeholder={t('网络名', 'Network Name')} />
+                    <Input className="h-8 w-full mono" type="password" value={etSecret} onChange={(ev) => setEtSecret(ev.target.value)} placeholder={t('密钥', 'Secret')} />
                   </div>
                   <div className="flex gap-2">
                     <Button

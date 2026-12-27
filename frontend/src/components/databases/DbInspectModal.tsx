@@ -78,7 +78,7 @@ export function DbInspectModal({
               <Input value={dbName} onChange={(e) => setDbName(e.target.value)} placeholder={t('数据库名', 'Database name')} className="max-w-[220px]" />
               <Button size="sm" variant="outline" onPress={() => void loadTables()}>{t('加载表', 'Load Tables')}</Button>
             </div>
-            <div className="max-h-56 overflow-auto border border-[var(--border)] rounded-xl">
+            <div className="max-h-56 overflow-auto border border-[var(--border)] rounded-xl table-wrap">
               <table className="panel-table">
                 <thead><tr><th>{t('表名', 'Table')}</th><th>{t('行数', 'Rows')}</th><th>{t('大小', 'Size')}</th><th className="text-right">{t('操作', 'Action')}</th></tr></thead>
                 <tbody>
@@ -104,7 +104,7 @@ export function DbInspectModal({
           </div>
         )}
         {tab === 'slow' && (
-          <div className="max-h-72 overflow-auto border border-[var(--border)] rounded-xl">
+          <div className="max-h-72 overflow-auto border border-[var(--border)] rounded-xl table-wrap">
             <table className="panel-table">
               <thead><tr><th>SQL</th><th>{t('次数', 'Calls')}</th><th>{t('均耗 ms', 'Avg ms')}</th></tr></thead>
               <tbody>

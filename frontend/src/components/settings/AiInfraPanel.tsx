@@ -63,14 +63,14 @@ export function AiInfraPanel({ toast }: { toast: (m: string, err?: boolean) => v
 
       <ViewportCard header={<span className="text-[13px] font-semibold">{t('统一 AI Gateway（OpenAI 兼容虚拟密钥）', 'Unified AI Gateway Keys')}</span>}>
         <div className="p-4 space-y-3">
-          <div className="flex flex-wrap gap-2 items-end">
+          <div className="flex flex-wrap gap-2.5 items-end">
             <div className="w-48">
-              <Label className="text-[11px]">{t('密钥名称', 'Key Name')}</Label>
-              <Input value={kName} onChange={(e) => setKName(e.target.value)} placeholder="team-app" />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('密钥名称', 'Key Name')}</Label>
+              <Input className="h-8 w-full" value={kName} onChange={(e) => setKName(e.target.value)} placeholder="team-app" />
             </div>
             <div className="w-32">
-              <Label className="text-[11px]">{t('日限额', 'Daily Limit')}</Label>
-              <Input type="number" value={kLimit} onChange={(e) => setKLimit(e.target.value)} />
+              <Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('日限额', 'Daily Limit')}</Label>
+              <Input className="h-8 w-full mono" type="number" value={kLimit} onChange={(e) => setKLimit(e.target.value)} />
             </div>
             <Button
               size="sm"
@@ -100,6 +100,7 @@ export function AiInfraPanel({ toast }: { toast: (m: string, err?: boolean) => v
               <Button size="sm" variant="outline" onPress={async () => { await copyText(newKey); toast(t('已复制', 'Copied')) }}>{t('复制', 'Copy')}</Button>
             </div>
           )}
+          <div className="table-wrap">
           <table className="panel-table">
             <thead>
               <tr>
@@ -128,6 +129,7 @@ export function AiInfraPanel({ toast }: { toast: (m: string, err?: boolean) => v
               ))}
             </tbody>
           </table>
+          </div>
           <div className="text-[11px] text-[var(--text-subtle)] mono">
             Endpoint: {window.location.origin}/api/v1/ai/gateway/v1/chat/completions
           </div>

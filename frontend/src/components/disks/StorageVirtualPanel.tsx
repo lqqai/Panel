@@ -45,6 +45,7 @@ export function StorageVirtualPanel({ toast, isViewer }: { toast: (m: string, er
   return (
     <div className="space-y-4">
       <ViewportCard header={<span className="text-[13px] font-semibold">{t('ZFS / Btrfs 存储池与快照', 'ZFS / Btrfs Pools & Snapshots')}</span>}>
+        <div className="table-wrap">
         <table className="panel-table">
           <thead><tr><th>{t('类型', 'Type')}</th><th>{t('池名称', 'Pool')}</th><th>{t('容量/可用', 'Size / Free')}</th><th>{t('健康', 'Health')}</th></tr></thead>
           <tbody>
@@ -60,16 +61,17 @@ export function StorageVirtualPanel({ toast, isViewer }: { toast: (m: string, er
             ))}
           </tbody>
         </table>
+        </div>
       </ViewportCard>
 
       {!isViewer && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
           <div className="text-[13px] font-semibold">{t('Proxmox VE / LXC 集群纳管', 'Proxmox VE / LXC Clusters')}</div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
-            <div><Label className="text-[11px]">{t('名称', 'Name')}</Label><Input value={cName} onChange={(e) => setCName(e.target.value)} placeholder="home-pve" /></div>
-            <div><Label className="text-[11px]">API URL</Label><Input value={cUrl} onChange={(e) => setCUrl(e.target.value)} placeholder="https://10.0.0.2:8006" /></div>
-            <div><Label className="text-[11px]">Token ID</Label><Input value={cTokId} onChange={(e) => setCTokId(e.target.value)} placeholder="root@pam!panel" /></div>
-            <div><Label className="text-[11px]">Token Secret</Label><Input type="password" value={cSecret} onChange={(e) => setCSecret(e.target.value)} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
+            <div><Label className="block text-[11px] text-[var(--text-muted)] mb-1">{t('名称', 'Name')}</Label><Input className="h-8 w-full" value={cName} onChange={(e) => setCName(e.target.value)} placeholder="home-pve" /></div>
+            <div><Label className="block text-[11px] text-[var(--text-muted)] mb-1">API URL</Label><Input className="h-8 w-full mono" value={cUrl} onChange={(e) => setCUrl(e.target.value)} placeholder="https://10.0.0.2:8006" /></div>
+            <div><Label className="block text-[11px] text-[var(--text-muted)] mb-1">Token ID</Label><Input className="h-8 w-full mono" value={cTokId} onChange={(e) => setCTokId(e.target.value)} placeholder="root@pam!panel" /></div>
+            <div><Label className="block text-[11px] text-[var(--text-muted)] mb-1">Token Secret</Label><Input className="h-8 w-full mono" type="password" value={cSecret} onChange={(e) => setCSecret(e.target.value)} /></div>
           </div>
           <div className="flex items-center justify-between">
             <HeroCheckbox checked={cInsecure} onChange={setCInsecure} label={t('允许自签 TLS 证书', 'Allow self-signed TLS')} />
